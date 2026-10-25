@@ -1,0 +1,1390 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "R4c-1 transfer API and typed signed payloads",
+  "description": "Central R4c-1 contract candidate under ADR-0013. Control bodies are strict JSON <=16384 bytes, depth<=8, no BOM/duplicate/unknown keys. Content is the exact registered artifact JSON (<= its registry max_bytes) whose declared X-SDC-Content-SHA256 is the existing SDC-HMAC-v1 body-hash field, authenticated before any body byte is read and recomputed after a bounded read. Signed payloads use only the two R4c purposes with dedicated SUPPORT_TRANSFER_* keys; R4a/R4b purposes, shapes and vectors are unchanged and nothing signs arbitrary bytes. Shape is not consent, current authorization, storage success or application.",
+  "x-max-raw-bytes": 16384,
+  "x-json-max-depth": 8,
+  "x-limits": {
+    "max_attempts": 4,
+    "case_items": 10,
+    "case_bytes": 10485760,
+    "request_ttl_ms": 300000,
+    "transfer_ttl_ms": 1800000,
+    "access_ms": 604800000,
+    "orphan_gc_start_ms": 86400000,
+    "status_ids": 1,
+    "saved_future_ms": 300000
+  },
+  "x-purposes": [
+    "transfer-request",
+    "transfer-delivery"
+  ],
+  "x-states": {
+    "progress": [
+      "prepared",
+      "receiving",
+      "staged",
+      "validated",
+      "available",
+      "reconciling",
+      "deleted"
+    ],
+    "denial": [
+      "none",
+      "revoked",
+      "expired",
+      "rejected"
+    ]
+  },
+  "x-content-auth": {
+    "header": "X-SDC-Content-SHA256",
+    "hmac_body_hash_field": "declared sha256",
+    "order": [
+      "verify signature/nonce/time",
+      "bind declared sha256/size to the prepared manifest and current scope",
+      "CAS-reserve one attempt",
+      "bounded read",
+      "recompute sha256; mismatch consumes the attempt"
+    ],
+    "forbidden": [
+      "Content-Encoding",
+      "Range",
+      "compression"
+    ]
+  },
+  "x-request-hash": "request_hash = SHA-256(restricted CJSON of the typed payload without request_hash)",
+  "$defs": {
+    "UUID": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "SHA256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "TransferRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "transfer_id",
+        "artifact_id",
+        "product",
+        "audience",
+        "tenant",
+        "installation",
+        "device_id",
+        "environment",
+        "case_id",
+        "claim_id",
+        "key_id",
+        "realm_epoch",
+        "policy_epoch",
+        "device_epoch",
+        "case_epoch",
+        "local_consent_epoch",
+        "direction",
+        "data_type",
+        "payload_schema",
+        "generator_id",
+        "recipient_id",
+        "max_bytes",
+        "requested_by",
+        "approved_by",
+        "approval_id",
+        "issued_at",
+        "not_before",
+        "expires_at",
+        "request_hash"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-request.v1"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "artifact_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "product": {
+          "const": "hermes-mcs"
+        },
+        "audience": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_-]{1,100}$"
+        },
+        "tenant": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "claim_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "key_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "realm_epoch": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "device_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "case_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "direction": {
+          "const": "device_to_central"
+        },
+        "data_type": {
+          "enum": [
+            "diagnostic_report",
+            "config_excerpt"
+          ]
+        },
+        "payload_schema": {
+          "enum": [
+            "sdc.support.diagnostic-report.v1",
+            "sdc.support.config-excerpt.v1"
+          ]
+        },
+        "generator_id": {
+          "enum": [
+            "mcs.diagnostic-report",
+            "mcs.support-profile"
+          ]
+        },
+        "recipient_id": {
+          "enum": [
+            "csdc.support-case",
+            "csdc.support-case"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "requested_by": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "approved_by": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "approval_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "issued_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "request_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "description": "Signed authorization for the device to produce one registered artifact; requester and approver authority are independently checked and may belong to the same person; <=5 minutes."
+    },
+    "TransferDelivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "transfer_id",
+        "artifact_id",
+        "product",
+        "audience",
+        "tenant",
+        "installation",
+        "device_id",
+        "environment",
+        "case_id",
+        "claim_id",
+        "key_id",
+        "realm_epoch",
+        "policy_epoch",
+        "device_epoch",
+        "case_epoch",
+        "local_consent_epoch",
+        "direction",
+        "data_type",
+        "payload_schema",
+        "generator_id",
+        "recipient_id",
+        "sha256",
+        "size",
+        "requested_by",
+        "approved_by",
+        "approval_id",
+        "issued_at",
+        "not_before",
+        "expires_at",
+        "request_hash"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-delivery.v1"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "artifact_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "product": {
+          "const": "hermes-mcs"
+        },
+        "audience": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_-]{1,100}$"
+        },
+        "tenant": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "claim_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "key_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "realm_epoch": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "device_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "case_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "direction": {
+          "const": "central_to_device"
+        },
+        "data_type": {
+          "enum": [
+            "diagnostic_report"
+          ]
+        },
+        "payload_schema": {
+          "enum": [
+            "sdc.support.review-summary.v1"
+          ]
+        },
+        "generator_id": {
+          "enum": [
+            "csdc.support-review"
+          ]
+        },
+        "recipient_id": {
+          "enum": [
+            "mcs.support-viewer"
+          ]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "requested_by": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "approved_by": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "approval_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "issued_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "request_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "description": "Signed manifest of one central artifact; digest and size are fixed at approval."
+    },
+    "Envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alg",
+        "kid",
+        "purpose",
+        "payload",
+        "signature"
+      ],
+      "properties": {
+        "alg": {
+          "const": "PS256"
+        },
+        "kid": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "purpose": {
+          "enum": [
+            "transfer-request",
+            "transfer-delivery"
+          ]
+        },
+        "payload": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      }
+    },
+    "Poll": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "poll_id",
+        "case_id",
+        "local_consent_epoch"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-poll.v1"
+        },
+        "poll_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "Prepare": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "transfer_id",
+        "request_hash",
+        "local_receipt_id",
+        "sha256",
+        "size"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-prepare.v1"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "request_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "local_receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        }
+      }
+    },
+    "Status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "transfer_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-status.v1"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "Fetch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "transfer_id",
+        "request_hash",
+        "local_receipt_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-fetch.v1"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "request_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "local_receipt_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "Receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "transfer_id",
+        "request_hash",
+        "local_receipt_id",
+        "sha256",
+        "saved_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-receipt.v1"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "request_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "local_receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "saved_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "Propose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transfer_id",
+        "artifact_id",
+        "case_id",
+        "device_id",
+        "case_epoch",
+        "local_consent_epoch",
+        "direction",
+        "data_type",
+        "payload_schema",
+        "content"
+      ],
+      "properties": {
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "artifact_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "case_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "direction": {
+          "enum": [
+            "device_to_central",
+            "central_to_device"
+          ]
+        },
+        "data_type": {
+          "enum": [
+            "diagnostic_report",
+            "config_excerpt"
+          ]
+        },
+        "payload_schema": {
+          "enum": [
+            "sdc.support.diagnostic-report.v1",
+            "sdc.support.config-excerpt.v1",
+            "sdc.support.review-summary.v1"
+          ]
+        },
+        "content": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 16384
+            }
+          ]
+        }
+      },
+      "description": "content is the exact central artifact JSON text for central_to_device and null otherwise."
+    },
+    "Approve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_id",
+        "transfer_id",
+        "intent_hash"
+      ],
+      "properties": {
+        "approval_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "intent_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "Revoke": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revoke_id",
+        "transfer_id"
+      ],
+      "properties": {
+        "revoke_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "CaseRead": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case_id",
+        "device_id"
+      ],
+      "properties": {
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "ArtifactRead": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transfer_id"
+      ],
+      "properties": {
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "PollResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "request",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-poll-response.v1"
+        },
+        "request": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Envelope"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "PrepareResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "transfer_id",
+        "state",
+        "attempts_used",
+        "max_attempts",
+        "expires_at",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-prepare-response.v1"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "state": {
+          "enum": [
+            "prepared",
+            "receiving",
+            "staged",
+            "validated",
+            "available",
+            "reconciling",
+            "deleted"
+          ]
+        },
+        "attempts_used": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "max_attempts": {
+          "const": 4
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "request_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "ContentResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "transfer_id",
+        "state",
+        "sha256",
+        "size",
+        "available_at",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-content-response.v1"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "state": {
+          "const": "available"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "available_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "request_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      },
+      "description": "Returned only after the D1 available CAS; R2 success or HTTP receipt alone is never this ACK."
+    },
+    "StatusResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "transfer_id",
+        "state",
+        "deny_reason",
+        "attempts_used",
+        "max_attempts",
+        "sha256",
+        "size",
+        "expires_at",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-status-response.v1"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "state": {
+          "enum": [
+            "prepared",
+            "receiving",
+            "staged",
+            "validated",
+            "available",
+            "reconciling",
+            "deleted"
+          ]
+        },
+        "deny_reason": {
+          "enum": [
+            "none",
+            "revoked",
+            "expired",
+            "rejected"
+          ]
+        },
+        "attempts_used": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "max_attempts": {
+          "const": 4
+        },
+        "sha256": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "request_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "ReceiptResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "transfer_id",
+        "local_receipt_id",
+        "sha256",
+        "saved_at",
+        "accepted_at",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-receipt-response.v1"
+        },
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "local_receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "saved_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "accepted_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "request_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "ErrorResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "request_id"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "SUPPORT_INVALID_TRANSFER_CONTRACT",
+            "SUPPORT_INVALID_TRANSFER_PAYLOAD",
+            "INVALID_JSON",
+            "INVALID_FIELDS",
+            "BODY_TOO_LARGE",
+            "UNKNOWN_ROUTE",
+            "UNAUTHENTICATED",
+            "DEVICE_DENIED",
+            "SCOPE_DENIED",
+            "ORIGIN_DENIED",
+            "CSRF_DENIED",
+            "MEMBERSHIP_DENIED",
+            "ACCESS_DENIED",
+            "SUPPORT_SIGNATURE_INVALID",
+            "SUPPORT_SIGNATURE_KEY_DENIED",
+            "SUPPORT_SIGNATURE_SCOPE_DENIED",
+            "SUPPORT_TRANSFER_CONFLICT",
+            "SUPPORT_TRANSFER_UNREGISTERED",
+            "SUPPORT_TRANSFER_ATTEMPTS_EXHAUSTED",
+            "SUPPORT_TRANSFER_DIGEST_MISMATCH",
+            "STATE_CONFLICT",
+            "REQUEST_LIMIT",
+            "LIMITS_UNAVAILABLE",
+            "GLOBAL_LIMITS_UNAVAILABLE",
+            "KEY_UNAVAILABLE",
+            "CONFIG_UNAVAILABLE",
+            "SUPPORT_SIGNING_UNAVAILABLE",
+            "SUPPORT_TRANSFER_STORAGE_UNAVAILABLE",
+            "SUPPORT_UNAVAILABLE",
+            "SUPPORT_INVALID_OBJECT",
+            "SUPPORT_STORAGE_UNAVAILABLE",
+            "SUPPORT_OBJECT_MISMATCH",
+            "SUPPORT_OBJECT_UNAVAILABLE",
+            "SUPPORT_TRANSFER_POLICY_UNAVAILABLE",
+            "SUPPORT_TRANSFER_RECONCILING",
+            "SUPPORT_TRANSFER_TIMEOUT",
+            "SUPPORT_TRANSFER_UNAVAILABLE",
+            "ACCESS_UNAVAILABLE",
+            "CSRF_UNAVAILABLE",
+            "STORAGE_UNAVAILABLE",
+            "UNSUPPORTED_MEDIA",
+            "UNSUPPORTED_ENCODING",
+            "EMPTY_BODY",
+            "INVALID_UTF8",
+            "DIAGNOSTIC_GUARD_UNAVAILABLE",
+            "PROVISION_CONFIG_UNAVAILABLE",
+            "PROVISION_GUARD_UNAVAILABLE",
+            "INVALID_PROVISION",
+            "SUPPORT_INVALID_CONTRACT"
+          ]
+        },
+        "request_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "TransferView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transfer_id",
+        "artifact_id",
+        "case_id",
+        "device_id",
+        "direction",
+        "data_type",
+        "payload_schema",
+        "requested_by",
+        "approved_by",
+        "intent_hash",
+        "request_hash",
+        "approval_id",
+        "state",
+        "deny_reason",
+        "attempts_used",
+        "max_attempts",
+        "sha256",
+        "size",
+        "expires_at",
+        "content_expires_at",
+        "available_at"
+      ],
+      "properties": {
+        "transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "artifact_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "direction": {
+          "enum": [
+            "device_to_central",
+            "central_to_device"
+          ]
+        },
+        "data_type": {
+          "enum": [
+            "diagnostic_report",
+            "config_excerpt"
+          ]
+        },
+        "payload_schema": {
+          "enum": [
+            "sdc.support.diagnostic-report.v1",
+            "sdc.support.config-excerpt.v1",
+            "sdc.support.review-summary.v1"
+          ]
+        },
+        "requested_by": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "approved_by": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SHA256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "intent_hash": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "request_hash": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SHA256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "approval_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/UUID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "prepared",
+            "receiving",
+            "staged",
+            "validated",
+            "available",
+            "reconciling",
+            "deleted"
+          ]
+        },
+        "deny_reason": {
+          "enum": [
+            "none",
+            "revoked",
+            "expired",
+            "rejected"
+          ]
+        },
+        "attempts_used": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "max_attempts": {
+          "const": 4
+        },
+        "sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SHA256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "content_expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "available_at": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "description": "Metadata projection only. Both actor identities are hashes; the same person may hold both current roles. available does not mean applied or verified."
+    },
+    "ProposeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "transfers",
+        "request_id"
+      ],
+      "properties": {
+        "code": {
+          "const": "transfer_proposed"
+        },
+        "transfers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/TransferView"
+          }
+        },
+        "request_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      },
+      "description": "Closed Console HTTP response; request_id identifies this response, not a new transfer or storage receipt."
+    },
+    "ApproveResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "transfers",
+        "request_id"
+      ],
+      "properties": {
+        "code": {
+          "const": "transfer_approved"
+        },
+        "transfers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/TransferView"
+          }
+        },
+        "request_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      },
+      "description": "Closed Console HTTP response; request_id identifies this response, not a new transfer or storage receipt."
+    },
+    "RevokeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "transfers",
+        "request_id"
+      ],
+      "properties": {
+        "code": {
+          "const": "transfer_revoked"
+        },
+        "transfers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/TransferView"
+          }
+        },
+        "request_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      },
+      "description": "Closed Console HTTP response; request_id identifies this response, not a new transfer or storage receipt."
+    },
+    "ReadResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "transfers",
+        "request_id"
+      ],
+      "properties": {
+        "code": {
+          "const": "transfers_read"
+        },
+        "transfers": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/TransferView"
+          }
+        },
+        "request_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      },
+      "description": "Closed Console HTTP response; request_id identifies this response, not a new transfer or storage receipt."
+    },
+    "PolicyRegistration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "direction",
+        "data_type",
+        "payload_schema",
+        "generator_id",
+        "recipient_id",
+        "max_bytes"
+      ],
+      "properties": {
+        "direction": {
+          "enum": [
+            "device_to_central",
+            "central_to_device"
+          ]
+        },
+        "data_type": {
+          "enum": [
+            "diagnostic_report",
+            "config_excerpt"
+          ]
+        },
+        "payload_schema": {
+          "enum": [
+            "sdc.support.diagnostic-report.v1",
+            "sdc.support.config-excerpt.v1",
+            "sdc.support.review-summary.v1"
+          ]
+        },
+        "generator_id": {
+          "enum": [
+            "mcs.diagnostic-report",
+            "mcs.support-profile",
+            "csdc.support-review"
+          ]
+        },
+        "recipient_id": {
+          "enum": [
+            "csdc.support-case",
+            "mcs.support-viewer"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1048576
+        }
+      },
+      "description": "Only the three static DTO candidates are eligible. Runtime validates the complete direction/type/schema/generator/recipient tuple, each candidate byte cap and duplicate payload_schema; independent owner approval and the authority CAS are still required."
+    },
+    "Policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "policy_revision",
+        "registrations"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.transfer-policy.v1"
+        },
+        "policy_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "registrations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/PolicyRegistration"
+          }
+        }
+      },
+      "description": "Private deployment configuration SUPPORT_TRANSFER_POLICY. Trusted configureTransferAuthority is the only installer; this definition adds no HTTP route or automatic registration. Runtime enforces candidate tuples, unique schemas and non-reused policy revisions."
+    }
+  },
+  "x-policy-candidates": [
+    {
+      "direction": "device_to_central",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "generator_id": "mcs.diagnostic-report",
+      "recipient_id": "csdc.support-case",
+      "max_bytes": 1048576
+    },
+    {
+      "direction": "device_to_central",
+      "data_type": "config_excerpt",
+      "payload_schema": "sdc.support.config-excerpt.v1",
+      "generator_id": "mcs.support-profile",
+      "recipient_id": "csdc.support-case",
+      "max_bytes": 16384
+    },
+    {
+      "direction": "central_to_device",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.review-summary.v1",
+      "generator_id": "csdc.support-review",
+      "recipient_id": "mcs.support-viewer",
+      "max_bytes": 16384
+    }
+  ]
+}

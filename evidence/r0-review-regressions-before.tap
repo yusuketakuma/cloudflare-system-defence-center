@@ -1,0 +1,160 @@
+TAP version 13
+# SANDBOX_CONTROLS_PASS
+# (node:11) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+1..0
+# Subtest: /source/test/contracts.test.js
+ok 1 - /source/test/contracts.test.js
+  ---
+  duration_ms: 67.279601
+  type: 'test'
+  ...
+# SANDBOX_CONTROLS_PASS
+1..0
+# Subtest: /source/test/crypto.test.js
+ok 2 - /source/test/crypto.test.js
+  ---
+  duration_ms: 46.777447
+  type: 'test'
+  ...
+# SANDBOX_CONTROLS_PASS
+# (node:33) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: R0 review L1 stale reconciliation cannot revive a manual conflict
+not ok 3 - R0 review L1 stale reconciliation cannot revive a manual conflict
+  ---
+  duration_ms: 10.884341
+  type: 'test'
+  location: '/source/test/safety.test.js:340:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'confirmed_present'
+    - 'manual_conflict'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'manual_conflict'
+  actual: 'confirmed_present'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///source/test/safety.test.js:345:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: R0 review L1 post-poll terminal state cannot be overwritten for removal
+not ok 4 - R0 review L1 post-poll terminal state cannot be overwritten for removal
+  ---
+  duration_ms: 3.281374
+  type: 'test'
+  location: '/source/test/safety.test.js:347:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'revoke_requested'
+    - 'manual_conflict'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'manual_conflict'
+  actual: 'revoke_requested'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///source/test/safety.test.js:353:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R0 review L2 preexisting item conflict is atomically audited
+not ok 5 - R0 review L2 preexisting item conflict is atomically audited
+  ---
+  duration_ms: 2.543018
+  type: 'test'
+  location: '/source/test/safety.test.js:356:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    0 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///source/test/safety.test.js:361:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R0 review A1 signature freshness is measured after streamed body arrival
+not ok 6 - R0 review A1 signature freshness is measured after streamed body arrival
+  ---
+  duration_ms: 25.719326
+  type: 'test'
+  location: '/source/test/safety.test.js:364:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected rejection.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  stack: |-
+    async TestContext.<anonymous> (file:///source/test/safety.test.js:372:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R0 review A2 event ID and subject hash require strings
+not ok 7 - R0 review A2 event ID and subject hash require strings
+  ---
+  duration_ms: 4.141784
+  type: 'test'
+  location: '/source/test/safety.test.js:376:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    202 !== 400
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 400
+  actual: 202
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///source/test/safety.test.js:381:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: R0 review A3 nonhealth API refuses plaintext HTTP
+not ok 8 - R0 review A3 nonhealth API refuses plaintext HTTP
+  ---
+  duration_ms: 2.935678
+  type: 'test'
+  location: '/source/test/safety.test.js:385:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    202 !== 400
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 400
+  actual: 202
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///source/test/safety.test.js:389:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 2
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 219.511289

@@ -1,0 +1,60 @@
+{
+  "recorded_on": "2026-10-23",
+  "original_start_jst": "2026-10-23 00:13:06",
+  "planned_end_jst": "2026-10-24 00:13:05",
+  "original_csv": "test-results/r1-load-24h.csv",
+  "original_samples": 73,
+  "original_last": {
+    "jst": "2026-10-23 06:13:12",
+    "sequence": "74",
+    "last_result": "SDC_ACCEPTED",
+    "clock": "ok",
+    "dropped": "0",
+    "state_bytes": "428",
+    "launchd_loaded": "True",
+    "tick_procs": "0"
+  },
+  "continuation_csv": "test-results/r1-load-24h-codex.csv",
+  "continuation_first": {
+    "jst": "2026-10-23 06:13:51",
+    "sequence": "74",
+    "last_result": "SDC_ACCEPTED",
+    "clock": "ok",
+    "dropped": "0",
+    "state_bytes": "428",
+    "launchd_loaded": "True",
+    "tick_procs": "0",
+    "read_code": "OK"
+  },
+  "handover_gap_seconds": 39,
+  "old_observer_stopped": true,
+  "new_observer_pid": 14998,
+  "new_observer_independent_session": true,
+  "script": "test/observe_r1_load.py",
+  "script_sha256": "6e0831e3a5d03bc33e758a6003b50dc0520b386d5626763a149976561dfc153a",
+  "unit_tests_passed": 4,
+  "read_scope": [
+    "state.json fixed nonsecret fields",
+    "local.mcs-sdc launchctl presence",
+    "sdc_tick.py process count"
+  ],
+  "credential_read": false,
+  "state_or_service_mutation": false,
+  "complete": false,
+  "cpu_rss_p95_measured": false,
+  "fd_trend_measured": false,
+  "business_p95_comparison_available": false,
+  "payload_daily_bytes_measured": false,
+  "limitations": [
+    "Original and continuation CSV observe state/service liveness; they do not establish CPU/RSS/FD budgets.",
+    "One prior time -l sample is not a p95.",
+    "No pre-connection business baseline; no <=10% claim.",
+    "Payload estimate from sequence is not a measured daily byte total."
+  ],
+  "final_observation_evidence": "docs/release/r1-pr06-final-observation.json",
+  "scheduled_window_elapsed": true,
+  "observer_pid_present_at_final_check": false,
+  "observation_result": "no abnormality observed in fixed sampled fields; formal acceptance incomplete",
+  "final_samples_total": 290,
+  "final_observed_seconds": 86398
+}

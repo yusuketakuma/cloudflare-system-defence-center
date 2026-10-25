@@ -1,0 +1,545 @@
+TAP version 13
+# SANDBOX_CONTROLS_PASS
+# (node:11) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: R1 console Access signature issuer audience time and membership fail closed
+ok 1 - R1 console Access signature issuer audience time and membership fail closed
+  ---
+  duration_ms: 126.910396
+  type: 'test'
+  ...
+# Subtest: R1 console rejects host bypass query strings missing JWT and CSRF origin
+ok 2 - R1 console rejects host bypass query strings missing JWT and CSRF origin
+  ---
+  duration_ms: 66.393929
+  type: 'test'
+  ...
+# Subtest: R1 console checks current membership inside mutation transaction
+ok 3 - R1 console checks current membership inside mutation transaction
+  ---
+  duration_ms: 91.016021
+  type: 'test'
+  ...
+# Subtest: R1 console no-store CSP escaping and four screen boundaries
+ok 4 - R1 console no-store CSP escaping and four screen boundaries
+  ---
+  duration_ms: 221.552146
+  type: 'test'
+  ...
+# Subtest: R1 console separates registration communication observation and loaded version
+ok 5 - R1 console separates registration communication observation and loaded version
+  ---
+  duration_ms: 0.760716
+  type: 'test'
+  ...
+# Subtest: R1 public health reveals no DB version or tenant data
+ok 6 - R1 public health reveals no DB version or tenant data
+  ---
+  duration_ms: 147.189543
+  type: 'test'
+  ...
+# Subtest: R1 console unavailable Access key service returns fixed 503 without exception text
+ok 7 - R1 console unavailable Access key service returns fixed 503 without exception text
+  ---
+  duration_ms: 50.093022
+  type: 'test'
+  ...
+# SANDBOX_CONTROLS_PASS
+# (node:22) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: C01 health exposes only process response
+ok 8 - C01 health exposes only process response
+  ---
+  duration_ms: 26.34233
+  type: 'test'
+  ...
+# Subtest: C02 unknown and command endpoints are closed
+ok 9 - C02 unknown and command endpoints are closed
+  ---
+  duration_ms: 0.840361
+  type: 'test'
+  ...
+# Subtest: C03 event ingestion requires POST
+ok 10 - C03 event ingestion requires POST
+  ---
+  duration_ms: 0.17301
+  type: 'test'
+  ...
+# Subtest: C04 unsigned request is rejected without persistence
+ok 11 - C04 unsigned request is rejected without persistence
+  ---
+  duration_ms: 6.743861
+  type: 'test'
+  ...
+# Subtest: C05 valid signature persists before accepted acknowledgement
+ok 12 - C05 valid signature persists before accepted acknowledgement
+  ---
+  duration_ms: 10.61124
+  type: 'test'
+  ...
+# Subtest: C06 stale and wrong-key signatures fail
+ok 13 - C06 stale and wrong-key signatures fail
+  ---
+  duration_ms: 9.35026
+  type: 'test'
+  ...
+# Subtest: C07 authenticated unknown fields do not enter storage
+ok 14 - C07 authenticated unknown fields do not enter storage
+  ---
+  duration_ms: 5.119392
+  type: 'test'
+  ...
+# Subtest: C08 duplicate raw event returns saved result without new row
+ok 15 - C08 duplicate raw event returns saved result without new row
+  ---
+  duration_ms: 14.494964
+  type: 'test'
+  ...
+# Subtest: C09 duplicate JSON keys, invalid numbers and depth are rejected
+ok 16 - C09 duplicate JSON keys, invalid numbers and depth are rejected
+  ---
+  duration_ms: 0.695957
+  type: 'test'
+  ...
+# Subtest: C10 IP normalization rejects ambiguous IPv4 and normalizes IPv6
+ok 17 - C10 IP normalization rejects ambiguous IPv4 and normalizes IPv6
+  ---
+  duration_ms: 1.033511
+  type: 'test'
+  ...
+# Subtest: C11 storage failure never acknowledges success or exposes exception text
+ok 18 - C11 storage failure never acknowledges success or exposes exception text
+  ---
+  duration_ms: 7.202385
+  type: 'test'
+  ...
+# SANDBOX_CONTROLS_PASS
+# Subtest: R0 HMAC and raw-body hashing match the independent Python vector
+ok 19 - R0 HMAC and raw-body hashing match the independent Python vector
+  ---
+  duration_ms: 26.635141
+  type: 'test'
+  ...
+# SANDBOX_CONTROLS_PASS
+# (node:44) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: R1 enrollment is one-use, encrypted, and requires both confirmations
+ok 20 - R1 enrollment is one-use, encrypted, and requires both confirmations
+  ---
+  duration_ms: 170.188777
+  type: 'test'
+  ...
+# Subtest: R1 token and pending expirations never activate a device
+ok 21 - R1 token and pending expirations never activate a device
+  ---
+  duration_ms: 108.160445
+  type: 'test'
+  ...
+# Subtest: R1 active device limit and suspended device cannot resume
+ok 22 - R1 active device limit and suspended device cannot resume
+  ---
+  duration_ms: 83.228085
+  type: 'test'
+  ...
+# Subtest: R1 HMAC binds audience exact path body time and identity
+ok 23 - R1 HMAC binds audience exact path body time and identity
+  ---
+  duration_ms: 98.52276
+  type: 'test'
+  ...
+# Subtest: R1 nonce reuse and body hash collision preserve committed snapshot
+ok 24 - R1 nonce reuse and body hash collision preserve committed snapshot
+  ---
+  duration_ms: 124.388953
+  type: 'test'
+  ...
+# Subtest: R1 sequence watermark survives receipt expiry and duplicate never refreshes observation
+ok 25 - R1 sequence watermark survives receipt expiry and duplicate never refreshes observation
+  ---
+  duration_ms: 123.957966
+  type: 'test'
+  ...
+# Subtest: R1 old future and untrusted observations do not replace normal snapshot
+ok 26 - R1 old future and untrusted observations do not replace normal snapshot
+  ---
+  duration_ms: 142.361789
+  type: 'test'
+  ...
+# Subtest: R1 revocation wins over a verified request before commit
+ok 27 - R1 revocation wins over a verified request before commit
+  ---
+  duration_ms: 69.991812
+  type: 'test'
+  ...
+# Subtest: R1 ingress committed before revocation remains history without resurrection
+ok 28 - R1 ingress committed before revocation remains history without resurrection
+  ---
+  duration_ms: 121.4271
+  type: 'test'
+  ...
+# Subtest: R1 enrollment audit failure rolls back token and credential writes
+ok 29 - R1 enrollment audit failure rolls back token and credential writes
+  ---
+  duration_ms: 72.650473
+  type: 'test'
+  ...
+# Subtest: R1 heartbeat persistence failure returns no ACK and no partial nonce
+ok 30 - R1 heartbeat persistence failure returns no ACK and no partial nonce
+  ---
+  duration_ms: 137.046989
+  type: 'test'
+  ...
+# Subtest: R1 key rotation resumes after prepare and commit response loss without extending grace
+ok 31 - R1 key rotation resumes after prepare and commit response loss without extending grace
+  ---
+  duration_ms: 94.137045
+  type: 'test'
+  ...
+# Subtest: R1 crypto AAD and SQL foreign keys deny cross-scope reuse
+ok 32 - R1 crypto AAD and SQL foreign keys deny cross-scope reuse
+  ---
+  duration_ms: 133.318668
+  type: 'test'
+  ...
+# Subtest: R1 fixed DTO rejects unknown nested fields and malformed versions
+ok 33 - R1 fixed DTO rejects unknown nested fields and malformed versions
+  ---
+  duration_ms: 138.522376
+  type: 'test'
+  ...
+# Subtest: R1 HMAC matches independent Python vector
+ok 34 - R1 HMAC matches independent Python vector
+  ---
+  duration_ms: 2.32498
+  type: 'test'
+  ...
+# Subtest: R1 old sequence is rejected even while its receipt remains
+ok 35 - R1 old sequence is rejected even while its receipt remains
+  ---
+  duration_ms: 75.397792
+  type: 'test'
+  ...
+# Subtest: R1 duplicate classification is decided inside concurrent commit boundary
+ok 36 - R1 duplicate classification is decided inside concurrent commit boundary
+  ---
+  duration_ms: 179.600976
+  type: 'test'
+  ...
+# Subtest: R1 lost device confirmation response converges without reactivation or epoch extension
+ok 37 - R1 lost device confirmation response converges without reactivation or epoch extension
+  ---
+  duration_ms: 346.75334
+  type: 'test'
+  ...
+# Subtest: R1 expired pending enrollment cleanup releases capacity without deleting history
+ok 38 - R1 expired pending enrollment cleanup releases capacity without deleting history
+  ---
+  duration_ms: 103.816988
+  type: 'test'
+  ...
+# Subtest: R1 expired prepared key permits a new generation without key reuse
+ok 39 - R1 expired prepared key permits a new generation without key reuse
+  ---
+  duration_ms: 63.32187
+  type: 'test'
+  ...
+# Subtest: R1 request limits are atomic and do not block revocation
+ok 40 - R1 request limits are atomic and do not block revocation
+  ---
+  duration_ms: 126.290382
+  type: 'test'
+  ...
+# Subtest: R1 latest clock anomaly remains visible while prior normal snapshot is preserved
+ok 41 - R1 latest clock anomaly remains visible while prior normal snapshot is preserved
+  ---
+  duration_ms: 200.414144
+  type: 'test'
+  ...
+# Subtest: R1 duplicate does not refresh contact observation watermark or receipt expiry
+ok 42 - R1 duplicate does not refresh contact observation watermark or receipt expiry
+  ---
+  duration_ms: 78.326365
+  type: 'test'
+  ...
+# Subtest: R1 DB admission clock rejects token expiry during batch wait
+ok 43 - R1 DB admission clock rejects token expiry during batch wait
+  ---
+  duration_ms: 153.763041
+  type: 'test'
+  ...
+# Subtest: R1 DB admission clock rejects HMAC expiry after verification
+ok 44 - R1 DB admission clock rejects HMAC expiry after verification
+  ---
+  duration_ms: 92.141496
+  type: 'test'
+  ...
+# SANDBOX_CONTROLS_PASS
+# (node:55) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: F01 current observe mode denies maintenance dispatch
+ok 45 - F01 current observe mode denies maintenance dispatch
+  ---
+  duration_ms: 10.380838
+  type: 'test'
+  ...
+# Subtest: F02 source removal denies a previously planned ADD
+ok 46 - F02 source removal denies a previously planned ADD
+  ---
+  duration_ms: 1.625213
+  type: 'test'
+  ...
+# Subtest: F03 expiry during external preflight cannot cross admission
+ok 47 - F03 expiry during external preflight cannot cross admission
+  ---
+  duration_ms: 1.703007
+  type: 'test'
+  ...
+# Subtest: F04 accepted ADD followed by response loss is never automatically resent
+ok 48 - F04 accepted ADD followed by response loss is never automatically resent
+  ---
+  duration_ms: 2.810967
+  type: 'test'
+  ...
+# Subtest: F05 Queue failure cannot prevent expired lease removal
+ok 49 - F05 Queue failure cannot prevent expired lease removal
+  ---
+  duration_ms: 27.975784
+  type: 'test'
+  ...
+# Subtest: F06 same source/event ID with different raw body returns 409 and preserves original
+ok 50 - F06 same source/event ID with different raw body returns 409 and preserves original
+  ---
+  duration_ms: 4.248942
+  type: 'test'
+  ...
+# Subtest: R0 cancellation committed before CAS wins over dispatch
+ok 51 - R0 cancellation committed before CAS wins over dispatch
+  ---
+  duration_ms: 3.929842
+  type: 'test'
+  ...
+# Subtest: R0 cancellation after admission preserves in-flight ADD for removal
+ok 52 - R0 cancellation after admission preserves in-flight ADD for removal
+  ---
+  duration_ms: 3.469186
+  type: 'test'
+  ...
+# Subtest: R0 concurrent dispatch admits exactly one ADD intent and one packet
+ok 53 - R0 concurrent dispatch admits exactly one ADD intent and one packet
+  ---
+  duration_ms: 2.360173
+  type: 'test'
+  ...
+# Subtest: R0 audit failure rolls admission back and sends nothing
+ok 54 - R0 audit failure rolls admission back and sends nothing
+  ---
+  duration_ms: 4.775887
+  type: 'test'
+  ...
+# Subtest: R0 receipt DB failure after successful ADD remains unknown and never resends
+ok 55 - R0 receipt DB failure after successful ADD remains unknown and never resends
+  ---
+  duration_ms: 7.453348
+  type: 'test'
+  ...
+# Subtest: R0 synchronous expiry after durable admission prevents packet
+ok 56 - R0 synchronous expiry after durable admission prevents packet
+  ---
+  duration_ms: 2.432994
+  type: 'test'
+  ...
+# Subtest: R0 absent item while ADD pending is not final; late ADD is removed
+ok 57 - R0 absent item while ADD pending is not final; late ADD is removed
+  ---
+  duration_ms: 3.390001
+  type: 'test'
+  ...
+# Subtest: R0 unknown ADD cannot become final absence after removal
+ok 58 - R0 unknown ADD cannot become final absence after removal
+  ---
+  duration_ms: 4.002832
+  type: 'test'
+  ...
+# Subtest: R0 foreign edit makes ownership conflict and prohibits DELETE
+ok 59 - R0 foreign edit makes ownership conflict and prohibits DELETE
+  ---
+  duration_ms: 2.695414
+  type: 'test'
+  ...
+# Subtest: R0 incomplete listing never proves absence or dispatch permission
+ok 60 - R0 incomplete listing never proves absence or dispatch permission
+  ---
+  duration_ms: 2.564351
+  type: 'test'
+  ...
+# Subtest: R0 IPv6 textual variants preserve ownership comparison
+ok 61 - R0 IPv6 textual variants preserve ownership comparison
+  ---
+  duration_ms: 6.876169
+  type: 'test'
+  ...
+# Subtest: R0 source cancellation after ADD retains independent cleanup authority
+ok 62 - R0 source cancellation after ADD retains independent cleanup authority
+  ---
+  duration_ms: 2.877425
+  type: 'test'
+  ...
+# Subtest: R0 migrated hashless event is conservatively rejected without fabricated hash
+ok 63 - R0 migrated hashless event is conservatively rejected without fabricated hash
+  ---
+  duration_ms: 3.502015
+  type: 'test'
+  ...
+# Subtest: R0 nonce cannot authenticate a different signed request
+ok 64 - R0 nonce cannot authenticate a different signed request
+  ---
+  duration_ms: 5.84415
+  type: 'test'
+  ...
+# Subtest: R0 provider follows pagination and cannot treat missing metadata as complete
+ok 65 - R0 provider follows pagination and cannot treat missing metadata as complete
+  ---
+  duration_ms: 1.045969
+  type: 'test'
+  ...
+# Subtest: R0 production defaults cannot add even with a durable enforce policy
+ok 66 - R0 production defaults cannot add even with a durable enforce policy
+  ---
+  duration_ms: 1.845532
+  type: 'test'
+  ...
+# Subtest: R0 worker loss after admission remains reconciliation-only
+ok 67 - R0 worker loss after admission remains reconciliation-only
+  ---
+  duration_ms: 2.085995
+  type: 'test'
+  ...
+# Subtest: R0 DELETE followed by late ADD is not finalized and is removed again
+ok 68 - R0 DELETE followed by late ADD is not finalized and is removed again
+  ---
+  duration_ms: 3.258095
+  type: 'test'
+  ...
+# Subtest: R0 account/list drift after planning denies dispatch
+ok 69 - R0 account/list drift after planning denies dispatch
+  ---
+  duration_ms: 1.911653
+  type: 'test'
+  ...
+# Subtest: R0 manual conflict still consumes the active safety budget
+ok 70 - R0 manual conflict still consumes the active safety budget
+  ---
+  duration_ms: 2.517026
+  type: 'test'
+  ...
+# Subtest: R0 daily limit counts admitted ADDs even after successful removal
+ok 71 - R0 daily limit counts admitted ADDs even after successful removal
+  ---
+  duration_ms: 2.205595
+  type: 'test'
+  ...
+# Subtest: R0 body size, UTF-8 and content encoding are enforced independently of length header
+ok 72 - R0 body size, UTF-8 and content encoding are enforced independently of length header
+  ---
+  duration_ms: 1.53861
+  type: 'test'
+  ...
+# Subtest: R0 unknown DELETE is not retried merely because the same item is still visible
+ok 73 - R0 unknown DELETE is not retried merely because the same item is still visible
+  ---
+  duration_ms: 2.508092
+  type: 'test'
+  ...
+# Subtest: R0 shared-writer or nonauthoritative provider cannot admit an ADD
+ok 74 - R0 shared-writer or nonauthoritative provider cannot admit an ADD
+  ---
+  duration_ms: 2.12995
+  type: 'test'
+  ...
+# Subtest: R0 terminal ADD plus nonauthoritative absence is still unresolved
+ok 75 - R0 terminal ADD plus nonauthoritative absence is still unresolved
+  ---
+  duration_ms: 2.053883
+  type: 'test'
+  ...
+# Subtest: R0 ownership changed after DELETE admission is caught by the final recheck
+ok 76 - R0 ownership changed after DELETE admission is caught by the final recheck
+  ---
+  duration_ms: 1.966522
+  type: 'test'
+  ...
+# Subtest: R0 real provider capability cannot be enabled by the writable environment gate
+ok 77 - R0 real provider capability cannot be enabled by the writable environment gate
+  ---
+  duration_ms: 1.059791
+  type: 'test'
+  ...
+# Subtest: R0 stop and re-enable ABA does not revive the old admission
+ok 78 - R0 stop and re-enable ABA does not revive the old admission
+  ---
+  duration_ms: 1.293006
+  type: 'test'
+  ...
+# Subtest: R0 two actions racing for one daily slot admit at most one ADD
+ok 79 - R0 two actions racing for one daily slot admit at most one ADD
+  ---
+  duration_ms: 1.469624
+  type: 'test'
+  ...
+# Subtest: R0 DELETE audit failure rolls back intent without an external deletion
+ok 80 - R0 DELETE audit failure rolls back intent without an external deletion
+  ---
+  duration_ms: 23.237488
+  type: 'test'
+  ...
+# Subtest: R0 cursor cycles and page failure cannot establish absence
+ok 81 - R0 cursor cycles and page failure cannot establish absence
+  ---
+  duration_ms: 1.024434
+  type: 'test'
+  ...
+# Subtest: R0 review L1 stale reconciliation cannot revive a manual conflict
+ok 82 - R0 review L1 stale reconciliation cannot revive a manual conflict
+  ---
+  duration_ms: 3.273478
+  type: 'test'
+  ...
+# Subtest: R0 review L1 post-poll terminal state cannot be overwritten for removal
+ok 83 - R0 review L1 post-poll terminal state cannot be overwritten for removal
+  ---
+  duration_ms: 3.995288
+  type: 'test'
+  ...
+# Subtest: R0 review L2 preexisting item conflict is atomically audited
+ok 84 - R0 review L2 preexisting item conflict is atomically audited
+  ---
+  duration_ms: 1.627826
+  type: 'test'
+  ...
+# Subtest: R0 review A1 signature freshness is measured after streamed body arrival
+ok 85 - R0 review A1 signature freshness is measured after streamed body arrival
+  ---
+  duration_ms: 2.903974
+  type: 'test'
+  ...
+# Subtest: R0 review A2 event ID and subject hash require strings
+ok 86 - R0 review A2 event ID and subject hash require strings
+  ---
+  duration_ms: 6.475987
+  type: 'test'
+  ...
+# Subtest: R0 review A3 nonhealth API refuses plaintext HTTP
+ok 87 - R0 review A3 nonhealth API refuses plaintext HTTP
+  ---
+  duration_ms: 2.144404
+  type: 'test'
+  ...
+1..87
+# tests 87
+# suites 0
+# pass 87
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4294.953878

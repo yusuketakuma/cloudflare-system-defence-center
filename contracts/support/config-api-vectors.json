@@ -1,0 +1,2517 @@
+{
+  "schema_version": "sdc.support.config-api-vectors.v1",
+  "description": "Synthetic R4c-2 HTTP wrapper vectors built from the accepted config-wire gold chain. Envelope signatures are pattern-valid placeholders for shape and size only; real signatures are covered by config-signature-vectors.json. No real tenant, device, key or setting.",
+  "now": 1792663200000,
+  "positive": [
+    {
+      "name": "Accept request",
+      "definition": "AcceptRequest",
+      "value": {
+        "control": {
+          "schema_version": "sdc.support.config-accept.v1",
+          "accept_id": "00000000-0000-4000-8000-000000000017",
+          "preview_id": "00000000-0000-4000-8000-000000000010",
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+          "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+          "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9"
+        },
+        "receipt": {
+          "schema_version": "sdc.support.config-local-change-receipt.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "preview_id": "00000000-0000-4000-8000-000000000010",
+          "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+          "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+          "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+          "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+          "confirmed_at": 1792663200000,
+          "expires_at": 1792663500000
+        }
+      }
+    },
+    {
+      "name": "Preview result",
+      "definition": "PreviewResult",
+      "value": {
+        "schema_version": "sdc.support.config-preview-response.v1",
+        "intent": {
+          "schema_version": "sdc.support.config-intent.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "excerpt_transfer_id": "00000000-0000-4000-8000-000000000008",
+          "excerpt_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "restore": "from_if_own_generation",
+          "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "issued_at": 1792663200000
+        },
+        "approval": {
+          "schema_version": "sdc.support.config-approval.v1",
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+          "approval_id": "00000000-0000-4000-8000-000000000009",
+          "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "effect_expires_at": 1792665000000,
+          "issued_at": 1792663200000,
+          "not_before": 1792663200000,
+          "expires_at": 1792665000000,
+          "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29"
+        },
+        "preview": {
+          "alg": "PS256",
+          "kid": "synthetic-config",
+          "purpose": "config-consent-preview",
+          "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmVkX2J5IjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImF1ZGllbmNlIjoic2RjOnN5bnRoZXRpYyIsImJhc2VfcmV2aXNpb24iOjcsImNhc2VfZXBvY2giOjEsImNhc2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDQiLCJjaGFuZ2VzIjpbeyJmcm9tIjo2MCwia2V5IjoicG9sbF9pbnRlcnZhbF9zZWNvbmRzIiwidG8iOjMwfV0sImNsYWltX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA1IiwiY29uZmlnX3Byb2ZpbGVfaWQiOiJzdXBwb3J0LXBvbGwiLCJkZXZpY2VfZXBvY2giOjIsImRldmljZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMyIsImVmZmVjdF9leHBpcmVzX2F0IjoxNzkyNjY1MDAwMDAwLCJlbnZpcm9ubWVudCI6InN5bnRoZXRpYyIsImV4cGlyZXNfYXQiOjE3OTI2NjM1MDAwMDAsImluc3RhbGxhdGlvbiI6Imluc3RhbGxhdGlvbi1hIiwiaW50ZW50X2hhc2giOiI0NzU4Y2E5Mjk3MmRiZmUzYTM0N2NhZmIyZDdmZmMwOWQ4Yjc5MDAwMjVmZjZmNGE1OWY0Yzg5MDEyYzg5ZTk0IiwiaXNzdWVkX2F0IjoxNzkyNjYzMjAwMDAwLCJrZXlfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDYiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwb2xpY3lfZXBvY2giOjEsInByZXZpZXdfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTAiLCJwcm9kdWN0IjoiaGVybWVzLW1jcyIsInByb3Bvc2FsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAyIiwicmVhbG1fZXBvY2giOiJzeW50aGV0aWMtcmVhbG0iLCJyZXF1ZXN0ZWRfYnkiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwic2NoZW1hX3ZlcnNpb24iOiJzZGMuc3VwcG9ydC5jb25maWctY29uc2VudC1wcmV2aWV3LnYxIiwidGVuYW50IjoidGVuYW50LWEifQ",
+          "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Accept result",
+      "definition": "AcceptResult",
+      "value": {
+        "schema_version": "sdc.support.config-accept-response.v1",
+        "acceptance": {
+          "schema_version": "sdc.support.config-acceptance.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "accept_id": "00000000-0000-4000-8000-000000000017",
+          "preview_id": "00000000-0000-4000-8000-000000000010",
+          "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+          "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+          "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+          "accepted_at": 1792663200000,
+          "expires_at": 1792665000000
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Poll result",
+      "definition": "PollResult",
+      "value": {
+        "schema_version": "sdc.support.config-poll-response.v1",
+        "context": {
+          "intent": {
+            "schema_version": "sdc.support.config-intent.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "proposal_id": "00000000-0000-4000-8000-000000000002",
+            "excerpt_transfer_id": "00000000-0000-4000-8000-000000000008",
+            "excerpt_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "restore": "from_if_own_generation",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "issued_at": 1792663200000
+          },
+          "approval": {
+            "schema_version": "sdc.support.config-approval.v1",
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "proposal_id": "00000000-0000-4000-8000-000000000002",
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_id": "00000000-0000-4000-8000-000000000009",
+            "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "effect_expires_at": 1792665000000,
+            "issued_at": 1792663200000,
+            "not_before": 1792663200000,
+            "expires_at": 1792665000000,
+            "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29"
+          },
+          "acceptance": {
+            "schema_version": "sdc.support.config-acceptance.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "accept_id": "00000000-0000-4000-8000-000000000017",
+            "preview_id": "00000000-0000-4000-8000-000000000010",
+            "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+            "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+            "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+            "accepted_at": 1792663200000,
+            "expires_at": 1792665000000
+          },
+          "operation": {
+            "alg": "PS256",
+            "kid": "synthetic-config",
+            "purpose": "config-operation",
+            "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmFsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA5IiwiYXVkaWVuY2UiOiJzZGM6c3ludGhldGljIiwiYmFzZV9yZXZpc2lvbiI6NywiY2FzZV9lcG9jaCI6MSwiY2FzZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNCIsImNoYW5nZXMiOlt7ImZyb20iOjYwLCJrZXkiOiJwb2xsX2ludGVydmFsX3NlY29uZHMiLCJ0byI6MzB9XSwiY2xhaW1faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDUiLCJjb25maWdfcHJvZmlsZV9pZCI6InN1cHBvcnQtcG9sbCIsImRldmljZV9lcG9jaCI6MiwiZGV2aWNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAzIiwiZWZmZWN0X2V4cGlyZXNfYXQiOjE3OTI2NjUwMDAwMDAsImVudmlyb25tZW50Ijoic3ludGhldGljIiwiZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiaW5zdGFsbGF0aW9uIjoiaW5zdGFsbGF0aW9uLWEiLCJpbnRlbnRfaGFzaCI6IjQ3NThjYTkyOTcyZGJmZTNhMzQ3Y2FmYjJkN2ZmYzA5ZDhiNzkwMDAyNWZmNmY0YTU5ZjRjODkwMTJjODllOTQiLCJpc3N1ZWRfYXQiOjE3OTI2NjMyMDAwMDAsImtleV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNiIsImxvY2FsX2NoYW5nZV9yZWNlaXB0X2hhc2giOiIwYmJhYzVlYjhkZjljNTNlNDJlZDU0YzEyOTk4ZmZhNmU1NDhhODBlYWEwMWE1ZGE1MDQ0MDM3NDc5MmU0NWY5IiwibG9jYWxfY2hhbmdlX3JlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTEiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwYXlsb2FkX2hhc2giOiI5ZjEyNGRkMDk1YTQ5NDk5YmRhNWFiZTlkYTI3NzBmMmMxMTBlYjBjODBkZThlOTE5OGUzYzg2YjNkZmEzMGZiIiwicG9saWN5X2Vwb2NoIjoxLCJwcmV2aWV3X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDEwIiwicHJldmlld19wYXlsb2FkX2hhc2giOiI1NDAwMjBlZWFlNjI2YmY3YjhiMzBmMzMyMDNjMjUyOTEzMTY1NGY2MTdiYmEyMzg5NmM1NjAyODU4OWE4NGE1IiwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInNjaGVtYV92ZXJzaW9uIjoic2RjLnN1cHBvcnQuY29uZmlnLW9wZXJhdGlvbi52MSIsInRlbmFudCI6InRlbmFudC1hIn0",
+            "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "admission": {
+            "schema_version": "sdc.support.config-admission.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "admission_id": "00000000-0000-4000-8000-000000000015",
+            "receipt_id": "00000000-0000-4000-8000-000000000014",
+            "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+            "owner_generation": "00000000000000000000000000000000",
+            "current_revision": 7,
+            "admitted_at": 1792663200000,
+            "expires_at": 1792665000000
+          }
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Empty poll",
+      "definition": "PollResult",
+      "value": {
+        "schema_version": "sdc.support.config-poll-response.v1",
+        "context": null,
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Admit result",
+      "definition": "AdmitResult",
+      "value": {
+        "schema_version": "sdc.support.config-admit-response.v1",
+        "admission": {
+          "schema_version": "sdc.support.config-admission.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "admission_id": "00000000-0000-4000-8000-000000000015",
+          "receipt_id": "00000000-0000-4000-8000-000000000014",
+          "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+          "owner_generation": "00000000000000000000000000000000",
+          "current_revision": 7,
+          "admitted_at": 1792663200000,
+          "expires_at": 1792665000000
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Grant result",
+      "definition": "GrantResult",
+      "value": {
+        "schema_version": "sdc.support.config-grant-response.v1",
+        "admission": {
+          "schema_version": "sdc.support.config-admission.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "admission_id": "00000000-0000-4000-8000-000000000015",
+          "receipt_id": "00000000-0000-4000-8000-000000000014",
+          "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+          "owner_generation": "00000000000000000000000000000000",
+          "current_revision": 7,
+          "admitted_at": 1792663200000,
+          "expires_at": 1792665000000
+        },
+        "grant": {
+          "alg": "PS256",
+          "kid": "synthetic-config",
+          "purpose": "config-execution-grant",
+          "payload": "eyJhZG1pc3Npb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTUiLCJhdWRpZW5jZSI6InNkYzpzeW50aGV0aWMiLCJiYXNlX3JldmlzaW9uIjo3LCJjYXNlX2Vwb2NoIjoxLCJjYXNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0IiwiY2hhbmdlcyI6W3siZnJvbSI6NjAsImtleSI6InBvbGxfaW50ZXJ2YWxfc2Vjb25kcyIsInRvIjozMH1dLCJjbGFpbV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNSIsImNvbmZpZ19wcm9maWxlX2lkIjoic3VwcG9ydC1wb2xsIiwiY3VycmVudF9yZXZpc2lvbiI6NywiZGV2aWNlX2Vwb2NoIjoyLCJkZXZpY2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDMiLCJlZmZlY3RfZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiZW52aXJvbm1lbnQiOiJzeW50aGV0aWMiLCJleHBpcmVzX2F0IjoxNzkyNjYzMjMwMDAwLCJncmFudF9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAxMiIsImdyYW50X3JlcXVlc3RfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTMiLCJpbnN0YWxsYXRpb24iOiJpbnN0YWxsYXRpb24tYSIsImlzc3VlZF9hdCI6MTc5MjY2MzIwMDAwMCwia2V5X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA2IiwibG9jYWxfY29uc2VudF9lcG9jaCI6MSwibm90X2JlZm9yZSI6MTc5MjY2MzIwMDAwMCwib3BlcmF0aW9uX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwib3duZXJfZ2VuZXJhdGlvbiI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicGF5bG9hZF9oYXNoIjoiOWYxMjRkZDA5NWE0OTQ5OWJkYTVhYmU5ZGEyNzcwZjJjMTEwZWIwYzgwZGU4ZTkxOThlM2M4NmIzZGZhMzBmYiIsInBvbGljeV9lcG9jaCI6MSwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInJlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTQiLCJzY2hlbWFfdmVyc2lvbiI6InNkYy5zdXBwb3J0LmNvbmZpZy1leGVjdXRpb24tZ3JhbnQudjEiLCJ0ZW5hbnQiOiJ0ZW5hbnQtYSJ9",
+          "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Report result",
+      "definition": "ReportResult",
+      "value": {
+        "schema_version": "sdc.support.config-report-response.v1",
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "receipt_id": "00000000-0000-4000-8000-000000000014",
+        "report_id": "00000000-0000-4000-8000-000000000901",
+        "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "disposition": "advanced",
+        "operation": {
+          "state": "applied",
+          "state_revision": 3,
+          "slot_held": true,
+          "integrity_hold": false,
+          "cleanup_requested": false
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Status without report",
+      "definition": "StatusResult",
+      "value": {
+        "schema_version": "sdc.support.config-status-response.v1",
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "receipt_id": "00000000-0000-4000-8000-000000000014",
+        "report": null,
+        "operation": {
+          "state": "locally_admitted",
+          "state_revision": 0,
+          "slot_held": true,
+          "integrity_hold": false,
+          "cleanup_requested": false
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Propose result",
+      "definition": "ProposeResult",
+      "value": {
+        "schema_version": "sdc.support.config-propose-response.v1",
+        "intent": {
+          "schema_version": "sdc.support.config-intent.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "excerpt_transfer_id": "00000000-0000-4000-8000-000000000008",
+          "excerpt_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "restore": "from_if_own_generation",
+          "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "issued_at": 1792663200000
+        },
+        "operation": {
+          "state": "proposed",
+          "state_revision": 0,
+          "slot_held": true,
+          "integrity_hold": false,
+          "cleanup_requested": false
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Read result",
+      "definition": "ReadResult",
+      "value": {
+        "schema_version": "sdc.support.config-read-response.v1",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "operations": [
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Error",
+      "definition": "ErrorResponse",
+      "value": {
+        "code": "SUPPORT_CONFIG_BASE_CONFLICT",
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    }
+  ],
+  "negative": [
+    {
+      "name": "Accept without receipt",
+      "definition": "AcceptRequest",
+      "value": {
+        "control": {
+          "schema_version": "sdc.support.config-accept.v1",
+          "accept_id": "00000000-0000-4000-8000-000000000017",
+          "preview_id": "00000000-0000-4000-8000-000000000010",
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+          "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+          "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9"
+        }
+      }
+    },
+    {
+      "name": "Preview plaintext duplicate",
+      "definition": "PreviewResult",
+      "value": {
+        "schema_version": "sdc.support.config-preview-response.v1",
+        "intent": {
+          "schema_version": "sdc.support.config-intent.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "excerpt_transfer_id": "00000000-0000-4000-8000-000000000008",
+          "excerpt_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "restore": "from_if_own_generation",
+          "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "issued_at": 1792663200000
+        },
+        "approval": {
+          "schema_version": "sdc.support.config-approval.v1",
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+          "approval_id": "00000000-0000-4000-8000-000000000009",
+          "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "effect_expires_at": 1792665000000,
+          "issued_at": 1792663200000,
+          "not_before": 1792663200000,
+          "expires_at": 1792665000000,
+          "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29"
+        },
+        "preview": {
+          "alg": "PS256",
+          "kid": "synthetic-config",
+          "purpose": "config-consent-preview",
+          "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmVkX2J5IjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImF1ZGllbmNlIjoic2RjOnN5bnRoZXRpYyIsImJhc2VfcmV2aXNpb24iOjcsImNhc2VfZXBvY2giOjEsImNhc2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDQiLCJjaGFuZ2VzIjpbeyJmcm9tIjo2MCwia2V5IjoicG9sbF9pbnRlcnZhbF9zZWNvbmRzIiwidG8iOjMwfV0sImNsYWltX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA1IiwiY29uZmlnX3Byb2ZpbGVfaWQiOiJzdXBwb3J0LXBvbGwiLCJkZXZpY2VfZXBvY2giOjIsImRldmljZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMyIsImVmZmVjdF9leHBpcmVzX2F0IjoxNzkyNjY1MDAwMDAwLCJlbnZpcm9ubWVudCI6InN5bnRoZXRpYyIsImV4cGlyZXNfYXQiOjE3OTI2NjM1MDAwMDAsImluc3RhbGxhdGlvbiI6Imluc3RhbGxhdGlvbi1hIiwiaW50ZW50X2hhc2giOiI0NzU4Y2E5Mjk3MmRiZmUzYTM0N2NhZmIyZDdmZmMwOWQ4Yjc5MDAwMjVmZjZmNGE1OWY0Yzg5MDEyYzg5ZTk0IiwiaXNzdWVkX2F0IjoxNzkyNjYzMjAwMDAwLCJrZXlfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDYiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwb2xpY3lfZXBvY2giOjEsInByZXZpZXdfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTAiLCJwcm9kdWN0IjoiaGVybWVzLW1jcyIsInByb3Bvc2FsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAyIiwicmVhbG1fZXBvY2giOiJzeW50aGV0aWMtcmVhbG0iLCJyZXF1ZXN0ZWRfYnkiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwic2NoZW1hX3ZlcnNpb24iOiJzZGMuc3VwcG9ydC5jb25maWctY29uc2VudC1wcmV2aWV3LnYxIiwidGVuYW50IjoidGVuYW50LWEifQ",
+          "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902",
+        "preview_payload": {
+          "schema_version": "sdc.support.config-consent-preview.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "preview_id": "00000000-0000-4000-8000-000000000010",
+          "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+          "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+          "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "issued_at": 1792663200000,
+          "not_before": 1792663200000,
+          "expires_at": 1792663500000
+        }
+      }
+    },
+    {
+      "name": "Preview signed record in plaintext",
+      "definition": "PreviewResult",
+      "value": {
+        "schema_version": "sdc.support.config-preview-response.v1",
+        "intent": {
+          "schema_version": "sdc.support.config-intent.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "excerpt_transfer_id": "00000000-0000-4000-8000-000000000008",
+          "excerpt_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "restore": "from_if_own_generation",
+          "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "issued_at": 1792663200000
+        },
+        "approval": {
+          "schema_version": "sdc.support.config-approval.v1",
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+          "approval_id": "00000000-0000-4000-8000-000000000009",
+          "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "effect_expires_at": 1792665000000,
+          "issued_at": 1792663200000,
+          "not_before": 1792663200000,
+          "expires_at": 1792665000000,
+          "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29"
+        },
+        "preview": {
+          "schema_version": "sdc.support.config-consent-preview.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "preview_id": "00000000-0000-4000-8000-000000000010",
+          "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+          "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+          "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "issued_at": 1792663200000,
+          "not_before": 1792663200000,
+          "expires_at": 1792663500000
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Poll array",
+      "definition": "PollResult",
+      "value": {
+        "schema_version": "sdc.support.config-poll-response.v1",
+        "context": [
+          {
+            "intent": {
+              "schema_version": "sdc.support.config-intent.v1",
+              "product": "hermes-mcs",
+              "audience": "sdc:synthetic",
+              "tenant": "tenant-a",
+              "installation": "installation-a",
+              "device_id": "00000000-0000-4000-8000-000000000003",
+              "environment": "synthetic",
+              "case_id": "00000000-0000-4000-8000-000000000004",
+              "claim_id": "00000000-0000-4000-8000-000000000005",
+              "key_id": "00000000-0000-4000-8000-000000000006",
+              "realm_epoch": "synthetic-realm",
+              "policy_epoch": 1,
+              "device_epoch": 2,
+              "case_epoch": 1,
+              "local_consent_epoch": 1,
+              "config_profile_id": "support-poll",
+              "base_revision": 7,
+              "operation_id": "00000000-0000-4000-8000-000000000001",
+              "changes": [
+                {
+                  "key": "poll_interval_seconds",
+                  "from": 60,
+                  "to": 30
+                }
+              ],
+              "effect_expires_at": 1792665000000,
+              "proposal_id": "00000000-0000-4000-8000-000000000002",
+              "excerpt_transfer_id": "00000000-0000-4000-8000-000000000008",
+              "excerpt_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "restore": "from_if_own_generation",
+              "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "issued_at": 1792663200000
+            },
+            "approval": {
+              "schema_version": "sdc.support.config-approval.v1",
+              "operation_id": "00000000-0000-4000-8000-000000000001",
+              "proposal_id": "00000000-0000-4000-8000-000000000002",
+              "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+              "approval_id": "00000000-0000-4000-8000-000000000009",
+              "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "effect_expires_at": 1792665000000,
+              "issued_at": 1792663200000,
+              "not_before": 1792663200000,
+              "expires_at": 1792665000000,
+              "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29"
+            },
+            "acceptance": {
+              "schema_version": "sdc.support.config-acceptance.v1",
+              "product": "hermes-mcs",
+              "audience": "sdc:synthetic",
+              "tenant": "tenant-a",
+              "installation": "installation-a",
+              "device_id": "00000000-0000-4000-8000-000000000003",
+              "environment": "synthetic",
+              "case_id": "00000000-0000-4000-8000-000000000004",
+              "claim_id": "00000000-0000-4000-8000-000000000005",
+              "key_id": "00000000-0000-4000-8000-000000000006",
+              "realm_epoch": "synthetic-realm",
+              "policy_epoch": 1,
+              "device_epoch": 2,
+              "case_epoch": 1,
+              "local_consent_epoch": 1,
+              "config_profile_id": "support-poll",
+              "base_revision": 7,
+              "operation_id": "00000000-0000-4000-8000-000000000001",
+              "changes": [
+                {
+                  "key": "poll_interval_seconds",
+                  "from": 60,
+                  "to": 30
+                }
+              ],
+              "effect_expires_at": 1792665000000,
+              "accept_id": "00000000-0000-4000-8000-000000000017",
+              "preview_id": "00000000-0000-4000-8000-000000000010",
+              "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+              "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+              "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+              "accepted_at": 1792663200000,
+              "expires_at": 1792665000000
+            },
+            "operation": {
+              "alg": "PS256",
+              "kid": "synthetic-config",
+              "purpose": "config-operation",
+              "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmFsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA5IiwiYXVkaWVuY2UiOiJzZGM6c3ludGhldGljIiwiYmFzZV9yZXZpc2lvbiI6NywiY2FzZV9lcG9jaCI6MSwiY2FzZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNCIsImNoYW5nZXMiOlt7ImZyb20iOjYwLCJrZXkiOiJwb2xsX2ludGVydmFsX3NlY29uZHMiLCJ0byI6MzB9XSwiY2xhaW1faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDUiLCJjb25maWdfcHJvZmlsZV9pZCI6InN1cHBvcnQtcG9sbCIsImRldmljZV9lcG9jaCI6MiwiZGV2aWNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAzIiwiZWZmZWN0X2V4cGlyZXNfYXQiOjE3OTI2NjUwMDAwMDAsImVudmlyb25tZW50Ijoic3ludGhldGljIiwiZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiaW5zdGFsbGF0aW9uIjoiaW5zdGFsbGF0aW9uLWEiLCJpbnRlbnRfaGFzaCI6IjQ3NThjYTkyOTcyZGJmZTNhMzQ3Y2FmYjJkN2ZmYzA5ZDhiNzkwMDAyNWZmNmY0YTU5ZjRjODkwMTJjODllOTQiLCJpc3N1ZWRfYXQiOjE3OTI2NjMyMDAwMDAsImtleV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNiIsImxvY2FsX2NoYW5nZV9yZWNlaXB0X2hhc2giOiIwYmJhYzVlYjhkZjljNTNlNDJlZDU0YzEyOTk4ZmZhNmU1NDhhODBlYWEwMWE1ZGE1MDQ0MDM3NDc5MmU0NWY5IiwibG9jYWxfY2hhbmdlX3JlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTEiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwYXlsb2FkX2hhc2giOiI5ZjEyNGRkMDk1YTQ5NDk5YmRhNWFiZTlkYTI3NzBmMmMxMTBlYjBjODBkZThlOTE5OGUzYzg2YjNkZmEzMGZiIiwicG9saWN5X2Vwb2NoIjoxLCJwcmV2aWV3X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDEwIiwicHJldmlld19wYXlsb2FkX2hhc2giOiI1NDAwMjBlZWFlNjI2YmY3YjhiMzBmMzMyMDNjMjUyOTEzMTY1NGY2MTdiYmEyMzg5NmM1NjAyODU4OWE4NGE1IiwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInNjaGVtYV92ZXJzaW9uIjoic2RjLnN1cHBvcnQuY29uZmlnLW9wZXJhdGlvbi52MSIsInRlbmFudCI6InRlbmFudC1hIn0",
+              "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            },
+            "admission": {
+              "schema_version": "sdc.support.config-admission.v1",
+              "product": "hermes-mcs",
+              "audience": "sdc:synthetic",
+              "tenant": "tenant-a",
+              "installation": "installation-a",
+              "device_id": "00000000-0000-4000-8000-000000000003",
+              "environment": "synthetic",
+              "case_id": "00000000-0000-4000-8000-000000000004",
+              "claim_id": "00000000-0000-4000-8000-000000000005",
+              "key_id": "00000000-0000-4000-8000-000000000006",
+              "realm_epoch": "synthetic-realm",
+              "policy_epoch": 1,
+              "device_epoch": 2,
+              "case_epoch": 1,
+              "local_consent_epoch": 1,
+              "config_profile_id": "support-poll",
+              "base_revision": 7,
+              "operation_id": "00000000-0000-4000-8000-000000000001",
+              "changes": [
+                {
+                  "key": "poll_interval_seconds",
+                  "from": 60,
+                  "to": 30
+                }
+              ],
+              "effect_expires_at": 1792665000000,
+              "admission_id": "00000000-0000-4000-8000-000000000015",
+              "receipt_id": "00000000-0000-4000-8000-000000000014",
+              "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+              "owner_generation": "00000000000000000000000000000000",
+              "current_revision": 7,
+              "admitted_at": 1792663200000,
+              "expires_at": 1792665000000
+            }
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Poll repeats receipt",
+      "definition": "PollResult",
+      "value": {
+        "schema_version": "sdc.support.config-poll-response.v1",
+        "context": {
+          "intent": {
+            "schema_version": "sdc.support.config-intent.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "proposal_id": "00000000-0000-4000-8000-000000000002",
+            "excerpt_transfer_id": "00000000-0000-4000-8000-000000000008",
+            "excerpt_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "restore": "from_if_own_generation",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "issued_at": 1792663200000
+          },
+          "approval": {
+            "schema_version": "sdc.support.config-approval.v1",
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "proposal_id": "00000000-0000-4000-8000-000000000002",
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_id": "00000000-0000-4000-8000-000000000009",
+            "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "effect_expires_at": 1792665000000,
+            "issued_at": 1792663200000,
+            "not_before": 1792663200000,
+            "expires_at": 1792665000000,
+            "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29"
+          },
+          "acceptance": {
+            "schema_version": "sdc.support.config-acceptance.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "accept_id": "00000000-0000-4000-8000-000000000017",
+            "preview_id": "00000000-0000-4000-8000-000000000010",
+            "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+            "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+            "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+            "accepted_at": 1792663200000,
+            "expires_at": 1792665000000
+          },
+          "operation": {
+            "alg": "PS256",
+            "kid": "synthetic-config",
+            "purpose": "config-operation",
+            "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmFsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA5IiwiYXVkaWVuY2UiOiJzZGM6c3ludGhldGljIiwiYmFzZV9yZXZpc2lvbiI6NywiY2FzZV9lcG9jaCI6MSwiY2FzZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNCIsImNoYW5nZXMiOlt7ImZyb20iOjYwLCJrZXkiOiJwb2xsX2ludGVydmFsX3NlY29uZHMiLCJ0byI6MzB9XSwiY2xhaW1faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDUiLCJjb25maWdfcHJvZmlsZV9pZCI6InN1cHBvcnQtcG9sbCIsImRldmljZV9lcG9jaCI6MiwiZGV2aWNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAzIiwiZWZmZWN0X2V4cGlyZXNfYXQiOjE3OTI2NjUwMDAwMDAsImVudmlyb25tZW50Ijoic3ludGhldGljIiwiZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiaW5zdGFsbGF0aW9uIjoiaW5zdGFsbGF0aW9uLWEiLCJpbnRlbnRfaGFzaCI6IjQ3NThjYTkyOTcyZGJmZTNhMzQ3Y2FmYjJkN2ZmYzA5ZDhiNzkwMDAyNWZmNmY0YTU5ZjRjODkwMTJjODllOTQiLCJpc3N1ZWRfYXQiOjE3OTI2NjMyMDAwMDAsImtleV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNiIsImxvY2FsX2NoYW5nZV9yZWNlaXB0X2hhc2giOiIwYmJhYzVlYjhkZjljNTNlNDJlZDU0YzEyOTk4ZmZhNmU1NDhhODBlYWEwMWE1ZGE1MDQ0MDM3NDc5MmU0NWY5IiwibG9jYWxfY2hhbmdlX3JlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTEiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwYXlsb2FkX2hhc2giOiI5ZjEyNGRkMDk1YTQ5NDk5YmRhNWFiZTlkYTI3NzBmMmMxMTBlYjBjODBkZThlOTE5OGUzYzg2YjNkZmEzMGZiIiwicG9saWN5X2Vwb2NoIjoxLCJwcmV2aWV3X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDEwIiwicHJldmlld19wYXlsb2FkX2hhc2giOiI1NDAwMjBlZWFlNjI2YmY3YjhiMzBmMzMyMDNjMjUyOTEzMTY1NGY2MTdiYmEyMzg5NmM1NjAyODU4OWE4NGE1IiwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInNjaGVtYV92ZXJzaW9uIjoic2RjLnN1cHBvcnQuY29uZmlnLW9wZXJhdGlvbi52MSIsInRlbmFudCI6InRlbmFudC1hIn0",
+            "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "admission": {
+            "schema_version": "sdc.support.config-admission.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "admission_id": "00000000-0000-4000-8000-000000000015",
+            "receipt_id": "00000000-0000-4000-8000-000000000014",
+            "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+            "owner_generation": "00000000000000000000000000000000",
+            "current_revision": 7,
+            "admitted_at": 1792663200000,
+            "expires_at": 1792665000000
+          },
+          "receipt": {
+            "schema_version": "sdc.support.config-local-change-receipt.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "preview_id": "00000000-0000-4000-8000-000000000010",
+            "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+            "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+            "confirmed_at": 1792663200000,
+            "expires_at": 1792663500000
+          }
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Grant without admission",
+      "definition": "GrantResult",
+      "value": {
+        "schema_version": "sdc.support.config-grant-response.v1",
+        "grant": {
+          "alg": "PS256",
+          "kid": "synthetic-config",
+          "purpose": "config-execution-grant",
+          "payload": "eyJhZG1pc3Npb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTUiLCJhdWRpZW5jZSI6InNkYzpzeW50aGV0aWMiLCJiYXNlX3JldmlzaW9uIjo3LCJjYXNlX2Vwb2NoIjoxLCJjYXNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0IiwiY2hhbmdlcyI6W3siZnJvbSI6NjAsImtleSI6InBvbGxfaW50ZXJ2YWxfc2Vjb25kcyIsInRvIjozMH1dLCJjbGFpbV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNSIsImNvbmZpZ19wcm9maWxlX2lkIjoic3VwcG9ydC1wb2xsIiwiY3VycmVudF9yZXZpc2lvbiI6NywiZGV2aWNlX2Vwb2NoIjoyLCJkZXZpY2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDMiLCJlZmZlY3RfZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiZW52aXJvbm1lbnQiOiJzeW50aGV0aWMiLCJleHBpcmVzX2F0IjoxNzkyNjYzMjMwMDAwLCJncmFudF9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAxMiIsImdyYW50X3JlcXVlc3RfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTMiLCJpbnN0YWxsYXRpb24iOiJpbnN0YWxsYXRpb24tYSIsImlzc3VlZF9hdCI6MTc5MjY2MzIwMDAwMCwia2V5X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA2IiwibG9jYWxfY29uc2VudF9lcG9jaCI6MSwibm90X2JlZm9yZSI6MTc5MjY2MzIwMDAwMCwib3BlcmF0aW9uX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwib3duZXJfZ2VuZXJhdGlvbiI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicGF5bG9hZF9oYXNoIjoiOWYxMjRkZDA5NWE0OTQ5OWJkYTVhYmU5ZGEyNzcwZjJjMTEwZWIwYzgwZGU4ZTkxOThlM2M4NmIzZGZhMzBmYiIsInBvbGljeV9lcG9jaCI6MSwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInJlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTQiLCJzY2hlbWFfdmVyc2lvbiI6InNkYy5zdXBwb3J0LmNvbmZpZy1leGVjdXRpb24tZ3JhbnQudjEiLCJ0ZW5hbnQiOiJ0ZW5hbnQtYSJ9",
+          "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Short signature",
+      "definition": "GrantResult",
+      "value": {
+        "schema_version": "sdc.support.config-grant-response.v1",
+        "admission": {
+          "schema_version": "sdc.support.config-admission.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "admission_id": "00000000-0000-4000-8000-000000000015",
+          "receipt_id": "00000000-0000-4000-8000-000000000014",
+          "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+          "owner_generation": "00000000000000000000000000000000",
+          "current_revision": 7,
+          "admitted_at": 1792663200000,
+          "expires_at": 1792665000000
+        },
+        "grant": {
+          "alg": "PS256",
+          "kid": "synthetic-config",
+          "purpose": "config-execution-grant",
+          "payload": "eyJhZG1pc3Npb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTUiLCJhdWRpZW5jZSI6InNkYzpzeW50aGV0aWMiLCJiYXNlX3JldmlzaW9uIjo3LCJjYXNlX2Vwb2NoIjoxLCJjYXNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0IiwiY2hhbmdlcyI6W3siZnJvbSI6NjAsImtleSI6InBvbGxfaW50ZXJ2YWxfc2Vjb25kcyIsInRvIjozMH1dLCJjbGFpbV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNSIsImNvbmZpZ19wcm9maWxlX2lkIjoic3VwcG9ydC1wb2xsIiwiY3VycmVudF9yZXZpc2lvbiI6NywiZGV2aWNlX2Vwb2NoIjoyLCJkZXZpY2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDMiLCJlZmZlY3RfZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiZW52aXJvbm1lbnQiOiJzeW50aGV0aWMiLCJleHBpcmVzX2F0IjoxNzkyNjYzMjMwMDAwLCJncmFudF9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAxMiIsImdyYW50X3JlcXVlc3RfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTMiLCJpbnN0YWxsYXRpb24iOiJpbnN0YWxsYXRpb24tYSIsImlzc3VlZF9hdCI6MTc5MjY2MzIwMDAwMCwia2V5X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA2IiwibG9jYWxfY29uc2VudF9lcG9jaCI6MSwibm90X2JlZm9yZSI6MTc5MjY2MzIwMDAwMCwib3BlcmF0aW9uX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwib3duZXJfZ2VuZXJhdGlvbiI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicGF5bG9hZF9oYXNoIjoiOWYxMjRkZDA5NWE0OTQ5OWJkYTVhYmU5ZGEyNzcwZjJjMTEwZWIwYzgwZGU4ZTkxOThlM2M4NmIzZGZhMzBmYiIsInBvbGljeV9lcG9jaCI6MSwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInJlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTQiLCJzY2hlbWFfdmVyc2lvbiI6InNkYy5zdXBwb3J0LmNvbmZpZy1leGVjdXRpb24tZ3JhbnQudjEiLCJ0ZW5hbnQiOiJ0ZW5hbnQtYSJ9",
+          "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Old purpose envelope",
+      "definition": "GrantResult",
+      "value": {
+        "schema_version": "sdc.support.config-grant-response.v1",
+        "admission": {
+          "schema_version": "sdc.support.config-admission.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "admission_id": "00000000-0000-4000-8000-000000000015",
+          "receipt_id": "00000000-0000-4000-8000-000000000014",
+          "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+          "owner_generation": "00000000000000000000000000000000",
+          "current_revision": 7,
+          "admitted_at": 1792663200000,
+          "expires_at": 1792665000000
+        },
+        "grant": {
+          "alg": "PS256",
+          "kid": "synthetic-config",
+          "purpose": "restart-execution-grant",
+          "payload": "eyJhZG1pc3Npb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTUiLCJhdWRpZW5jZSI6InNkYzpzeW50aGV0aWMiLCJiYXNlX3JldmlzaW9uIjo3LCJjYXNlX2Vwb2NoIjoxLCJjYXNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0IiwiY2hhbmdlcyI6W3siZnJvbSI6NjAsImtleSI6InBvbGxfaW50ZXJ2YWxfc2Vjb25kcyIsInRvIjozMH1dLCJjbGFpbV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNSIsImNvbmZpZ19wcm9maWxlX2lkIjoic3VwcG9ydC1wb2xsIiwiY3VycmVudF9yZXZpc2lvbiI6NywiZGV2aWNlX2Vwb2NoIjoyLCJkZXZpY2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDMiLCJlZmZlY3RfZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiZW52aXJvbm1lbnQiOiJzeW50aGV0aWMiLCJleHBpcmVzX2F0IjoxNzkyNjYzMjMwMDAwLCJncmFudF9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAxMiIsImdyYW50X3JlcXVlc3RfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTMiLCJpbnN0YWxsYXRpb24iOiJpbnN0YWxsYXRpb24tYSIsImlzc3VlZF9hdCI6MTc5MjY2MzIwMDAwMCwia2V5X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA2IiwibG9jYWxfY29uc2VudF9lcG9jaCI6MSwibm90X2JlZm9yZSI6MTc5MjY2MzIwMDAwMCwib3BlcmF0aW9uX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwib3duZXJfZ2VuZXJhdGlvbiI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicGF5bG9hZF9oYXNoIjoiOWYxMjRkZDA5NWE0OTQ5OWJkYTVhYmU5ZGEyNzcwZjJjMTEwZWIwYzgwZGU4ZTkxOThlM2M4NmIzZGZhMzBmYiIsInBvbGljeV9lcG9jaCI6MSwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInJlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTQiLCJzY2hlbWFfdmVyc2lvbiI6InNkYy5zdXBwb3J0LmNvbmZpZy1leGVjdXRpb24tZ3JhbnQudjEiLCJ0ZW5hbnQiOiJ0ZW5hbnQtYSJ9",
+          "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Report free disposition",
+      "definition": "ReportResult",
+      "value": {
+        "schema_version": "sdc.support.config-report-response.v1",
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "receipt_id": "00000000-0000-4000-8000-000000000014",
+        "report_id": "00000000-0000-4000-8000-000000000901",
+        "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "disposition": "accepted",
+        "operation": {
+          "state": "applied",
+          "state_revision": 3,
+          "slot_held": true,
+          "integrity_hold": false,
+          "cleanup_requested": false
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Status with report body",
+      "definition": "StatusResult",
+      "value": {
+        "schema_version": "sdc.support.config-status-response.v1",
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "receipt_id": "00000000-0000-4000-8000-000000000014",
+        "report": {
+          "report_id": "00000000-0000-4000-8000-000000000901",
+          "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "sequence": 3,
+          "phase": "apply",
+          "state": "applied",
+          "witness": {
+            "schema_version": "sdc.support.config-local-change-receipt.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "preview_id": "00000000-0000-4000-8000-000000000010",
+            "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+            "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+            "confirmed_at": 1792663200000,
+            "expires_at": 1792663500000
+          }
+        },
+        "operation": {
+          "state": "locally_admitted",
+          "state_revision": 0,
+          "slot_held": true,
+          "integrity_hold": false,
+          "cleanup_requested": false
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Operation view boolean string",
+      "definition": "StatusResult",
+      "value": {
+        "schema_version": "sdc.support.config-status-response.v1",
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "receipt_id": "00000000-0000-4000-8000-000000000014",
+        "report": null,
+        "operation": {
+          "state": "locally_admitted",
+          "state_revision": 0,
+          "slot_held": "true",
+          "integrity_hold": false,
+          "cleanup_requested": false
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Missing request id",
+      "definition": "AcceptResult",
+      "value": {
+        "schema_version": "sdc.support.config-accept-response.v1",
+        "acceptance": {
+          "schema_version": "sdc.support.config-acceptance.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "accept_id": "00000000-0000-4000-8000-000000000017",
+          "preview_id": "00000000-0000-4000-8000-000000000010",
+          "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+          "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+          "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+          "accepted_at": 1792663200000,
+          "expires_at": 1792665000000
+        }
+      }
+    },
+    {
+      "name": "Internal status wrapper",
+      "definition": "AcceptResult",
+      "value": {
+        "status": 200,
+        "data": {
+          "schema_version": "sdc.support.config-accept-response.v1",
+          "acceptance": {
+            "schema_version": "sdc.support.config-acceptance.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "accept_id": "00000000-0000-4000-8000-000000000017",
+            "preview_id": "00000000-0000-4000-8000-000000000010",
+            "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+            "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+            "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+            "accepted_at": 1792663200000,
+            "expires_at": 1792665000000
+          },
+          "request_id": "00000000-0000-4000-8000-000000000902"
+        }
+      }
+    },
+    {
+      "name": "Read over 20",
+      "definition": "ReadResult",
+      "value": {
+        "schema_version": "sdc.support.config-read-response.v1",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "operations": [
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          },
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            }
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Admin view with envelope",
+      "definition": "ReadResult",
+      "value": {
+        "schema_version": "sdc.support.config-read-response.v1",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "operations": [
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_hash": null,
+            "operation": {
+              "state": "locally_admitted",
+              "state_revision": 0,
+              "slot_held": true,
+              "integrity_hold": false,
+              "cleanup_requested": false
+            },
+            "report": {
+              "report_id": "00000000-0000-4000-8000-000000000901",
+              "outcome_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "sequence": 3,
+              "phase": "apply",
+              "state": "applied"
+            },
+            "grant": {
+              "alg": "PS256",
+              "kid": "synthetic-config",
+              "purpose": "config-execution-grant",
+              "payload": "eyJhZG1pc3Npb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTUiLCJhdWRpZW5jZSI6InNkYzpzeW50aGV0aWMiLCJiYXNlX3JldmlzaW9uIjo3LCJjYXNlX2Vwb2NoIjoxLCJjYXNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0IiwiY2hhbmdlcyI6W3siZnJvbSI6NjAsImtleSI6InBvbGxfaW50ZXJ2YWxfc2Vjb25kcyIsInRvIjozMH1dLCJjbGFpbV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNSIsImNvbmZpZ19wcm9maWxlX2lkIjoic3VwcG9ydC1wb2xsIiwiY3VycmVudF9yZXZpc2lvbiI6NywiZGV2aWNlX2Vwb2NoIjoyLCJkZXZpY2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDMiLCJlZmZlY3RfZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiZW52aXJvbm1lbnQiOiJzeW50aGV0aWMiLCJleHBpcmVzX2F0IjoxNzkyNjYzMjMwMDAwLCJncmFudF9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAxMiIsImdyYW50X3JlcXVlc3RfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTMiLCJpbnN0YWxsYXRpb24iOiJpbnN0YWxsYXRpb24tYSIsImlzc3VlZF9hdCI6MTc5MjY2MzIwMDAwMCwia2V5X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA2IiwibG9jYWxfY29uc2VudF9lcG9jaCI6MSwibm90X2JlZm9yZSI6MTc5MjY2MzIwMDAwMCwib3BlcmF0aW9uX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwib3duZXJfZ2VuZXJhdGlvbiI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicGF5bG9hZF9oYXNoIjoiOWYxMjRkZDA5NWE0OTQ5OWJkYTVhYmU5ZGEyNzcwZjJjMTEwZWIwYzgwZGU4ZTkxOThlM2M4NmIzZGZhMzBmYiIsInBvbGljeV9lcG9jaCI6MSwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInJlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTQiLCJzY2hlbWFfdmVyc2lvbiI6InNkYy5zdXBwb3J0LmNvbmZpZy1leGVjdXRpb24tZ3JhbnQudjEiLCJ0ZW5hbnQiOiJ0ZW5hbnQtYSJ9",
+              "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            }
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Error with detail",
+      "definition": "ErrorResponse",
+      "value": {
+        "code": "SUPPORT_CONFIG_CONFLICT",
+        "request_id": "00000000-0000-4000-8000-000000000902",
+        "detail": "synthetic"
+      }
+    },
+    {
+      "name": "Preview envelope with config-operation purpose",
+      "definition": "PreviewResult",
+      "value": {
+        "schema_version": "sdc.support.config-preview-response.v1",
+        "intent": {
+          "schema_version": "sdc.support.config-intent.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "excerpt_transfer_id": "00000000-0000-4000-8000-000000000008",
+          "excerpt_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "restore": "from_if_own_generation",
+          "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "issued_at": 1792663200000
+        },
+        "approval": {
+          "schema_version": "sdc.support.config-approval.v1",
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+          "approval_id": "00000000-0000-4000-8000-000000000009",
+          "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "effect_expires_at": 1792665000000,
+          "issued_at": 1792663200000,
+          "not_before": 1792663200000,
+          "expires_at": 1792665000000,
+          "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29"
+        },
+        "preview": {
+          "alg": "PS256",
+          "kid": "synthetic-config",
+          "purpose": "config-operation",
+          "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmVkX2J5IjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImF1ZGllbmNlIjoic2RjOnN5bnRoZXRpYyIsImJhc2VfcmV2aXNpb24iOjcsImNhc2VfZXBvY2giOjEsImNhc2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDQiLCJjaGFuZ2VzIjpbeyJmcm9tIjo2MCwia2V5IjoicG9sbF9pbnRlcnZhbF9zZWNvbmRzIiwidG8iOjMwfV0sImNsYWltX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA1IiwiY29uZmlnX3Byb2ZpbGVfaWQiOiJzdXBwb3J0LXBvbGwiLCJkZXZpY2VfZXBvY2giOjIsImRldmljZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMyIsImVmZmVjdF9leHBpcmVzX2F0IjoxNzkyNjY1MDAwMDAwLCJlbnZpcm9ubWVudCI6InN5bnRoZXRpYyIsImV4cGlyZXNfYXQiOjE3OTI2NjM1MDAwMDAsImluc3RhbGxhdGlvbiI6Imluc3RhbGxhdGlvbi1hIiwiaW50ZW50X2hhc2giOiI0NzU4Y2E5Mjk3MmRiZmUzYTM0N2NhZmIyZDdmZmMwOWQ4Yjc5MDAwMjVmZjZmNGE1OWY0Yzg5MDEyYzg5ZTk0IiwiaXNzdWVkX2F0IjoxNzkyNjYzMjAwMDAwLCJrZXlfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDYiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwb2xpY3lfZXBvY2giOjEsInByZXZpZXdfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTAiLCJwcm9kdWN0IjoiaGVybWVzLW1jcyIsInByb3Bvc2FsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAyIiwicmVhbG1fZXBvY2giOiJzeW50aGV0aWMtcmVhbG0iLCJyZXF1ZXN0ZWRfYnkiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwic2NoZW1hX3ZlcnNpb24iOiJzZGMuc3VwcG9ydC5jb25maWctY29uc2VudC1wcmV2aWV3LnYxIiwidGVuYW50IjoidGVuYW50LWEifQ",
+          "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Preview envelope with config-execution-grant purpose",
+      "definition": "PreviewResult",
+      "value": {
+        "schema_version": "sdc.support.config-preview-response.v1",
+        "intent": {
+          "schema_version": "sdc.support.config-intent.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "excerpt_transfer_id": "00000000-0000-4000-8000-000000000008",
+          "excerpt_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "restore": "from_if_own_generation",
+          "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "issued_at": 1792663200000
+        },
+        "approval": {
+          "schema_version": "sdc.support.config-approval.v1",
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "proposal_id": "00000000-0000-4000-8000-000000000002",
+          "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+          "approval_id": "00000000-0000-4000-8000-000000000009",
+          "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "effect_expires_at": 1792665000000,
+          "issued_at": 1792663200000,
+          "not_before": 1792663200000,
+          "expires_at": 1792665000000,
+          "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29"
+        },
+        "preview": {
+          "alg": "PS256",
+          "kid": "synthetic-config",
+          "purpose": "config-execution-grant",
+          "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmVkX2J5IjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImF1ZGllbmNlIjoic2RjOnN5bnRoZXRpYyIsImJhc2VfcmV2aXNpb24iOjcsImNhc2VfZXBvY2giOjEsImNhc2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDQiLCJjaGFuZ2VzIjpbeyJmcm9tIjo2MCwia2V5IjoicG9sbF9pbnRlcnZhbF9zZWNvbmRzIiwidG8iOjMwfV0sImNsYWltX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA1IiwiY29uZmlnX3Byb2ZpbGVfaWQiOiJzdXBwb3J0LXBvbGwiLCJkZXZpY2VfZXBvY2giOjIsImRldmljZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMyIsImVmZmVjdF9leHBpcmVzX2F0IjoxNzkyNjY1MDAwMDAwLCJlbnZpcm9ubWVudCI6InN5bnRoZXRpYyIsImV4cGlyZXNfYXQiOjE3OTI2NjM1MDAwMDAsImluc3RhbGxhdGlvbiI6Imluc3RhbGxhdGlvbi1hIiwiaW50ZW50X2hhc2giOiI0NzU4Y2E5Mjk3MmRiZmUzYTM0N2NhZmIyZDdmZmMwOWQ4Yjc5MDAwMjVmZjZmNGE1OWY0Yzg5MDEyYzg5ZTk0IiwiaXNzdWVkX2F0IjoxNzkyNjYzMjAwMDAwLCJrZXlfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDYiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwb2xpY3lfZXBvY2giOjEsInByZXZpZXdfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTAiLCJwcm9kdWN0IjoiaGVybWVzLW1jcyIsInByb3Bvc2FsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAyIiwicmVhbG1fZXBvY2giOiJzeW50aGV0aWMtcmVhbG0iLCJyZXF1ZXN0ZWRfYnkiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwic2NoZW1hX3ZlcnNpb24iOiJzZGMuc3VwcG9ydC5jb25maWctY29uc2VudC1wcmV2aWV3LnYxIiwidGVuYW50IjoidGVuYW50LWEifQ",
+          "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Poll operation envelope with config-consent-preview purpose",
+      "definition": "PollResult",
+      "value": {
+        "schema_version": "sdc.support.config-poll-response.v1",
+        "context": {
+          "intent": {
+            "schema_version": "sdc.support.config-intent.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "proposal_id": "00000000-0000-4000-8000-000000000002",
+            "excerpt_transfer_id": "00000000-0000-4000-8000-000000000008",
+            "excerpt_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "restore": "from_if_own_generation",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "issued_at": 1792663200000
+          },
+          "approval": {
+            "schema_version": "sdc.support.config-approval.v1",
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "proposal_id": "00000000-0000-4000-8000-000000000002",
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_id": "00000000-0000-4000-8000-000000000009",
+            "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "effect_expires_at": 1792665000000,
+            "issued_at": 1792663200000,
+            "not_before": 1792663200000,
+            "expires_at": 1792665000000,
+            "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29"
+          },
+          "acceptance": {
+            "schema_version": "sdc.support.config-acceptance.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "accept_id": "00000000-0000-4000-8000-000000000017",
+            "preview_id": "00000000-0000-4000-8000-000000000010",
+            "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+            "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+            "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+            "accepted_at": 1792663200000,
+            "expires_at": 1792665000000
+          },
+          "operation": {
+            "alg": "PS256",
+            "kid": "synthetic-config",
+            "purpose": "config-consent-preview",
+            "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmFsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA5IiwiYXVkaWVuY2UiOiJzZGM6c3ludGhldGljIiwiYmFzZV9yZXZpc2lvbiI6NywiY2FzZV9lcG9jaCI6MSwiY2FzZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNCIsImNoYW5nZXMiOlt7ImZyb20iOjYwLCJrZXkiOiJwb2xsX2ludGVydmFsX3NlY29uZHMiLCJ0byI6MzB9XSwiY2xhaW1faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDUiLCJjb25maWdfcHJvZmlsZV9pZCI6InN1cHBvcnQtcG9sbCIsImRldmljZV9lcG9jaCI6MiwiZGV2aWNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAzIiwiZWZmZWN0X2V4cGlyZXNfYXQiOjE3OTI2NjUwMDAwMDAsImVudmlyb25tZW50Ijoic3ludGhldGljIiwiZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiaW5zdGFsbGF0aW9uIjoiaW5zdGFsbGF0aW9uLWEiLCJpbnRlbnRfaGFzaCI6IjQ3NThjYTkyOTcyZGJmZTNhMzQ3Y2FmYjJkN2ZmYzA5ZDhiNzkwMDAyNWZmNmY0YTU5ZjRjODkwMTJjODllOTQiLCJpc3N1ZWRfYXQiOjE3OTI2NjMyMDAwMDAsImtleV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNiIsImxvY2FsX2NoYW5nZV9yZWNlaXB0X2hhc2giOiIwYmJhYzVlYjhkZjljNTNlNDJlZDU0YzEyOTk4ZmZhNmU1NDhhODBlYWEwMWE1ZGE1MDQ0MDM3NDc5MmU0NWY5IiwibG9jYWxfY2hhbmdlX3JlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTEiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwYXlsb2FkX2hhc2giOiI5ZjEyNGRkMDk1YTQ5NDk5YmRhNWFiZTlkYTI3NzBmMmMxMTBlYjBjODBkZThlOTE5OGUzYzg2YjNkZmEzMGZiIiwicG9saWN5X2Vwb2NoIjoxLCJwcmV2aWV3X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDEwIiwicHJldmlld19wYXlsb2FkX2hhc2giOiI1NDAwMjBlZWFlNjI2YmY3YjhiMzBmMzMyMDNjMjUyOTEzMTY1NGY2MTdiYmEyMzg5NmM1NjAyODU4OWE4NGE1IiwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInNjaGVtYV92ZXJzaW9uIjoic2RjLnN1cHBvcnQuY29uZmlnLW9wZXJhdGlvbi52MSIsInRlbmFudCI6InRlbmFudC1hIn0",
+            "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "admission": {
+            "schema_version": "sdc.support.config-admission.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "admission_id": "00000000-0000-4000-8000-000000000015",
+            "receipt_id": "00000000-0000-4000-8000-000000000014",
+            "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+            "owner_generation": "00000000000000000000000000000000",
+            "current_revision": 7,
+            "admitted_at": 1792663200000,
+            "expires_at": 1792665000000
+          }
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Poll operation envelope with config-execution-grant purpose",
+      "definition": "PollResult",
+      "value": {
+        "schema_version": "sdc.support.config-poll-response.v1",
+        "context": {
+          "intent": {
+            "schema_version": "sdc.support.config-intent.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "proposal_id": "00000000-0000-4000-8000-000000000002",
+            "excerpt_transfer_id": "00000000-0000-4000-8000-000000000008",
+            "excerpt_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "restore": "from_if_own_generation",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "issued_at": 1792663200000
+          },
+          "approval": {
+            "schema_version": "sdc.support.config-approval.v1",
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "proposal_id": "00000000-0000-4000-8000-000000000002",
+            "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+            "approval_id": "00000000-0000-4000-8000-000000000009",
+            "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "effect_expires_at": 1792665000000,
+            "issued_at": 1792663200000,
+            "not_before": 1792663200000,
+            "expires_at": 1792665000000,
+            "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29"
+          },
+          "acceptance": {
+            "schema_version": "sdc.support.config-acceptance.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "accept_id": "00000000-0000-4000-8000-000000000017",
+            "preview_id": "00000000-0000-4000-8000-000000000010",
+            "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+            "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+            "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+            "accepted_at": 1792663200000,
+            "expires_at": 1792665000000
+          },
+          "operation": {
+            "alg": "PS256",
+            "kid": "synthetic-config",
+            "purpose": "config-execution-grant",
+            "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmFsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA5IiwiYXVkaWVuY2UiOiJzZGM6c3ludGhldGljIiwiYmFzZV9yZXZpc2lvbiI6NywiY2FzZV9lcG9jaCI6MSwiY2FzZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNCIsImNoYW5nZXMiOlt7ImZyb20iOjYwLCJrZXkiOiJwb2xsX2ludGVydmFsX3NlY29uZHMiLCJ0byI6MzB9XSwiY2xhaW1faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDUiLCJjb25maWdfcHJvZmlsZV9pZCI6InN1cHBvcnQtcG9sbCIsImRldmljZV9lcG9jaCI6MiwiZGV2aWNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAzIiwiZWZmZWN0X2V4cGlyZXNfYXQiOjE3OTI2NjUwMDAwMDAsImVudmlyb25tZW50Ijoic3ludGhldGljIiwiZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiaW5zdGFsbGF0aW9uIjoiaW5zdGFsbGF0aW9uLWEiLCJpbnRlbnRfaGFzaCI6IjQ3NThjYTkyOTcyZGJmZTNhMzQ3Y2FmYjJkN2ZmYzA5ZDhiNzkwMDAyNWZmNmY0YTU5ZjRjODkwMTJjODllOTQiLCJpc3N1ZWRfYXQiOjE3OTI2NjMyMDAwMDAsImtleV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNiIsImxvY2FsX2NoYW5nZV9yZWNlaXB0X2hhc2giOiIwYmJhYzVlYjhkZjljNTNlNDJlZDU0YzEyOTk4ZmZhNmU1NDhhODBlYWEwMWE1ZGE1MDQ0MDM3NDc5MmU0NWY5IiwibG9jYWxfY2hhbmdlX3JlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTEiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwYXlsb2FkX2hhc2giOiI5ZjEyNGRkMDk1YTQ5NDk5YmRhNWFiZTlkYTI3NzBmMmMxMTBlYjBjODBkZThlOTE5OGUzYzg2YjNkZmEzMGZiIiwicG9saWN5X2Vwb2NoIjoxLCJwcmV2aWV3X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDEwIiwicHJldmlld19wYXlsb2FkX2hhc2giOiI1NDAwMjBlZWFlNjI2YmY3YjhiMzBmMzMyMDNjMjUyOTEzMTY1NGY2MTdiYmEyMzg5NmM1NjAyODU4OWE4NGE1IiwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInNjaGVtYV92ZXJzaW9uIjoic2RjLnN1cHBvcnQuY29uZmlnLW9wZXJhdGlvbi52MSIsInRlbmFudCI6InRlbmFudC1hIn0",
+            "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "admission": {
+            "schema_version": "sdc.support.config-admission.v1",
+            "product": "hermes-mcs",
+            "audience": "sdc:synthetic",
+            "tenant": "tenant-a",
+            "installation": "installation-a",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "environment": "synthetic",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "claim_id": "00000000-0000-4000-8000-000000000005",
+            "key_id": "00000000-0000-4000-8000-000000000006",
+            "realm_epoch": "synthetic-realm",
+            "policy_epoch": 1,
+            "device_epoch": 2,
+            "case_epoch": 1,
+            "local_consent_epoch": 1,
+            "config_profile_id": "support-poll",
+            "base_revision": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "changes": [
+              {
+                "key": "poll_interval_seconds",
+                "from": 60,
+                "to": 30
+              }
+            ],
+            "effect_expires_at": 1792665000000,
+            "admission_id": "00000000-0000-4000-8000-000000000015",
+            "receipt_id": "00000000-0000-4000-8000-000000000014",
+            "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+            "owner_generation": "00000000000000000000000000000000",
+            "current_revision": 7,
+            "admitted_at": 1792663200000,
+            "expires_at": 1792665000000
+          }
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Grant envelope with config-consent-preview purpose",
+      "definition": "GrantResult",
+      "value": {
+        "schema_version": "sdc.support.config-grant-response.v1",
+        "admission": {
+          "schema_version": "sdc.support.config-admission.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "admission_id": "00000000-0000-4000-8000-000000000015",
+          "receipt_id": "00000000-0000-4000-8000-000000000014",
+          "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+          "owner_generation": "00000000000000000000000000000000",
+          "current_revision": 7,
+          "admitted_at": 1792663200000,
+          "expires_at": 1792665000000
+        },
+        "grant": {
+          "alg": "PS256",
+          "kid": "synthetic-config",
+          "purpose": "config-consent-preview",
+          "payload": "eyJhZG1pc3Npb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTUiLCJhdWRpZW5jZSI6InNkYzpzeW50aGV0aWMiLCJiYXNlX3JldmlzaW9uIjo3LCJjYXNlX2Vwb2NoIjoxLCJjYXNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0IiwiY2hhbmdlcyI6W3siZnJvbSI6NjAsImtleSI6InBvbGxfaW50ZXJ2YWxfc2Vjb25kcyIsInRvIjozMH1dLCJjbGFpbV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNSIsImNvbmZpZ19wcm9maWxlX2lkIjoic3VwcG9ydC1wb2xsIiwiY3VycmVudF9yZXZpc2lvbiI6NywiZGV2aWNlX2Vwb2NoIjoyLCJkZXZpY2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDMiLCJlZmZlY3RfZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiZW52aXJvbm1lbnQiOiJzeW50aGV0aWMiLCJleHBpcmVzX2F0IjoxNzkyNjYzMjMwMDAwLCJncmFudF9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAxMiIsImdyYW50X3JlcXVlc3RfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTMiLCJpbnN0YWxsYXRpb24iOiJpbnN0YWxsYXRpb24tYSIsImlzc3VlZF9hdCI6MTc5MjY2MzIwMDAwMCwia2V5X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA2IiwibG9jYWxfY29uc2VudF9lcG9jaCI6MSwibm90X2JlZm9yZSI6MTc5MjY2MzIwMDAwMCwib3BlcmF0aW9uX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwib3duZXJfZ2VuZXJhdGlvbiI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicGF5bG9hZF9oYXNoIjoiOWYxMjRkZDA5NWE0OTQ5OWJkYTVhYmU5ZGEyNzcwZjJjMTEwZWIwYzgwZGU4ZTkxOThlM2M4NmIzZGZhMzBmYiIsInBvbGljeV9lcG9jaCI6MSwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInJlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTQiLCJzY2hlbWFfdmVyc2lvbiI6InNkYy5zdXBwb3J0LmNvbmZpZy1leGVjdXRpb24tZ3JhbnQudjEiLCJ0ZW5hbnQiOiJ0ZW5hbnQtYSJ9",
+          "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    },
+    {
+      "name": "Grant envelope with config-operation purpose",
+      "definition": "GrantResult",
+      "value": {
+        "schema_version": "sdc.support.config-grant-response.v1",
+        "admission": {
+          "schema_version": "sdc.support.config-admission.v1",
+          "product": "hermes-mcs",
+          "audience": "sdc:synthetic",
+          "tenant": "tenant-a",
+          "installation": "installation-a",
+          "device_id": "00000000-0000-4000-8000-000000000003",
+          "environment": "synthetic",
+          "case_id": "00000000-0000-4000-8000-000000000004",
+          "claim_id": "00000000-0000-4000-8000-000000000005",
+          "key_id": "00000000-0000-4000-8000-000000000006",
+          "realm_epoch": "synthetic-realm",
+          "policy_epoch": 1,
+          "device_epoch": 2,
+          "case_epoch": 1,
+          "local_consent_epoch": 1,
+          "config_profile_id": "support-poll",
+          "base_revision": 7,
+          "operation_id": "00000000-0000-4000-8000-000000000001",
+          "changes": [
+            {
+              "key": "poll_interval_seconds",
+              "from": 60,
+              "to": 30
+            }
+          ],
+          "effect_expires_at": 1792665000000,
+          "admission_id": "00000000-0000-4000-8000-000000000015",
+          "receipt_id": "00000000-0000-4000-8000-000000000014",
+          "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+          "owner_generation": "00000000000000000000000000000000",
+          "current_revision": 7,
+          "admitted_at": 1792663200000,
+          "expires_at": 1792665000000
+        },
+        "grant": {
+          "alg": "PS256",
+          "kid": "synthetic-config",
+          "purpose": "config-operation",
+          "payload": "eyJhZG1pc3Npb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTUiLCJhdWRpZW5jZSI6InNkYzpzeW50aGV0aWMiLCJiYXNlX3JldmlzaW9uIjo3LCJjYXNlX2Vwb2NoIjoxLCJjYXNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0IiwiY2hhbmdlcyI6W3siZnJvbSI6NjAsImtleSI6InBvbGxfaW50ZXJ2YWxfc2Vjb25kcyIsInRvIjozMH1dLCJjbGFpbV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNSIsImNvbmZpZ19wcm9maWxlX2lkIjoic3VwcG9ydC1wb2xsIiwiY3VycmVudF9yZXZpc2lvbiI6NywiZGV2aWNlX2Vwb2NoIjoyLCJkZXZpY2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDMiLCJlZmZlY3RfZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiZW52aXJvbm1lbnQiOiJzeW50aGV0aWMiLCJleHBpcmVzX2F0IjoxNzkyNjYzMjMwMDAwLCJncmFudF9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAxMiIsImdyYW50X3JlcXVlc3RfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTMiLCJpbnN0YWxsYXRpb24iOiJpbnN0YWxsYXRpb24tYSIsImlzc3VlZF9hdCI6MTc5MjY2MzIwMDAwMCwia2V5X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA2IiwibG9jYWxfY29uc2VudF9lcG9jaCI6MSwibm90X2JlZm9yZSI6MTc5MjY2MzIwMDAwMCwib3BlcmF0aW9uX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwib3duZXJfZ2VuZXJhdGlvbiI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicGF5bG9hZF9oYXNoIjoiOWYxMjRkZDA5NWE0OTQ5OWJkYTVhYmU5ZGEyNzcwZjJjMTEwZWIwYzgwZGU4ZTkxOThlM2M4NmIzZGZhMzBmYiIsInBvbGljeV9lcG9jaCI6MSwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInJlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTQiLCJzY2hlbWFfdmVyc2lvbiI6InNkYy5zdXBwb3J0LmNvbmZpZy1leGVjdXRpb24tZ3JhbnQudjEiLCJ0ZW5hbnQiOiJ0ZW5hbnQtYSJ9",
+          "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "request_id": "00000000-0000-4000-8000-000000000902"
+      }
+    }
+  ]
+}

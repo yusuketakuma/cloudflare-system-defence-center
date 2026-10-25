@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:csdc:fleet:enrollment:v1",
+  "title": "Fleet enrollment request bodies",
+  "description": "Document contract for POST /v2/enrollments/claim, /status and /confirm. Select the profile from the server-resolved scope and exact route. A root union match does not authorize a request.",
+  "$comment": "Raw UTF-8 JSON <=16384 bytes, depth <=8, duplicate keys and content encoding rejected by the runtime before this object contract. HTTPS, HMAC, token/credential state, time, nonce and current DB authorization remain runtime requirements. No credential examples or response secrets are included.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/selfClaim"
+    },
+    {
+      "$ref": "#/$defs/customerClaim"
+    },
+    {
+      "$ref": "#/$defs/status"
+    },
+    {
+      "$ref": "#/$defs/selfConfirm"
+    },
+    {
+      "$ref": "#/$defs/customerConfirm"
+    }
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "token": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "description": "Synthetic fixtures only; actual registration token must not enter logs, argv, URLs or repository."
+    },
+    "credentialKey": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "32-byte connector HMAC key, never returned by the API or included in logs."
+    },
+    "connectorVersion": {
+      "type": "string",
+      "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}(?:\\.[0-9]{1,3})?(?:[-+][a-zA-Z0-9.]{1,24})?$"
+    },
+    "selfClaim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_id",
+        "token",
+        "key",
+        "connector_version"
+      ],
+      "properties": {
+        "claim_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "token": {
+          "$ref": "#/$defs/token"
+        },
+        "key": {
+          "$ref": "#/$defs/credentialKey"
+        },
+        "connector_version": {
+          "$ref": "#/$defs/connectorVersion"
+        }
+      },
+      "description": "POST /v2/enrollments/claim for the existing self scope. The original four-field wire is unchanged."
+    },
+    "customerClaim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_id",
+        "token",
+        "key",
+        "connector_version",
+        "credential_storage"
+      ],
+      "properties": {
+        "claim_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "token": {
+          "$ref": "#/$defs/token"
+        },
+        "key": {
+          "$ref": "#/$defs/credentialKey"
+        },
+        "connector_version": {
+          "$ref": "#/$defs/connectorVersion"
+        },
+        "credential_storage": {
+          "const": "keychain"
+        }
+      },
+      "description": "POST /v2/enrollments/claim for a registered customer scope. Keychain is a connector declaration, not device attestation or proof of real Keychain acceptance."
+    },
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_id"
+      ],
+      "properties": {
+        "claim_id": {
+          "$ref": "#/$defs/uuid"
+        }
+      },
+      "description": "POST /v2/enrollments/status in either scope, authenticated by the enrollment-bound HMAC key."
+    },
+    "selfConfirm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_id",
+        "consent_revision"
+      ],
+      "properties": {
+        "claim_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "consent_revision": {
+          "const": "sdc-self-monitoring-v1"
+        }
+      },
+      "description": "POST /v2/enrollments/confirm for self only."
+    },
+    "customerConfirm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_id",
+        "consent_revision"
+      ],
+      "properties": {
+        "claim_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "consent_revision": {
+          "const": "sdc-customer-monitoring-v1"
+        }
+      },
+      "description": "POST /v2/enrollments/confirm for customer only. Customer status and confirm responses must also bind this revision and version-process-status-only."
+    }
+  }
+}

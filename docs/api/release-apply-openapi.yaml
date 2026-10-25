@@ -1,0 +1,798 @@
+openapi: 3.1.0
+info:
+  title: SDC release apply (R5b)
+  version: 1.0.0
+  description: Contract only. Default OFF (SUPPORT_ENABLED, RELEASE_ENABLED, RELEASE_APPLY_ENABLED) and an empty RELEASE_APPLY_POLICY refuse every new operation. v1 is the self tenant only. Not product, owner or device evidence.
+components:
+  securitySchemes:
+    deviceHmac:
+      type: apiKey
+      in: header
+      name: x-sdc-signature
+      description: Existing R4 transport HMAC over the raw body, fixed host, no redirect or proxy.
+    consoleAccess:
+      type: apiKey
+      in: header
+      name: cf-access-jwt-assertion
+      description: Existing Console Access JWT, Origin and CSRF; the handler checks current case authority at commit.
+paths:
+  /v2/releases/apply/plans/report:
+    post:
+      tags: [device]
+      security: [deviceHmac: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply.schema.json#/$defs/Control_plan_report'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/PlanReportResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: HMAC or signature not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+  /v2/releases/apply/cases/preview:
+    post:
+      tags: [device]
+      security: [deviceHmac: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply.schema.json#/$defs/Control_preview'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/PreviewResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: HMAC or signature not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+  /v2/releases/apply/cases/accept:
+    post:
+      tags: [device]
+      security: [deviceHmac: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply-api.schema.json#/$defs/AcceptRequest'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/AcceptResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: HMAC or signature not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+  /v2/releases/apply/requests/poll:
+    post:
+      tags: [device]
+      security: [deviceHmac: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply.schema.json#/$defs/Control_poll'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/PollResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: HMAC or signature not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+  /v2/releases/apply/operations/admit:
+    post:
+      tags: [device]
+      security: [deviceHmac: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply.schema.json#/$defs/Control_admit'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/AdmitResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: HMAC or signature not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+  /v2/releases/apply/operations/grant:
+    post:
+      tags: [device]
+      security: [deviceHmac: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply.schema.json#/$defs/Control_grant'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/GrantResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: HMAC or signature not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+  /v2/releases/apply/operations/report:
+    post:
+      tags: [device]
+      security: [deviceHmac: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply.schema.json#/$defs/Control_report'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/ReportResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: HMAC or signature not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+  /v2/releases/apply/operations/status:
+    post:
+      tags: [device]
+      security: [deviceHmac: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply.schema.json#/$defs/Control_status'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/StatusResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: HMAC or signature not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+  /admin/v1/support/releases/operations/propose:
+    post:
+      tags: [admin]
+      security: [consoleAccess: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply.schema.json#/$defs/Admin_propose'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/ProposeResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: Console Access JWT not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+  /admin/v1/support/releases/operations/approve:
+    post:
+      tags: [admin]
+      security: [consoleAccess: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply.schema.json#/$defs/Admin_approve'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/ApproveResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: Console Access JWT not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+  /admin/v1/support/releases/operations/revoke:
+    post:
+      tags: [admin]
+      security: [consoleAccess: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply.schema.json#/$defs/Admin_revoke'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/RevokeResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: Console Access JWT not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+  /admin/v1/support/releases/operations/read:
+    post:
+      tags: [admin]
+      security: [consoleAccess: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/releases/apply.schema.json#/$defs/Admin_read'
+      responses:
+        '200':
+          description: Closed result
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/ReadResponse'
+        '400':
+          description: Syntax or closed-contract violation
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '401':
+          description: Console Access JWT not valid
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '403':
+          description: Unknown, cross-scope, disabled (flags off, empty policy) or no current authority
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '409':
+          description: Known conflict, expired, RELEASE_TRUST_STALE or RELEASE_PLAN_STALE
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '413':
+          description: Body over 16384 bytes
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '415':
+          description: Not application/json identity
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '429':
+          description: Request limit
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'
+        '503':
+          description: Storage or authority unknown
+          content:
+            application/json:
+              schema:
+                $ref: '../../contracts/releases/apply-api.schema.json#/$defs/Error'

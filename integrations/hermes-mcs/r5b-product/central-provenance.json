@@ -1,0 +1,271 @@
+{
+  "schema_version": "csdc.repository-product-boundary.v1",
+  "recorded_on": "2026-10-25",
+  "scope": "central metadata and byte-identical canonical contracts only",
+  "product_base": "ff2725232f296f615896d2b3e10b5f3d2b22c64f",
+  "product_candidate_manifest_sha256": "03c70ff382aae108af8b4c88f67971d99ae3d5e3ae79ba4930364be2b5d96a29",
+  "counts": {
+    "product_files": 41,
+    "existing_central_contracts": 6,
+    "product_owned_not_imported": 35
+  },
+  "files": [
+    {
+      "product_path": ".github/workflows/ci.yml",
+      "sha256": "80a8e4aebbe3f3c3f764a81405457774a1bbfe268cf0198b7871479213e8df4f",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "adapters/sdc/contracts/README.md",
+      "sha256": "9e4d8782aa16f5b2a34b42cfed87179219f79444ef29fc27b1368e66ab4ba881",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "adapters/sdc/contracts/releases/apply-api.schema.json",
+      "sha256": "a7f68f5cdc8c69b32b3803c03556106e67b464337b5def9089e1d8532d80b082",
+      "classification": "reuse_existing_central_contract",
+      "central_path": "contracts/releases/apply-api.schema.json"
+    },
+    {
+      "product_path": "adapters/sdc/contracts/releases/apply-vectors.json",
+      "sha256": "0ed3564a62d7e24f18170ad25e882ca1f63feac0d1164bab73fc26fd168329a3",
+      "classification": "reuse_existing_central_contract",
+      "central_path": "contracts/releases/apply-vectors.json"
+    },
+    {
+      "product_path": "adapters/sdc/contracts/releases/apply.schema.json",
+      "sha256": "1f10723acabb3defa2639e81aaf1cd8cb4c4f4a48e7959cc7c9ba806215416a0",
+      "classification": "reuse_existing_central_contract",
+      "central_path": "contracts/releases/apply.schema.json"
+    },
+    {
+      "product_path": "adapters/sdc/contracts/releases/release-vectors.json",
+      "sha256": "8d6fd9ddfb445b3a47b96b4359bd88d3d277a6884b2ee2ab9a2a7544ea888381",
+      "classification": "reuse_existing_central_contract",
+      "central_path": "contracts/releases/release-vectors.json"
+    },
+    {
+      "product_path": "adapters/sdc/contracts/releases/release.schema.json",
+      "sha256": "ba6161cb73cc2e77409412e74b4c09ca91bef90504d5b5eca9cf9315a37d763f",
+      "classification": "reuse_existing_central_contract",
+      "central_path": "contracts/releases/release.schema.json"
+    },
+    {
+      "product_path": "adapters/sdc/contracts/releases/signature-vectors.json",
+      "sha256": "6c33fb6823f2c784f126b6b6f3be6ab3dd3e9c17882fba100ba22a08f1b31379",
+      "classification": "reuse_existing_central_contract",
+      "central_path": "contracts/releases/signature-vectors.json"
+    },
+    {
+      "product_path": "adapters/sdc/contracts/sources.json",
+      "sha256": "1c2c6c40ebefc7cc827ccc1d6500ffa5a99623379044c38c8c7ba07514ca8756",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "adapters/sdc/release_apply_contract.py",
+      "sha256": "1750beec0f907416511345da412d6aab5e7b3133f0d237186bc2f250c372cb2a",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "adapters/sdc/release_artifact.py",
+      "sha256": "5c0cd346e306d110e76353f801eb8a6122a2bd4de842c09a1c15fa0f609721cc",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "adapters/sdc/release_contract.py",
+      "sha256": "383d2ab8ee2054292c65ed5b69f3a1aff7826a3cf3c36130479e2683ce904546",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "adapters/sdc/release_state.py",
+      "sha256": "8e50dfd618c21528868898ebb05558bf39186e372c4c8e18d644c82c062b3080",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "adapters/sdc/storage.py",
+      "sha256": "4269d83463c2b30eb7617c1875d8f0cb9566618ce6f200964739ea2756c2d043",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "changes/sdc-release-apply.json",
+      "sha256": "687ac769a3c7f9c0752f20a65b7fcbe33948e8c5d2a11b4ee4d9f19361551528",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "deployment/recovery/mcs_recover.py",
+      "sha256": "dbd7b4b451083a5a8872e27bda5133c2618df6908b6be285447f490c65ef4cdb",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "deployment/sdc-release-lock.schema.json",
+      "sha256": "8963fc3d72df03d5497dd2ed1ca5cd2433afc398ad119841b5a14a985608b91e",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "docs/development/DEVELOPMENT.md",
+      "sha256": "b29104dd44a0ac1c3c908c1253532ee11f782a43b4316a7104b882acee957ce2",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "install.sh",
+      "sha256": "cde45c869789ee339228382179a309d634f54adc7c376625e51d209ac3b55182",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "mcs/core/maintenance.py",
+      "sha256": "109c1fd6f0be78c2fe76b4d91d2efb519b38a7c52ff4afc658b270d4507f6d61",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "mcs/ops/mcs_update.py",
+      "sha256": "cb574fa7c9719e306504250ac09ba2ba9c8c697e11f2c407414d5eee61f4b478",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "mcs/ops/owned_process.py",
+      "sha256": "5e9517b932fc2820c2b0445726a666ab1eaef2de46dd34834f302945c1a7a2e7",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "mcs/ops/release_apply_owner.py",
+      "sha256": "165c450f1616b66466e01dbe83207225f53e5d47776cb866b2bf5eef50294e70",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "mcs/ops/release_dependency_lock.py",
+      "sha256": "c6c010f895b9c8d8e87da4c74d8289828671bb0622c17283ffb814a755bb74ca",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "mcs/ops/sdc_restart_credential.py",
+      "sha256": "6a81ea0fc27166053e713b5f64ce83ae85122f99b7edc3c066332822247a3026",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "mcs/ops/sdc_support_signatures.py",
+      "sha256": "2a3093d279b27054b644cc93a0d77af94ee0be5a4daabff9928e3ea1adbebebd",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "mcs/ops/update_journal.py",
+      "sha256": "20ca30e013f2b9db3a4e93908248a49ae2de08f8d4cb07c2dfda2c63490a98e9",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "scripts/development/build_release_lock.py",
+      "sha256": "50d4108194132f10b22bc68768e1de1dcb9186e332db596839230e6dc323e3f6",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "scripts/mcs_upgrade.py",
+      "sha256": "224add3c559c60249161a9acc1b15c60e7d7deb5b108bd1825088d7d5452fd92",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "scripts/run_tests.sh",
+      "sha256": "77a3315b0588ce5dbf9ee99a2377e28a95e2feada87a38f8e2de5c20ca6e3412",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "tests/adapters/sdc/test_sdc_release_apply_contract.py",
+      "sha256": "af2915676f552403bc55a8f44ef61385e984643b484a1049d6a9a98fad49690f",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "tests/adapters/sdc/test_sdc_release_artifact.py",
+      "sha256": "fad0765b3970621fe7f12127ca07fd5ec1449eb37e15a00afacc4559ba3d1094",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "tests/adapters/sdc/test_sdc_release_contract.py",
+      "sha256": "45d86fef9e6a414de5ce0705375e0caaa9c7ae5fa356aac13b8072cbfa4cccf9",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "tests/adapters/sdc/test_sdc_release_state.py",
+      "sha256": "90941244557553dc0caee7ab62e04130d3eddd9e49ac7c161eafbe2dd0e04879",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "tests/adapters/standalone/test_restart_credential.py",
+      "sha256": "96ff7793304b22684e4e37b4fc5c7082a3c7d0eb37037638a1674b24d465e72b",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "tests/adapters/standalone/test_runtime_restart_execution.py",
+      "sha256": "6ef2d563a2d9c3f838b13e42729b5a70468cb7e92404cff67c550c7842e690ba",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "tests/meta/test_mcs_recover.py",
+      "sha256": "aa914b86c080e32f69ab7d05ab39cd991463254dbecbe9b817f3ea89f62f4dbe",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "tests/ops/test_mcs_update.py",
+      "sha256": "22f84a1928c69c87ac565dd7aaa6b68ad3db43f0bbc6d55a139c00ea33fe0745",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "tests/ops/test_mcs_upgrade.py",
+      "sha256": "63b8b6bfaf4f51a4edeb75db27085326005dacbc121cd3b8328d6c2e7727d50c",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "tests/ops/test_release_apply_owner.py",
+      "sha256": "17b6c2eb55f05b6dfb9d77c0d9706ccb24010ec294e9c014f3427b99969a3a18",
+      "classification": "product_owned_not_imported"
+    },
+    {
+      "product_path": "tests/ops/test_release_dependency_lock.py",
+      "sha256": "2460da5f7d625db256018931934898c399c633ccba9582761b91defc9dcf8100",
+      "classification": "product_owned_not_imported"
+    }
+  ],
+  "acceptance": {
+    "p1": "accepted_local_pure_contract_signature_components_only",
+    "dependency_lock": "component_accepted_no_actual_distribution_lock_or_wheels",
+    "restart_corrections": "accepted_local_synthetic_components_only",
+    "p2": "incomplete",
+    "p2_review": "pending",
+    "guard_related_synthetic_passed": 719,
+    "artifact_related_synthetic_passed": 68,
+    "full_product_suite_accepted": false,
+    "real_environment_accepted": false,
+    "customer_enabled": false
+  },
+  "ownership": {
+    "product_source_owner": "MCS",
+    "shared_four_paths": "central writes paused; MCS refactor ownership retained",
+    "central_runtime_source_changed_by_this_extraction": false
+  },
+  "local_materials": "Development patches, Oracle consultations and execution logs remain local and are excluded from this repository commit.",
+  "product_tracking": {
+    "repository": "hermes-mcs",
+    "branch": "feat/csdc-r5b-product",
+    "commit": "b5bcd45321eed688edf1b7aff9fb44dc16733a9c",
+    "status": "wip_committed_not_product_accepted",
+    "changed_files": 41
+  },
+  "central_integration_checks": {
+    "syntax": "npm run check: passed",
+    "source_selection": "python3 -m unittest discover -s test -p test_sandbox_sources.py: 1 passed",
+    "sandbox": "python3 test/run_sandbox.py",
+    "passed": 1062,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "test_duration_ms": 84821.64469,
+    "sandbox_controls_pass": true,
+    "network": "none",
+    "source_read_only": true,
+    "tested_snapshot_files": 369,
+    "tested_snapshot_hashes_unchanged": true,
+    "post_validation_changes": [
+      "This provenance metadata records the verified result and MCS commit.",
+      "ADR-0016 clarifies the user instruction to save product changes in MCS."
+    ],
+    "initial_tmp_attempt": "Docker mount refused an unshared /private/tmp path before any tests ran; same candidate was retried in the shared workspace snapshot.",
+    "whitespace": "The five edited files pass git diff --check. Pre-existing whitespace in historical patch/test evidence and three existing source/doc EOFs is preserved without rewriting recorded hashes."
+  }
+}

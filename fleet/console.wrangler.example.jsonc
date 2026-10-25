@@ -1,0 +1,20 @@
+{
+  "name": "sdc-console",
+  "main": "console.js",
+  "compatibility_date": "2026-10-22",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": { "PROVISION_ENABLED": "false", "RELEASE_ENABLED": "false", "RELEASE_TRUST_ANCHORS": "[]", "RELEASE_APPLY_ENABLED": "false", "RELEASE_APPLY_POLICY": "{\"schema_version\":\"sdc.release.apply-policy.v1\",\"policy_revision\":1,\"owners\":[],\"device_registrations\":[]}", "RELEASE_APPLY_PINNED_KEYS": "[]", "RELEASE_APPLY_SIGNING_KID": "unconfigured", "DIAGNOSTICS_ENABLED": "false", "ENVIRONMENT": "self-test", "AUDIENCE": "sdc:self-test", "CONSOLE_HOST": "console.invalid", "SUPPORT_HOST": "support.invalid", "ACCESS_ISSUER": "https://synthetic.cloudflareaccess.com", "ACCESS_AUDIENCE": "unconfigured" }
+  // Add the approved FLEET_DB binding, exact Access-protected route and a CSRF_SECRET only.
+  // This Worker must never receive FLEET_KEK, WAF tokens, medical DBs or later-stage bindings.
+}
+
+// PROVISION_POLICY is a validated public policy, independently approved before activation.
+// No actual issuer, channel evidence, pins or authority baseline are supplied by this example.
+// DIAGNOSTICS_ENABLED stays false until its independent consent/retention/observer acceptance.
+// RELEASE_ENABLED stays false until the 2-of-3 root ceremony and authentic initial root distribution are accepted.
+// RELEASE_APPLY_ENABLED and RELEASE_APPLY_POLICY stay off/empty until the product owner facts and registration are accepted (R5b).
+// The apply authority hash binds the policy, the public pin set, RELEASE_APPLY_SIGNING_KID, AUDIENCE, SUPPORT_HOST, CONSOLE_HOST and REALM_EPOCH:
+// set every one of them to the same values as the Support Broker. The Console gets the public pins and kid only, never RELEASE_APPLY_PRIVATE_KEY.
+// RELEASE_TRUST_ANCHORS holds only public expected Trust digests; no release or root key belongs to this Worker.

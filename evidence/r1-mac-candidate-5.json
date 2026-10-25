@@ -1,0 +1,84 @@
+{
+  "source_root": "test-results/hermes-mcs-r1",
+  "base_commit": "e8851aad20bcefc7f58c1bc53d41ddd4d70a0033",
+  "origin": "new isolated integration, not deployed",
+  "files": [
+    {
+      "path": "adapters/sdc/__init__.py",
+      "sha256": "78ff3c0a5bc4c5affabcd659a0d7ea4a6a3b7571a84e904915e47845185f3198"
+    },
+    {
+      "path": "adapters/sdc/connector.py",
+      "sha256": "902ffb03d3a6282abdfaa5df4249b6b22daed921fae5a277e0354b493259acc7"
+    },
+    {
+      "path": "adapters/sdc/protocol.py",
+      "sha256": "9edd3f3937ac5aa35a8ba5658e9d365fa335d47fcd220194835b4405ebe9b99c"
+    },
+    {
+      "path": "adapters/sdc/storage.py",
+      "sha256": "15ff0526a07b70ebba2b5ed2cd84c80eb526865c925e1777d6427755479a781e"
+    },
+    {
+      "path": "adapters/sdc/transport.py",
+      "sha256": "8a33420bb4a5cbbf6ca5b1f37d68abe10f18b65e9aba86ee3d50724165dab7c7"
+    },
+    {
+      "path": "changes/sdc-self-monitoring.json",
+      "sha256": "359fb76bca8aed31ed4f078e2f09377c1e7c9aa2b0893e30d0e36a946315ba4c"
+    },
+    {
+      "path": "ci/gates.py",
+      "sha256": "d75cef2b7087ab5987336e1b4960e7d144b2ac0d70bf61c6904f1911c4c0b0c2"
+    },
+    {
+      "path": "deployment/launchagents/local.mcs-sdc.plist",
+      "sha256": "5ce182ccbd60bd7285de9382b920373dcd11d8ddfe6ed6f6fa89f8ef905525c6"
+    },
+    {
+      "path": "docs/development/DEVELOPMENT.md",
+      "sha256": "8a9a87a3e763e887d40613aebb6ac87d4e1674c3b17ab072bdc94619a1e20870"
+    },
+    {
+      "path": "docs/guides/SDC_SELF_MONITORING.md",
+      "sha256": "f2cca560f0890133c76410630becb8bf615df9d6019d4a462d7f4aae47ccd1e4"
+    },
+    {
+      "path": "mcs/ops/mcs_cli.py",
+      "sha256": "ee6274ff9edaa4c8b4f99dc10d181c773791837542870397c633d37b5e53cb33"
+    },
+    {
+      "path": "mcs/ops/sdc_cli.py",
+      "sha256": "b17c0ce8fd61d5e4bb8e2ef5a21a9eca2a84dccb268e12b1e296c8989f740431"
+    },
+    {
+      "path": "mcs/ops/sdc_tick.py",
+      "sha256": "6876c2f98b3f1a5f0d527b19a90705eae3fe040c8ef8dfcb63af6539eae9035d"
+    },
+    {
+      "path": "mcs/ops/service_contract.py",
+      "sha256": "d20c87680a4fee6cedacbecccf6a466bb73a950bfdf82e7d496955c5456a5fa6"
+    },
+    {
+      "path": "tests/adapters/sdc/hmac-vectors.json",
+      "sha256": "0ddf7514e7244e677188bdf0150a4a3af419f26f16b1b3b3239514de2506525a"
+    },
+    {
+      "path": "tests/adapters/sdc/test_sdc_connector.py",
+      "sha256": "7c46b06d1401a93ec3124c0004a685ff39b39458ac0d6f3c7a165e6c8d9772cd"
+    },
+    {
+      "path": "tests/adapters/sdc/test_sdc_transport_cli.py",
+      "sha256": "fbd73363c9c471a13f788ed8527f2aaf211b7fab1fa847b281eed5bfcd01dda2"
+    }
+  ],
+  "tree_sha256": "7149c6dd559c09b36441c185dd1277c621085f0171ab2cd192e1b5706da7f7e2",
+  "synthetic_status": {
+    "passed": 77,
+    "failed": 0,
+    "skipped": 0
+  },
+  "independent_review": "initial, delta and targeted recovery reviewed; final disconnect guard implements reviewer proposal and has regression coverage",
+  "real_environment_accepted": false,
+  "enabled": false
+}

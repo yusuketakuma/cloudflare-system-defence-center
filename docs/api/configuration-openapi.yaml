@@ -1,0 +1,939 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "System Defense Center R4c-2 Configuration API",
+    "version": "0.1.0-draft",
+    "description": "Central-only R4c-2 contract candidate (ADR-0014, r4c-configuration-central.md). Not deployment, owner registration, pin distribution or customer enablement. Fixed SUPPORT_HOST/CONSOLE_HOST, POST only, no query/redirect/proxy, strict JSON <=16384 bytes, no-store. R1/R4a/R4b/R4c-1 routes and wires are unchanged."
+  },
+  "servers": [
+    {
+      "url": "https://support.invalid",
+      "description": "Synthetic placeholder for the preapproved SUPPORT_HOST."
+    }
+  ],
+  "paths": {
+    "/v2/support/configurations/cases/preview": {
+      "post": {
+        "operationId": "ConfigPreview",
+        "summary": "ConfigPreview",
+        "description": "Full retained intent and approval with the signed preview envelope.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/config-wire.schema.json#/$defs/Preview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed result including request_id; <=16384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/config-api.schema.json#/$defs/PreviewResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ConfigError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/support/configurations/cases/accept": {
+      "post": {
+        "operationId": "ConfigAccept",
+        "summary": "ConfigAccept",
+        "description": "Accept the durable local change receipt before the preview deadline; ACK is storage of the device claim only.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/config-api.schema.json#/$defs/AcceptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed result including request_id; <=16384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/config-api.schema.json#/$defs/AcceptResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ConfigError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/support/configurations/requests/poll": {
+      "post": {
+        "operationId": "ConfigPoll",
+        "summary": "ConfigPoll",
+        "description": "At most one unresolved operation of the device.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/config-wire.schema.json#/$defs/Poll"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed result including request_id; <=16384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/config-api.schema.json#/$defs/PollResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ConfigError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/support/configurations/operations/admit": {
+      "post": {
+        "operationId": "ConfigAdmit",
+        "summary": "ConfigAdmit",
+        "description": "Single admission; current_revision must equal base_revision (409).",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/config-wire.schema.json#/$defs/Admit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed result including request_id; <=16384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/config-api.schema.json#/$defs/AdmitResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ConfigError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/support/configurations/operations/grant": {
+      "post": {
+        "operationId": "ConfigGrant",
+        "summary": "ConfigGrant",
+        "description": "Current-authority CAS issues a <=30 s grant; current_revision must equal base_revision (409).",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/config-wire.schema.json#/$defs/Grant"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed result including request_id; <=16384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/config-api.schema.json#/$defs/GrantResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ConfigError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/support/configurations/operations/report": {
+      "post": {
+        "operationId": "ConfigReport",
+        "summary": "ConfigReport",
+        "description": "Validated as history against the retained O/G/N; forward adoption is monotonic; contradictions are 409 with an integrity hold.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/config-wire.schema.json#/$defs/Report"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed result including request_id; <=16384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/config-api.schema.json#/$defs/ReportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ConfigError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/support/configurations/operations/status": {
+      "post": {
+        "operationId": "ConfigStatus",
+        "summary": "ConfigStatus",
+        "description": "Known consumed metadata, or an exact retained pregrant admission/receipt in locally_admitted/canceled/expired at revision 0; limited current device/key/realm authentication survives case expiry and feature OFF. report:null and locally_admitted are not proof that execution never started; only canceled/expired plus independent local never-started evidence may resolve that reservation. Unknown receipts remain denied.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/config-wire.schema.json#/$defs/Status"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed result including request_id; <=16384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/config-api.schema.json#/$defs/StatusResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ConfigError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/support/configurations/operations/propose": {
+      "post": {
+        "operationId": "ConfigPropose",
+        "summary": "ConfigPropose",
+        "description": "case.operate requester; base from a verified available config_excerpt.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/config-wire.schema.json#/$defs/Propose"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed result including request_id; <=16384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/config-api.schema.json#/$defs/ProposeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ConfigError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/support/configurations/operations/approve": {
+      "post": {
+        "operationId": "ConfigApprove",
+        "summary": "ConfigApprove",
+        "description": "case.approve approver binds the exact intent hash; same person allowed with separate checks.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/config-wire.schema.json#/$defs/Approve"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed result including request_id; <=16384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/config-api.schema.json#/$defs/ApproveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ConfigError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/support/configurations/operations/revoke": {
+      "post": {
+        "operationId": "ConfigRevoke",
+        "summary": "ConfigRevoke",
+        "description": "Monotonic cleanup_requested after consumption; pregrant operations end canceled.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/config-wire.schema.json#/$defs/Revoke"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed result including request_id; <=16384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/config-api.schema.json#/$defs/RevokeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ConfigError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/support/configurations/operations/read": {
+      "post": {
+        "operationId": "ConfigRead",
+        "summary": "ConfigRead",
+        "description": "case.read; at most 20 compact operations without envelopes.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/config-wire.schema.json#/$defs/Read"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed result including request_id; <=16384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/config-api.schema.json#/$defs/ReadResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConfigError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ConfigError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "DeviceHMAC": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-SDC-Signature",
+        "description": "Existing SDC-HMAC-v1 over the raw body."
+      },
+      "AccessJWT": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Cf-Access-Jwt-Assertion",
+        "description": "Existing Access JWT plus CSRF on writes via the Console."
+      }
+    },
+    "parameters": {
+      "XSDCDevice": {
+        "name": "X-SDC-Device",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "XSDCKeyID": {
+        "name": "X-SDC-Key-ID",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "XSDCTime": {
+        "name": "X-SDC-Time",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "XSDCNonce": {
+        "name": "X-SDC-Nonce",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "XSDCSignature": {
+        "name": "X-SDC-Signature",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "ConfigError": {
+        "description": "Fixed code and request ID; no raw values.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/config-api.schema.json#/$defs/ErrorResponse"
+            }
+          }
+        }
+      }
+    }
+  }
+}

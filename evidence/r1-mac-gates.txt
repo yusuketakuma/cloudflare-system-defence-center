@@ -1,0 +1,12 @@
+pass stdlib_only
+pass no_direct_platform_api
+pass plugin_sandbox
+pass snapshot_readonly
+pass writer_lock
+pass notify_fail_closed
+pass install_pin
+pass records_isolation
+pass ext_contract_offline
+pass tick_no_ext
+
+10/10 gates pass

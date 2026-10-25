@@ -1,0 +1,11 @@
+{
+  "origin": "Python stdlib independent generator; fully synthetic",
+  "key_hex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "raw_body": "{\"event_id\":\"vector_1\",\"kind\":\"auth_failure\",\"ip\":\"192.0.2.1\",\"subject_hash\":\"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2\"}",
+  "body_sha256": "ebcc38086d2368be14c58979eea52f3efce30690a9ef6d516a189ed449045ca2",
+  "source": "test_source",
+  "time": "1792663200",
+  "nonce": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+  "canonical": "CFAD-v1\ntest_source\nPOST\n/v1/events\n1792663200\nd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4\nebcc38086d2368be14c58979eea52f3efce30690a9ef6d516a189ed449045ca2",
+  "signature": "f894d2703b3dc13f23a88df5055d93fcc03909c700b6c8983383ab1c7151ccf8"
+}

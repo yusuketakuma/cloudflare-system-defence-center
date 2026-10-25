@@ -1,0 +1,288 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "R6 registered Web authentication and authorization observations",
+  "description": "Observation-only closed DTO for a separately registered app and authentication boundary. Access edge authentication decisions are distinct from application authentication/membership/permission rejection. No raw IP, subject identifier/hash, patient information, log, path, query, header, body, URL or free field. count=1 is one submitted observation and sampled/unknown observations must not become complete attempt counts. This schema installs no app, producer, endpoint, Queue, WAF permission or deployment.",
+  "x-max-raw-bytes": 16384,
+  "x-json-max-depth": 8,
+  "$comment": "Runtime also requires strict UTF-8/duplicate rejection, no BOM, ASCII CJSON safe integers and exact mandatory independently registered expected capability. now is mandatory nonnegative safe epoch milliseconds (not negative zero); now-604800000 <= observed_at <= now. Cross-field clock/current registry/coverage-cap checks, HMAC authenticity, replay/nonces, same-ID raw-byte conflicts, current credential/realm/policy save CAS, quotas, retention and authorization are not established by JSON Schema. R1 heartbeat and R0 WAF paths stay separate.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "tenant",
+    "installation",
+    "asset_id",
+    "environment",
+    "app_id",
+    "boundary_id",
+    "source_kind",
+    "kind",
+    "code",
+    "route_class",
+    "coverage",
+    "observed_at",
+    "count"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "sdc.web.observation.v1"
+    },
+    "event_id": {
+      "$ref": "../support/operation.schema.json#/properties/operation_id"
+    },
+    "tenant": {
+      "$ref": "../support/operation.schema.json#/properties/tenant"
+    },
+    "installation": {
+      "$ref": "../support/operation.schema.json#/properties/installation"
+    },
+    "asset_id": {
+      "$ref": "../support/operation.schema.json#/properties/operation_id"
+    },
+    "environment": {
+      "$ref": "../support/operation.schema.json#/properties/environment"
+    },
+    "app_id": {
+      "$ref": "#/$defs/registered_token"
+    },
+    "boundary_id": {
+      "$ref": "#/$defs/registered_token"
+    },
+    "source_kind": {
+      "enum": [
+        "application",
+        "access_edge"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "app.auth_required",
+        "app.membership_denied",
+        "app.permission_denied",
+        "access.auth_allowed",
+        "access.auth_denied",
+        "access.auth_unknown"
+      ]
+    },
+    "code": {
+      "enum": [
+        "AUTH_REQUIRED",
+        "CLINICAL_ACCESS_REQUIRED",
+        "INSUFFICIENT_PERMISSION",
+        "ACCESS_ALLOWED",
+        "ACCESS_DENIED",
+        "ACCESS_UNKNOWN"
+      ]
+    },
+    "route_class": {
+      "enum": [
+        "browser",
+        "api",
+        "webhook",
+        "mobile",
+        "health",
+        "medical_callback",
+        "unknown"
+      ]
+    },
+    "coverage": {
+      "enum": [
+        "unknown",
+        "sampled",
+        "complete"
+      ]
+    },
+    "observed_at": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "count": {
+      "const": 1
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "source_kind": {
+          "const": "application"
+        },
+        "kind": {
+          "const": "app.auth_required"
+        },
+        "code": {
+          "const": "AUTH_REQUIRED"
+        }
+      }
+    },
+    {
+      "properties": {
+        "source_kind": {
+          "const": "application"
+        },
+        "kind": {
+          "const": "app.membership_denied"
+        },
+        "code": {
+          "const": "CLINICAL_ACCESS_REQUIRED"
+        }
+      }
+    },
+    {
+      "properties": {
+        "source_kind": {
+          "const": "application"
+        },
+        "kind": {
+          "const": "app.permission_denied"
+        },
+        "code": {
+          "const": "INSUFFICIENT_PERMISSION"
+        }
+      }
+    },
+    {
+      "properties": {
+        "source_kind": {
+          "const": "access_edge"
+        },
+        "kind": {
+          "const": "access.auth_allowed"
+        },
+        "code": {
+          "const": "ACCESS_ALLOWED"
+        }
+      }
+    },
+    {
+      "properties": {
+        "source_kind": {
+          "const": "access_edge"
+        },
+        "kind": {
+          "const": "access.auth_denied"
+        },
+        "code": {
+          "const": "ACCESS_DENIED"
+        }
+      }
+    },
+    {
+      "properties": {
+        "source_kind": {
+          "const": "access_edge"
+        },
+        "kind": {
+          "const": "access.auth_unknown"
+        },
+        "code": {
+          "const": "ACCESS_UNKNOWN"
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "registered_token": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9._-]{0,95}$(?![\\s\\S])"
+    },
+    "expected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tenant",
+        "installation",
+        "asset_id",
+        "environment",
+        "app_id",
+        "boundary_id",
+        "source_kind",
+        "max_coverage"
+      ],
+      "properties": {
+        "tenant": {
+          "$ref": "../support/operation.schema.json#/properties/tenant"
+        },
+        "installation": {
+          "$ref": "../support/operation.schema.json#/properties/installation"
+        },
+        "asset_id": {
+          "$ref": "../support/operation.schema.json#/properties/operation_id"
+        },
+        "environment": {
+          "$ref": "../support/operation.schema.json#/properties/environment"
+        },
+        "app_id": {
+          "$ref": "#/$defs/registered_token"
+        },
+        "boundary_id": {
+          "$ref": "#/$defs/registered_token"
+        },
+        "source_kind": {
+          "enum": [
+            "application",
+            "access_edge"
+          ]
+        },
+        "max_coverage": {
+          "enum": [
+            "unknown",
+            "sampled",
+            "complete"
+          ]
+        }
+      },
+      "description": "Trusted independently registered producer/asset capability. Runtime requires exact tenant/installation/asset/environment/app/boundary/source_kind agreement; event coverage cannot exceed max_coverage using unknown < sampled < complete. HMAC proves producer integrity, not actual completeness. Never build this entry from the submitted event."
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "query_id",
+        "limit",
+        "before"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.web.v1"
+        },
+        "query_id": {
+          "$ref": "../support/operation.schema.json#/properties/operation_id"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "received_at",
+                "event_id"
+              ],
+              "properties": {
+                "received_at": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "event_id": {
+                  "$ref": "../support/operation.schema.json#/properties/operation_id"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "description": "Closed query shape only, no authorization. Current primary producer/asset scope, permission, limit and deterministic received_at/event_id cursor enforcement remain the caller responsibility."
+    }
+  }
+}

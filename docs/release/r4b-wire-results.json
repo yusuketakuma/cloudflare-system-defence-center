@@ -1,0 +1,116 @@
+{
+  "stage": "R4b",
+  "unit": "independent typed consent/hash/signature and result-binding component",
+  "recorded_at": "2026-10-23T12:13:18.838372+00:00",
+  "component_source_complete": true,
+  "unit_result": {
+    "status": "passed",
+    "tests": 38,
+    "pass": 38,
+    "fail": 0,
+    "skipped": 0,
+    "written_top_level_cases": 38,
+    "written_cases_by_file": {
+      "test/support-restart-wire.test.js": 22,
+      "test/support-restart-signatures.test.js": 16
+    },
+    "cancelled": 0
+  },
+  "combined_suite_result": {
+    "status": "passed",
+    "tests": 465,
+    "pass": 465,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "runtime": "Node v22.16.0",
+    "network": "none",
+    "source_set_and_hash_unchanged": true
+  },
+  "source_sha256": {
+    "fleet/support/restart-wire.js": "0a2d7dce45db5b0f404437bb7f6c35c803112c65ab08e6665f2ae4b4a51e0746",
+    "fleet/support/restart-signatures.js": "d52a5d79b70b80392a0b11c5c8925d432c1902accce1a336637ab990bd278a5f",
+    "contracts/support/restart-wire.schema.json": "bb1247e045ad5fa68dd41f0c6e66ffe2b83cef4b99d64d69cd53bee8c99405fd",
+    "contracts/support/restart-wire-vectors.json": "c762292b09d2b2b62d8d244b1724e83151d7d9cc7a8fdbc2a3905869efd9debe",
+    "contracts/support/restart-signature-vectors.json": "3a524fcf0e63a4c43ddca16241ef2eec50db8dcd4087898cafcf34768211783d",
+    "test/support-restart-wire.test.js": "29aa6301d1c26d948585745bb976360c8a8623cf715ef2630b0c2a051e2e13c4",
+    "test/support-restart-signatures.test.js": "dccbed677860a1030e4fc6d6e22c4427adb123aa42f26c29ebca3cf39eea40d1"
+  },
+  "combined_candidate": {
+    "file_count": 109,
+    "tree_sha256": "746ca9a325b3ba5ef527c4c62dcdc61084a2ba5db6fecfb8eabc181b717424a8",
+    "tree_hash_algorithm": "SHA-256 of sorted relative path + NUL + hex digest + LF"
+  },
+  "stage_implementation_complete": false,
+  "runtime_integration_complete": false,
+  "API_contract_complete": false,
+  "real_environment_accepted": false,
+  "customer_enabled": false,
+  "additional_deployment": false,
+  "existing_AGENTS_unchanged": true,
+  "old_R4a_JSON_routes_and_signature_dispatch_unchanged": true,
+  "static_validation": {
+    "node_syntax": "passed",
+    "schema_references_resolved": true,
+    "closed_shape_fixture_parity": {
+      "records": 9,
+      "controls": 8
+    },
+    "independent_Python_hash_DAG": "passed",
+    "signature_vector_payload_parity": "passed",
+    "full_JSON_Schema_engine_executed": false
+  },
+  "test_coordination": {
+    "message_id": "6e17ee80dbd844f88403d0a96f584b02",
+    "order": "MCS explicitly released the slot; CSDC acquired the normal slot, completed offline checks and released it",
+    "old_427_candidate_reused_only_for_unchanged_old_source": true,
+    "release_message_id": "02ffc4a9b4674ac4941a6f8f26e1e119",
+    "slot_released": true
+  },
+  "execution_owner": "R4b v1: existing live Runtime performs final grant retrieval and same operation continuation executes the serialized SPENT/final-check/drain transition; no foreground grant mailbox",
+  "evidence": {
+    "candidate": "test-results/r4b-wire-candidate.json",
+    "syntax": "test-results/r4b-wire-check.txt",
+    "decision": "docs/decisions/0008-restart-wire-preparation.md",
+    "design": "docs/design/r4b-restart-wire.md",
+    "oracle": "test-results/r4b-wire-oracle-design.md",
+    "tap": "test-results/r4b-wire-final.tap",
+    "runtime": "test-results/r4b-wire-runtime.json"
+  },
+  "validation_limits": [
+    "All 38 new component tests passed with the 427 existing cases in one final 465-case offline run. This is component evidence, not full R4b/runtime acceptance.",
+    "Pure shape/hash/signature binding cannot establish current DB permission, human consent, authentic persisted ACK or native owner liveness.",
+    "Causal capability and launch IDs require real supervisor exit-to-launch evidence and matching successor acknowledgement; copying planned markers is insufficient.",
+    "Current DB registration/CAS, shared device unresolved slot, retention, administrative/API response contracts, Console, product native/update gates and real runtime remain unconnected.",
+    "No real HTTP, keys, Mac/Cloudflare acceptance, deployment, service change or customer activation."
+  ],
+  "test_correction": {
+    "initial_combined": {
+      "tests": 465,
+      "pass": 452,
+      "fail": 13,
+      "skipped": 0
+    },
+    "cause": "12 assertions compared null-prototype parsed records with ordinary fixture prototypes; 1 test selected the old preview from the wrong fixture. JSON values and safety behavior were retained.",
+    "implementation_changed_for_correction": false,
+    "changed_source": [
+      "test/support-restart-wire.test.js"
+    ],
+    "failed_selection_check": {
+      "tests": 42,
+      "pass": 42,
+      "fail": 0,
+      "skipped": 0,
+      "note": "13 selected failed tests plus sandbox/control module checks"
+    },
+    "initial_evidence": [
+      "test-results/r4b-wire-first.tap",
+      "test-results/r4b-wire-first-runtime.json",
+      "test-results/r4b-wire-first-candidate.json"
+    ],
+    "correction_evidence": [
+      "test-results/r4b-wire-failed-check.tap",
+      "test-results/r4b-wire-failed-check-runtime.json"
+    ]
+  }
+}

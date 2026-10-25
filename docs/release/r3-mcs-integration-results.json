@@ -1,0 +1,119 @@
+{
+  "stage": "R3",
+  "repository": "/Users/yusuke/workspace/hermes-mcs-sdc",
+  "base_sha": "e541b697550d0da52fef027094a841c1139aa3a0",
+  "branch": "csdc/r1-acceptance-20261023",
+  "recorded_at": "2026-10-23T06:51:27.692708+00:00",
+  "source_sha256": {
+    "adapters/sdc/connector.py": "d5d0f0f30cffcf9d44c38abbceebe8cffaa3b3b1846d231ed4481254544fbc61",
+    "adapters/sdc/inventory.py": "60e1314e5b48b883c3f0135c24e2ac260c1ce839f3e3b23dbd83e404d0c89c9d",
+    "adapters/sdc/inventory_sender.py": "fa02dc726860f940ead582fb7b1a065e2451aa8e8b752f54c2dc95870a93f11a",
+    "adapters/sdc/keychain.py": "026bc50d533efcec6eb0b1b289487bc1aa2243b4e3e7d6fa1a1f73b1c80dba5e",
+    "adapters/sdc/protocol.py": "054b01940f6f3a0d7690dde12eecb9d1cd0417ade92b47d47d18402ecb32d474",
+    "adapters/sdc/storage.py": "00e406cbeb6c26e1e56460e87efe334c5f6e6b9c266807bc983fbf4c18e3a36d",
+    "changes/sdc-customer-mode.json": "a1c30486a218fe61d4e36f64d472b87a5195b333a728496bdf47b600d3c9a6db",
+    "changes/sdc-inventory-transport.json": "8f62b109c896b9a1f6b9717104020b5b6000bbb8405c9fb1bc47abe5dba56fad",
+    "changes/sdc-inventory.json": "3d524ea870d1cb9531234caf7e0dcc3aede18e96c611c8cbbe818e02e628afc2",
+    "changes/sdc-keychain.json": "6010794ac5958ab3f5bdbe51ec5439854e4920154a73c693151465ac7fc7ebc4",
+    "docs/development/DEVELOPMENT.md": "8bdb19c09380e273a20e22cc617e61a9a3513c0fb3c5141209b0a2d5e272980c",
+    "mcs/ops/mcs_cli.py": "ab6c7ac507b9c5804924c11bcb00e7e769ea6c406b6f57bc1f6e9431be7ccae4",
+    "mcs/ops/sdc_cli.py": "fa824079dc55af22b6d6df9a5ef5d39a3b0fdf454738816b4b48f113dd41d052",
+    "mcs/ops/sdc_inventory_cli.py": "2a210778f862c4feb138fc86e46eebc51ba6e45226c3cf985a21c56f6455c16f",
+    "scripts/mcs": "5cc13969b71da7832fbc483c5d542304ab81b504f6ec7b131b29fe18e415a335",
+    "tests/adapters/sdc/fixtures/inventory-vector.json": "4ddf61ac0e54ad8186dd9f2ae097198c45b069e1752936516e24c821ef2a20bd",
+    "tests/adapters/sdc/test_sdc_customer.py": "5759f62cbb769a808f5b4cbde018bfe650c329f969a5c156e7d2d47c7d2c61be",
+    "tests/adapters/sdc/test_sdc_inventory.py": "02eff94a32078fb324b1e7b7359d107a98d3b3d010fe88b7e0d16be7fca38731",
+    "tests/adapters/sdc/test_sdc_inventory_contract.py": "daa37c722aec1238100750ae86345ab8372be454ab40616164e5078fd4a5ef05",
+    "tests/adapters/sdc/test_sdc_inventory_sender.py": "9fe10db4853263ddae6a7c4dd498badce6b44e7a1e93c71c69cdf905c8b9de30",
+    "tests/adapters/sdc/test_sdc_keychain.py": "c6525365585c233088391a24fdde5690fd0d651a022852d7db1dbae287227458",
+    "tests/adapters/sdc/test_sdc_total_deadline_audit.py": "c69929b60c044f0a3e92ea521d41f5610f1539d38b87826fe0cfdd0b1fb424dd",
+    "tests/ops/test_sdc_customer_cli.py": "ad1f5c65aaa17d9c0b49021f45db7a8f2b780e76d8344dd20bd80be983befc89",
+    "tests/ops/test_sdc_inventory_cli.py": "013e52dffbb1bac6884f7d4f6d2290e2b647b5d77807ace514d9d8d8cdb57b2e"
+  },
+  "tree_sha256": "4f283bc1c5c41de7c19ce247ff75a58056e340ba0a27af82b281e2afedf4bc4f",
+  "tests": {
+    "passed": 383,
+    "failed": 0,
+    "skipped": 0,
+    "duration_seconds": 7.6,
+    "first_attempt": {
+      "passed": 382,
+      "failed": 1,
+      "reason": "Deadline test fake Store lacked customer property; fixed fixture without changing assertions"
+    },
+    "runner": "scripts/run_tests.sh",
+    "python": "3.14.9",
+    "pytest": "9.1.1",
+    "isolation": "temporary HOME/env-i/MCS_TEST_SANDBOX=1; synthetic only",
+    "log": "test-results/r3-mcs-integration.txt",
+    "log_sha256": "4585203d9cbadf656f19261e1f4e500f9be4949c5397dcb03e4957d3db509e29"
+  },
+  "post_review_corrections": [
+    "Remove unused test import (ruff)",
+    "Private JSON object validation and pre-side-effect validation regression from MCS native review",
+    "Deadline test fake Store declares customer=False; original deadline assertions retained"
+  ],
+  "implementation": "local_implemented",
+  "static_checks": {
+    "ruff": "0.17.1 all configured directories passed",
+    "gates": "10/10 passed",
+    "mine_gates": "all covered or tracked; no incident file changed since check",
+    "generated_development": "update_readme.py --check passed",
+    "shell_syntax": "passed",
+    "git_diff_check": "passed",
+    "patch_reverse_check": "passed"
+  },
+  "coderabbit": {
+    "version": "0.9.1",
+    "initial_findings": 1,
+    "final_findings": 0,
+    "final_outcome": "completed",
+    "reviewed_files": [
+      "adapters/sdc/connector.py",
+      "adapters/sdc/protocol.py",
+      "adapters/sdc/storage.py",
+      "docs/development/DEVELOPMENT.md",
+      "mcs/ops/mcs_cli.py",
+      "mcs/ops/sdc_cli.py",
+      "scripts/mcs",
+      "adapters/sdc/inventory.py",
+      "adapters/sdc/inventory_sender.py",
+      "adapters/sdc/keychain.py",
+      "changes/sdc-customer-mode.json",
+      "changes/sdc-inventory-transport.json",
+      "changes/sdc-inventory.json",
+      "changes/sdc-keychain.json",
+      "mcs/ops/sdc_inventory_cli.py",
+      "tests/adapters/sdc/fixtures/inventory-vector.json",
+      "tests/adapters/sdc/test_sdc_customer.py",
+      "tests/adapters/sdc/test_sdc_inventory.py",
+      "tests/adapters/sdc/test_sdc_inventory_contract.py",
+      "tests/adapters/sdc/test_sdc_inventory_sender.py",
+      "tests/adapters/sdc/test_sdc_keychain.py",
+      "tests/ops/test_sdc_customer_cli.py",
+      "tests/ops/test_sdc_inventory_cli.py"
+    ],
+    "unreviewedFileCount": "not emitted; reviewed file list matched all 23 selected files at review time",
+    "post_review_changes": [
+      "Remove unused test import (ruff)",
+      "Private JSON object validation and pre-side-effect validation regression from MCS native review",
+      "Deadline test fake Store declares customer=False; original deadline assertions retained"
+    ],
+    "current_candidate_same_as_reviewed_bytes": false,
+    "claim": "CR result precedes the native Store-boundary correction and fixture update; not a review of all final bytes"
+  },
+  "patch": {
+    "path": "integrations/hermes-mcs/r3-customer-inventory.patch",
+    "sha256": "ed088d40b8984f03c53d9902ea857f883f1617c2f3a5383203809dafe41f6c90",
+    "includes": "R2 inventory and R3 customer/Keychain changes relative to the unchanged e541b697 base; generated docs hunks require MCS owner regeneration"
+  },
+  "source_unchanged_after_tests": true,
+  "customer_enabled": false,
+  "live_changed": false,
+  "not_performed": [
+    "Real Keychain lock/restart/user-switch/migration acceptance",
+    "Additional Cloudflare migration/deployment",
+    "MCS full suite/real SDK CI",
+    "Customer enrollment or activation"
+  ]
+}

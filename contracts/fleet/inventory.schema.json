@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "R2 public inventory page",
+  "description": "POST /v2/inventory/pages. Raw UTF-8 JSON <=16384 bytes. Combined packages+lock_discrepancies <=100; page<=page_count. Current server public allowlist, timestamp and whole snapshot digest checks also required.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "snapshot_id",
+    "snapshot_hash",
+    "page",
+    "page_count",
+    "runtime",
+    "packages",
+    "complete",
+    "coverage",
+    "fetched_at",
+    "source_revision",
+    "excluded_counts",
+    "collection_failed",
+    "lock_complete",
+    "lock_discrepancies"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "sdc.inventory.page.v1"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "snapshot_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "page": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32
+    },
+    "page_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "python_version"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "hermes",
+            "standalone",
+            "unknown"
+          ]
+        },
+        "python_version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "packages": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ecosystem",
+          "name",
+          "version",
+          "public"
+        ],
+        "properties": {
+          "ecosystem": {
+            "const": "PyPI"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^(?!.*--)[a-z0-9](?:[a-z0-9-]{0,198}[a-z0-9])?$"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^(?:[0-9]{1,8}!)?[0-9]{1,8}(?:\\.[0-9]{1,8}){0,7}(?:(?:a|b|rc)[0-9]{1,8})?(?:\\.post[0-9]{1,8})?(?:\\.dev[0-9]{1,8})?$(?![\\s\\S])",
+            "description": "Conservative canonical public version syntax only; not proof that a distribution is authentic or publicly released. Local/free suffixes are excluded, never stripped."
+          },
+          "public": {
+            "const": true
+          }
+        }
+      }
+    },
+    "complete": {
+      "type": "boolean"
+    },
+    "coverage": {
+      "enum": [
+        "complete",
+        "unknown"
+      ]
+    },
+    "fetched_at": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "excluded_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "not_public",
+        "direct_source",
+        "invalid_metadata",
+        "metadata_error",
+        "conflicting_distribution"
+      ],
+      "properties": {
+        "not_public": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "direct_source": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "invalid_metadata": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "metadata_error": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "conflicting_distribution": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      }
+    },
+    "collection_failed": {
+      "type": "boolean"
+    },
+    "lock_complete": {
+      "type": "boolean"
+    },
+    "lock_discrepancies": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ecosystem",
+          "name",
+          "installed_version",
+          "locked_version",
+          "kind"
+        ],
+        "properties": {
+          "ecosystem": {
+            "const": "PyPI"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^(?!.*--)[a-z0-9](?:[a-z0-9-]{0,198}[a-z0-9])?$"
+          },
+          "installed_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^(?:[0-9]{1,8}!)?[0-9]{1,8}(?:\\.[0-9]{1,8}){0,7}(?:(?:a|b|rc)[0-9]{1,8})?(?:\\.post[0-9]{1,8})?(?:\\.dev[0-9]{1,8})?$(?![\\s\\S])",
+                "description": "Conservative canonical public version syntax only; not proof that a distribution is authentic or publicly released. Local/free suffixes are excluded, never stripped."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "locked_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^(?:[0-9]{1,8}!)?[0-9]{1,8}(?:\\.[0-9]{1,8}){0,7}(?:(?:a|b|rc)[0-9]{1,8})?(?:\\.post[0-9]{1,8})?(?:\\.dev[0-9]{1,8})?$(?![\\s\\S])",
+                "description": "Conservative canonical public version syntax only; not proof that a distribution is authentic or publicly released. Local/free suffixes are excluded, never stripped."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "missing",
+              "unlocked",
+              "version_mismatch"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

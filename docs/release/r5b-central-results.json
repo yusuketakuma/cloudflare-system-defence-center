@@ -1,0 +1,143 @@
+{
+ "schema_version": "sdc.release-results.v1",
+ "stage": "R5b-central",
+ "task": "CSDC-R5B-VERIFY-20261025",
+ "verifier": "Claude",
+ "recorded_at": "2026-10-25T03:58:30.754298+00:00",
+ "result": "local_components_candidate (pending root FINAL-REVIEW)",
+ "scope": "CSDC side of R5b: closed release-apply contract (3 operation-authorization purposes) and central individual approval, plan binding, grant CAS with a fresh precondition/State witness, report adoption with integrity holds, a 4-family device slot; default OFF (SUPPORT_ENABLED, RELEASE_ENABLED, RELEASE_APPLY_ENABLED) and an empty RELEASE_APPLY_POLICY refuses every new operation; v1 self tenant and self_test canary only",
+ "design": {
+  "doc": "docs/design/r5b-central-layout.md",
+  "reviews": [
+   "DESIGN-REVIEW changes_required -> FIX -> FIX-REVIEW -> CLARIFY -> CLARIFY-REVIEW accepted_design_only"
+  ]
+ },
+ "contract": {
+  "reviews": "CONTRACT-REVIEW changes_required (R5BC-1/2) -> CONTRACT-FIX -> FIX-REVIEW accepted_local_contract_only"
+ },
+ "central": {
+  "reviews": "CENTRAL-REVIEW changes_required (R5BCEN-1/2/3, D1 not adopted, D2/D3 adopted) -> CENTRAL-FIX (+ provision true/revoked case) -> FIX-REVIEW accepted_local_candidate"
+ },
+ "external": {
+  "evidence": "test-results/r5b-central-external/result.json",
+  "runs": 2,
+  "limit": 2,
+  "initial_findings": 3,
+  "rereview_findings": 1,
+  "reviewed_files": 21,
+  "unreviewed": 0,
+  "all_fixed": true,
+  "note": "the run-2 finding (example configs) was fixed after the run limit without a third run (EXAMPLES-FIX)"
+ },
+ "suite": {
+  "runner": "python3 test/run_sandbox.py",
+  "network": "none",
+  "isolation_self_check": "SANDBOX_CONTROLS_PASS",
+  "tests": 1062,
+  "pass": 1062,
+  "fail": 0,
+  "skipped": 0,
+  "cancelled": 0,
+  "duration_ms": 72489,
+  "wall_limit_seconds": 90,
+  "exit_code": 0,
+  "tap": "test-results/r5b-central-verify/final.tap",
+  "runtime": "test-results/r5b-central-verify/final-runtime.json",
+  "console": "test-results/r5b-central-verify/suite-console.txt",
+  "started_at": "2026-10-25T03:56:25Z",
+  "finished_at": "2026-10-25T03:57:40Z",
+  "source_paths": 207,
+  "tree_sha256": "64bdce8eacb5d23a8b46b135f61bafb78e0b079d6a1815c50a25989874786fad",
+  "manifest_before": "test-results/r5b-central-verify/source-manifest-before.json",
+  "manifest_after": "test-results/r5b-central-verify/source-manifest-after.json",
+  "comparison": "test-results/r5b-central-verify/manifest-comparison.json",
+  "before_equals_after": true,
+  "previous_candidate": {
+   "tests": 1031,
+   "tree": "6fb9dd664e0571ca5760a2a2fe4b2209b4c7ec4d3623a2ea7cd0c62f547e9af6",
+   "paths": 196
+  },
+  "new_paths": [
+   "fleet/migrations/0019_release_apply.sql",
+   "fleet/releases/apply.js",
+   "fleet/releases/apply-wire.js",
+   "fleet/releases/apply-signatures.js",
+   "contracts/releases/apply.schema.json",
+   "contracts/releases/apply-api.schema.json",
+   "contracts/releases/apply-vectors.json",
+   "docs/api/release-apply-openapi.yaml",
+   "docs/design/r5b-central-layout.md",
+   "test/release-apply-contracts.test.js",
+   "test/release-apply.test.js"
+  ],
+  "changed_from_previous": [
+   "fleet/console.js",
+   "fleet/retention.js",
+   "fleet/support/broker.js",
+   "fleet/support/configurations.js",
+   "fleet/support/operations.js",
+   "fleet/support/restarts.js",
+   "package.json"
+  ],
+  "work_slot": "csdc-r5b-verify-suite acquired and released"
+ },
+ "builds": {
+  "evidence": "test-results/r5b-central-verify/builds.json",
+  "workers": {
+   "console": {
+    "exit_code": 0,
+    "total_upload": "Total Upload: 933.98 KiB / gzip: 203.62 KiB"
+   },
+   "ingest": {
+    "exit_code": 0,
+    "total_upload": "Total Upload: 170.99 KiB / gzip: 41.34 KiB"
+   },
+   "support": {
+    "exit_code": 0,
+    "total_upload": "Total Upload: 598.80 KiB / gzip: 126.21 KiB"
+   }
+  },
+  "uploaded": false
+ },
+ "ui": "Console case detail shows the R5b panel only when RELEASE_APPLY_ENABLED=true and tenant self (stored state, approve/revoke and plan-report propose forms); asserted by test/release-apply.test.js (shown when on, absent when off). No browser or visual check was run.",
+ "sources_sha256": {
+  "fleet/migrations/0019_release_apply.sql": "3a0c60585242821c90699c975826f69f28c53b702f97bb3b63b0fd3bbc85c9f7",
+  "fleet/releases/apply.js": "71bb481fa3615d6ef3206061ce64b30bfcebcb81ac1543c7ae7d01250eee5942",
+  "fleet/releases/apply-wire.js": "07e514c1a37a9fb312910353db3c4188f9f69f60e0532924ccc39c39c6399742",
+  "fleet/releases/apply-signatures.js": "ededbc6cd3c61ff054550a15aaf12ffe5719229f4bdf5123c737fe6beb9a3c33",
+  "contracts/releases/apply.schema.json": "1f10723acabb3defa2639e81aaf1cd8cb4c4f4a48e7959cc7c9ba806215416a0",
+  "contracts/releases/apply-api.schema.json": "a7f68f5cdc8c69b32b3803c03556106e67b464337b5def9089e1d8532d80b082",
+  "contracts/releases/apply-vectors.json": "0ed3564a62d7e24f18170ad25e882ca1f63feac0d1164bab73fc26fd168329a3",
+  "docs/api/release-apply-openapi.yaml": "8619dd487807ccb3af0bc84aa728293d726c831ba8ab4b4c293f27865aba0a6a",
+  "docs/design/r5b-central-layout.md": "d45a797001c3a5b247ccce102c143b48b14c1372e463b2a1f22353bd17dc40ff",
+  "test/release-apply-contracts.test.js": "59cbb547d0d6fc529ac5a6136327a6cc3c846136d76a32afd50a0fd96b16ab43",
+  "test/release-apply.test.js": "ca9caeda67137d25ca5425b9c373540f1fee25633ac2bb4287172d973c72c5a9",
+  "fleet/console.js": "89d3d34bce3fb3268ff1b29445ac99e61158e0a2a08bfea648783caf94913707",
+  "fleet/retention.js": "bff41057acb770c8fc542e4e836fc8116867a0da9dbe5d6b9beb060d04166119",
+  "fleet/support/broker.js": "348ed1ebf30cf12406861f6ef3e46d47804255fcabd5e57d9b3679224157a759",
+  "fleet/support/configurations.js": "6eb93605e436c550f64ccf4271c54caecf14ea4f3dd0dde226132d84ec0afcc9",
+  "fleet/support/operations.js": "648881e41230b36958670563b94e97883c665a240393dc954b7e483908d1432e",
+  "fleet/support/restarts.js": "d60cb36a3a5c697f9674ffaf064a707d25223539703450e6c764c64413c3bf0c",
+  "package.json": "3486b941952e0d50b7c6f6d37ffaa09015b476189f94fea5132085b0cce332c5"
+ },
+ "examples_sha256": {
+  "fleet/console.wrangler.example.jsonc": "037ec8a4b378cbf5b8cd0ff147af3e173eda570ebfa6306c7876dc14c1daaa30",
+  "fleet/ingest.wrangler.example.jsonc": "9da45b373e4105452c33dc7e0e3babec4903a41ab09d4528d84a88cca3231350",
+  "fleet/support.wrangler.example.jsonc": "b5ba4fa67588aedc83aafbb248292cb2dd94522902099df80e778d4cd27336e1"
+ },
+ "not_specifically_tested": [
+  "provision true with a revoked support head is tested end to end; other provision states rely on the shared provisionDeviceGuard tests",
+  "customer Console operations (v1 cannot register customer tenants)",
+  "requestTenantStop/destroy with 0019 present and apply rows (apply rows exist only for tenant self, so these customer paths see no apply rows)"
+ ],
+ "not_accepted": [
+  "product (hermes-mcs) updater connection: owner/lock/journal/result evidence facts; registration stays empty and verified_result_supported false",
+  "authentic operation-key distribution and the product pin set",
+  "exception modes (select_below_seen / code_rollback) and canary stages beyond self_test",
+  "real D1 apply of 0019, real HTTP, real hardware, deploy, RELEASE_APPLY_ENABLED=true",
+  "manual integrity hold release procedure"
+ ],
+ "r5_complete": false,
+ "production_ready": false,
+ "customer_update_enabled": false
+}

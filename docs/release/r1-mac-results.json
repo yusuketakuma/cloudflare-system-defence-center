@@ -1,0 +1,37 @@
+{
+  "stage": "R1-Mac-isolated-integration",
+  "acceptance_status": "accepted_local_synthetic_patch",
+  "candidate": "evidence/r1-mac-candidate-5.json",
+  "tree_sha256": "7149c6dd559c09b36441c185dd1277c621085f0171ab2cd192e1b5706da7f7e2",
+  "base_commit": "e8851aad20bcefc7f58c1bc53d41ddd4d70a0033",
+  "checks": {
+    "related_tests": {
+      "passed": 77,
+      "failed": 0,
+      "skipped": 0
+    },
+    "ruff": "pass (entire existing scope)",
+    "safety_gates": "10/10 pass",
+    "mine_gates": "pass",
+    "generated_readme": "pass",
+    "patch_check": "pass",
+    "independent_review": "initial, delta, focused recovery; final reviewer-proposed disconnect guard parent-verified"
+  },
+  "evidence": [
+    "evidence/r1-mac-final-synthetic.txt",
+    "evidence/r1-mac-runtime.json",
+    "evidence/r1-mac-initial-review.md",
+    "evidence/r1-mac-delta-review.md"
+  ],
+  "live_checkout_modified": false,
+  "real_environment_accepted": false,
+  "enabled": false,
+  "unverified": [
+    "full MCS suite and Hermes SDK CI",
+    "real launchd/TLS/Cloudflare/Access",
+    "FileVault/dedicated user/permissions",
+    "24h CPU/RSS/FD/payload/business p95",
+    "real offline, enrollment, revocation and removal drills",
+    "browser UI interaction"
+  ]
+}

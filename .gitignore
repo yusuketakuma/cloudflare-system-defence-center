@@ -1,0 +1,53 @@
+# 依存・ビルド成果物
+node_modules/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+.venv/
+
+# 秘密情報・ローカル設定（.env.example だけはコミットする）
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+.mcp.json
+.wrangler/
+fleet/deploy/
+fleet/self-test/
+
+# 実環境の識別子・復元点を含むローカル観測。正式な概要文書は保持する。
+docs/release/r1-pr06-environment.json
+docs/release/r5b-real-d1-results.json
+docs/release/production-gates.json
+
+# 製品側WIP・patch・Oracle相談・実行ログはローカルの引継ぎ資料。
+# 中央契約への参照と非機密の受入範囲だけを版管理する。
+integrations/hermes-mcs/r5b-product/*
+!integrations/hermes-mcs/r5b-product/README.md
+!integrations/hermes-mcs/r5b-product/central-provenance.json
+integrations/hermes-mcs/status-snapshot-proposal.md
+
+# ログ・OS・エディタ
+*.log
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# テスト出力
+playwright-report/
+test-results/
+
+# AI エージェント・ハーネスのランタイム状態（ソースではない）
+.claude/
+.codex/
+.omc/
+.omo/
+.harness-mem/
+.harness-worktrees/
+.worktrees/

@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "origin": "spec-v2-new",
+  "historical_individual_assignment_verified": false,
+  "findings": [
+    {
+      "id": "F01",
+      "stage": "R0",
+      "requirement": "停止modeを送信確定で再検証",
+      "status": "implemented_pending_independent_review"
+    },
+    {
+      "id": "F02",
+      "stage": "R0",
+      "requirement": "source/対象資産の現在許可",
+      "status": "implemented_pending_independent_review"
+    },
+    {
+      "id": "F03",
+      "stage": "R0",
+      "requirement": "全await後の同期期限確認",
+      "status": "implemented_pending_independent_review"
+    },
+    {
+      "id": "F04",
+      "stage": "R0",
+      "requirement": "永続送信意図と結果不明",
+      "status": "implemented_pending_independent_review"
+    },
+    {
+      "id": "F05",
+      "stage": "R0",
+      "requirement": "Queueから独立した先行解除",
+      "status": "implemented_pending_independent_review"
+    },
+    {
+      "id": "F06",
+      "stage": "R0",
+      "requirement": "raw body hashによるID内容衝突",
+      "status": "implemented_pending_independent_review"
+    },
+    {
+      "id": "F07",
+      "stage": "R1",
+      "requirement": "登録乗取りを二段階確認で拒否",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F08",
+      "stage": "R1",
+      "requirement": "端末鍵の複製・端末交換の再登録",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F09",
+      "stage": "R1",
+      "requirement": "失効の主DB現在状態",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F10",
+      "stage": "R1",
+      "requirement": "Access JWTとpreview/host境界",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F11",
+      "stage": "R1",
+      "requirement": "資格情報からの所属解決",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F12",
+      "stage": "R1",
+      "requirement": "固定DTOと収集元禁止",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F13",
+      "stage": "R3",
+      "requirement": "復元隔離とrealm epoch",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F14",
+      "stage": "R1",
+      "requirement": "中央/観測/接続鮮度の分離",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F15",
+      "stage": "R1",
+      "requirement": "ログイン/FileVault前提の明示",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F16",
+      "stage": "R4",
+      "requirement": "ローカルCLI信頼を遠隔に転用しない",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F17",
+      "stage": "R4",
+      "requirement": "同期仕事の終了所有者",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F18",
+      "stage": "R5",
+      "requirement": "用途別署名と更新/データ復元分離",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F19",
+      "stage": "R2",
+      "requirement": "途中ページ・stale・partial",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F20",
+      "stage": "R2/R7",
+      "requirement": "IOC失効と再利用IP",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F21",
+      "stage": "R7",
+      "requirement": "共用IP・Webhook・認証API",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F22",
+      "stage": "R8",
+      "requirement": "SSH方式と端末側終了、画面別契約",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F23",
+      "stage": "R1/R2/R3",
+      "requirement": "通信/再送/保存/費用上限",
+      "status": "not_accepted"
+    },
+    {
+      "id": "F24",
+      "stage": "R0-R8",
+      "requirement": "一段階ずつ最小能力で有効化",
+      "status": "not_accepted"
+    }
+  ]
+}

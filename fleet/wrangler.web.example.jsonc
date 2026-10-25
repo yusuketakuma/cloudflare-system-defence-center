@@ -1,0 +1,22 @@
+{
+  "name": "sdc-web-observer",
+  "main": "web/observer.js",
+  "compatibility_date": "2026-10-22",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": {
+    "WEB_ENABLED": "false",
+    "WEB_HOST": "web.invalid",
+    "WEB_ASSET_ID": "UNCONFIGURED",
+    "WEB_AUDIENCE": "sdc:web:UNCONFIGURED",
+    "WEB_KEYRING_REVISION": "UNCONFIGURED",
+    "REALM_EPOCH": "UNCONFIGURED",
+    "CUSTOMER_ENABLED": "false",
+    "ACCESS_ISSUER": "https://unconfigured.cloudflareaccess.com",
+    "ACCESS_AUDIENCE": "UNCONFIGURED"
+  },
+  // Add the approved primary FLEET_DB binding and secret WEB_KEYS_JSON before real acceptance.
+  // No database, key or active asset is provisioned by this template.
+  "triggers": { "crons": ["*/5 * * * *"] }
+}

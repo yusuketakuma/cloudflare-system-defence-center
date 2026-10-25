@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "stage": "R0",
+  "candidate_tree_sha256": "04710e5bbc2f3ed9c7f43fe8de4963f08275c5537c89939a2d7c101201d533cd",
+  "checks": {
+    "candidate_hashes_match": true,
+    "original_spec_hash_matches": true,
+    "catalog_T00_T50_complete": true,
+    "catalog_F01_F24_complete": true,
+    "syntax_exit_code": 0,
+    "all_55_actual_cases_passed": true
+  },
+  "trace": [
+    {
+      "id": "T00",
+      "source": "new-spec-derived assignment",
+      "tests": [
+        {
+          "file": "test/contracts.test.js",
+          "name": "C01 health exposes only process response"
+        },
+        {
+          "file": "test/contracts.test.js",
+          "name": "C02 unknown and command endpoints are closed"
+        },
+        {
+          "file": "test/contracts.test.js",
+          "name": "C03 event ingestion requires POST"
+        },
+        {
+          "file": "test/contracts.test.js",
+          "name": "C04 unsigned request is rejected without persistence"
+        },
+        {
+          "file": "test/contracts.test.js",
+          "name": "C05 valid signature persists before accepted acknowledgement"
+        },
+        {
+          "file": "test/contracts.test.js",
+          "name": "C06 stale and wrong-key signatures fail"
+        },
+        {
+          "file": "test/contracts.test.js",
+          "name": "C07 authenticated unknown fields do not enter storage"
+        },
+        {
+          "file": "test/contracts.test.js",
+          "name": "C08 duplicate raw event returns saved result without new row"
+        },
+        {
+          "file": "test/contracts.test.js",
+          "name": "C09 duplicate JSON keys, invalid numbers and depth are rejected"
+        },
+        {
+          "file": "test/contracts.test.js",
+          "name": "C10 IP normalization rejects ambiguous IPv4 and normalizes IPv6"
+        },
+        {
+          "file": "test/contracts.test.js",
+          "name": "C11 storage failure never acknowledges success or exposes exception text"
+        }
+      ],
+      "synthetic_result": "pass",
+      "independent_review": "completed; documented scope and real-environment gaps retained"
+    },
+    {
+      "id": "T01",
+      "source": "new-spec-derived assignment",
+      "tests": [
+        {
+          "file": "test/safety.test.js",
+          "name": "F01 current observe mode denies maintenance dispatch"
+        }
+      ],
+      "synthetic_result": "pass",
+      "independent_review": "completed; documented scope and real-environment gaps retained"
+    },
+    {
+      "id": "T02",
+      "source": "new-spec-derived assignment",
+      "tests": [
+        {
+          "file": "test/safety.test.js",
+          "name": "F02 source removal denies a previously planned ADD"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 account/list drift after planning denies dispatch"
+        }
+      ],
+      "synthetic_result": "pass",
+      "independent_review": "completed; documented scope and real-environment gaps retained"
+    },
+    {
+      "id": "T03",
+      "source": "new-spec-derived assignment",
+      "tests": [
+        {
+          "file": "test/safety.test.js",
+          "name": "F03 expiry during external preflight cannot cross admission"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 synchronous expiry after durable admission prevents packet"
+        }
+      ],
+      "synthetic_result": "pass",
+      "independent_review": "completed; documented scope and real-environment gaps retained"
+    },
+    {
+      "id": "T04",
+      "source": "new-spec-derived assignment",
+      "tests": [
+        {
+          "file": "test/safety.test.js",
+          "name": "F04 accepted ADD followed by response loss is never automatically resent"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 receipt DB failure after successful ADD remains unknown and never resends"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 worker loss after admission remains reconciliation-only"
+        }
+      ],
+      "synthetic_result": "pass",
+      "independent_review": "completed; documented scope and real-environment gaps retained"
+    },
+    {
+      "id": "T05",
+      "source": "new-spec-derived assignment",
+      "tests": [
+        {
+          "file": "test/safety.test.js",
+          "name": "F05 Queue failure cannot prevent expired lease removal"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 audit failure rolls admission back and sends nothing"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 DELETE audit failure rolls back intent without an external deletion"
+        }
+      ],
+      "synthetic_result": "pass",
+      "independent_review": "completed; documented scope and real-environment gaps retained"
+    },
+    {
+      "id": "T06",
+      "source": "new-spec-derived assignment",
+      "tests": [
+        {
+          "file": "test/safety.test.js",
+          "name": "F06 same source/event ID with different raw body returns 409 and preserves original"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 migrated hashless event is conservatively rejected without fabricated hash"
+        }
+      ],
+      "synthetic_result": "pass",
+      "independent_review": "completed; documented scope and real-environment gaps retained"
+    },
+    {
+      "id": "T07",
+      "source": "new-spec-derived assignment",
+      "tests": [
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 cancellation committed before CAS wins over dispatch"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 cancellation after admission preserves in-flight ADD for removal"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 concurrent dispatch admits exactly one ADD intent and one packet"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 source cancellation after ADD retains independent cleanup authority"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 manual conflict still consumes the active safety budget"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 daily limit counts admitted ADDs even after successful removal"
+        }
+      ],
+      "synthetic_result": "pass",
+      "independent_review": "completed; documented scope and real-environment gaps retained"
+    },
+    {
+      "id": "T08",
+      "source": "new-spec-derived assignment",
+      "tests": [
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 absent item while ADD pending is not final; late ADD is removed"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 foreign edit makes ownership conflict and prohibits DELETE"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 incomplete listing never proves absence or dispatch permission"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 IPv6 textual variants preserve ownership comparison"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 DELETE followed by late ADD is not finalized and is removed again"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 unknown DELETE is not retried merely because the same item is still visible"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 shared-writer or nonauthoritative provider cannot admit an ADD"
+        },
+        {
+          "file": "test/safety.test.js",
+          "name": "R0 terminal ADD plus nonauthoritative absence is still unresolved"
+        },
+        {
+          "file": "test/contracts.test.js",
+          "name": "C10 IP normalization rejects ambiguous IPv4 and normalizes IPv6"
+        }
+      ],
+      "synthetic_result": "pass",
+      "independent_review": "completed; documented scope and real-environment gaps retained"
+    }
+  ],
+  "test_result": {
+    "tests": 55,
+    "pass": 55,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "review_status": "initial_and_delta_confirmed",
+  "acceptance_status": "accepted_local_synthetic_baseline",
+  "real_environment_accepted": false,
+  "enabled": false,
+  "unverified": [
+    "historical ZIP/API compatibility",
+    "Cloudflare real APIs and enforcement conditions",
+    "Mac/Keychain/runtime/performance",
+    "R1 and later phases"
+  ],
+  "candidate": "evidence/r0-candidate-2.json",
+  "review_regressions": {
+    "before": "evidence/r0-review-regressions-before.tap",
+    "actual_failing_cases_before": 6,
+    "after": "evidence/r0-final-synthetic.tap",
+    "actual_named_cases_after": 55
+  },
+  "independent_review_artifacts": [
+    "evidence/r0-initial-review.md",
+    "evidence/r0-delta-review.md"
+  ]
+}

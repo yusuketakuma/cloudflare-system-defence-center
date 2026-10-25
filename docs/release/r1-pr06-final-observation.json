@@ -1,0 +1,63 @@
+{
+  "recorded_at_utc": "2026-10-23T16:04:40.977601+00:00",
+  "kind": "final bounded communication-state observation; not formal PR06 acceptance",
+  "inputs": {
+    "test-results/r1-load-24h.csv": {
+      "bytes": 3868,
+      "sha256": "69bf87994f214b4eb77d67879c8a9bfdc1b5b63de4d4a8a9a3dcd4c0191958ae",
+      "samples": 73
+    },
+    "test-results/r1-load-24h-codex.csv": {
+      "bytes": 12429,
+      "sha256": "d57aabcdf7e2ef069ee7604fc8080bd9dd638b42c5d66f77f6564f8254f73dcd",
+      "samples": 217
+    }
+  },
+  "statistics": {
+    "first_jst": "2026-10-23 00:13:06",
+    "last_jst": "2026-10-24 00:13:04",
+    "observed_seconds": 86398,
+    "samples": 290,
+    "sequence_first": 5,
+    "sequence_last": 278,
+    "sequence_advances": 273,
+    "sequence_rollbacks": 0,
+    "sequence_jumps_over_one": 0,
+    "nonaccepted_sample_count": 0,
+    "clock_not_ok": 0,
+    "job_not_loaded": 0,
+    "state_read_errors": 0,
+    "read_code_observed_samples": 217,
+    "read_code_unavailable_samples": 73,
+    "dropped_max": 0,
+    "state_bytes_min": 426,
+    "state_bytes_max": 835,
+    "max_observation_gap_seconds": 301.0,
+    "max_tick_processes_observed": 1
+  },
+  "scheduled_end_utc": "2026-10-23T15:13:05Z",
+  "scheduled_window_elapsed": true,
+  "observer_pid_present": false,
+  "observer_exit_code": null,
+  "last_sample_seconds_before_scheduled_end": 1,
+  "single_fixed_candidate_for_entire_observation": false,
+  "source_version_change_evidence": "docs/release/r1-pr06-midpoint.json",
+  "state_observation_result": "no abnormality observed in fixed sampled fields",
+  "r1_formally_accepted": false,
+  "production_ready": false,
+  "measured_performance": {
+    "CPU_p95": false,
+    "RSS_24h": false,
+    "FD_24h": false,
+    "daily_payload_bytes": false,
+    "business_p95_before_after": false
+  },
+  "limits": [
+    "Samples record last_result, not every HTTP transaction; no end-to-end success-rate claim.",
+    "read_code is present and OK in the 217 continuation samples only; the original 73 samples have no read_code column and have no missing fixed fields.",
+    "Original and continued observers have a 39-second handover; total timestamp span is 86398 seconds, approximately 24 hours.",
+    "The scheduled window has elapsed and the observer PID is absent; no durable process exit-code receipt was captured.",
+    "Transport/Python changed during observation; this is not a fixed-build load qualification.",
+    "Failure injection, key rotation interruption, revoke race, removal and recovery remain separate real acceptance gates."
+  ]
+}

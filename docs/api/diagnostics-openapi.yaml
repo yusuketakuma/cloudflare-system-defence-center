@@ -1,0 +1,876 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "System Defense Center ERR Diagnostics API",
+    "version": "0.1.0-draft",
+    "description": "ERR-01..07 central contract candidate. Not deployment, customer enablement or product acceptance. Device routes use the existing SDC-HMAC-v1 on the fixed SUPPORT_HOST; admin routes use the existing Access JWT plus CSRF on writes via the root Console. Off unless DIAGNOSTICS_ENABLED. accepted in status means only stored receipt metadata matched. R1 heartbeat and R4 wires are unchanged."
+  },
+  "servers": [
+    {
+      "url": "https://support.invalid",
+      "description": "Synthetic placeholder for the preapproved SUPPORT_HOST."
+    }
+  ],
+  "paths": {
+    "/v2/diagnostics/events/report": {
+      "post": {
+        "operationId": "DiagnosticEventsReport",
+        "summary": "DiagnosticEventsReport",
+        "description": "Accept one batch under the current device grant epoch. Identical bytes replay the stored receipt without quota; changed bytes under the same ID are 409 DIAGNOSTIC_CONFLICT; inactive grant is 403 DIAGNOSTIC_CONSENT_REQUIRED; quota is 429 REQUEST_LIMIT.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/Batch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed device response including request_id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "401": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "403": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "409": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "413": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "429": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "503": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "415": {
+            "$ref": "#/components/responses/DiagnosticError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/diagnostics/events/status": {
+      "post": {
+        "operationId": "DiagnosticEventsStatus",
+        "summary": "DiagnosticEventsStatus",
+        "description": "Match up to 16 batch IDs against stored receipts and show the current grant; used after ACK loss and to stop on revocation.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/StatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed device response including request_id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/StatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "401": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "403": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "409": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "413": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "429": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "503": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "415": {
+            "$ref": "#/components/responses/DiagnosticError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/diagnostics/case-artifacts/submit": {
+      "post": {
+        "operationId": "DiagnosticCaseArtifactSubmit",
+        "summary": "DiagnosticCaseArtifactSubmit",
+        "description": "Submit one approved case artifact; requires the existing case consent, local consent receipt and an unconsumed individual approval matching ID, digest, size and epochs (403 DIAGNOSTIC_APPROVAL_REQUIRED).",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ArtifactSubmit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed device response including request_id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ArtifactReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "401": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "403": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "409": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "413": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "429": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "503": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "415": {
+            "$ref": "#/components/responses/DiagnosticError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/diagnostics/consents/grant": {
+      "post": {
+        "operationId": "DiagnosticConsentGrant",
+        "summary": "DiagnosticConsentGrant",
+        "description": "tenant_admin (or self operator_owner) with a current support.operate grant; renew increments consent_epoch and revokes the previous grant.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ConsentGrantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed handler data; the root Console adds its own existing wrapper.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ConsentGrantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "401": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "403": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "409": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "413": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "429": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "503": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "415": {
+            "$ref": "#/components/responses/DiagnosticError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/diagnostics/consents/revoke": {
+      "post": {
+        "operationId": "DiagnosticConsentRevoke",
+        "summary": "DiagnosticConsentRevoke",
+        "description": "Stops future acceptance at commit; does not delete content.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ConsentRevokeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed handler data; the root Console adds its own existing wrapper.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ConsentRevokeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "401": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "403": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "409": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "413": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "429": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "503": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "415": {
+            "$ref": "#/components/responses/DiagnosticError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/diagnostics/consents/read": {
+      "post": {
+        "operationId": "DiagnosticConsentRead",
+        "summary": "DiagnosticConsentRead",
+        "description": "support.read; shows ConsentScope and grants, never grants.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/DeviceReadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed handler data; the root Console adds its own existing wrapper.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ConsentList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "401": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "403": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "409": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "413": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "429": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "503": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "415": {
+            "$ref": "#/components/responses/DiagnosticError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/diagnostics/events/read": {
+      "post": {
+        "operationId": "DiagnosticEventsRead",
+        "summary": "DiagnosticEventsRead",
+        "description": "support.read; stored content up to 500 events and 100 receipt summaries.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/DeviceReadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed handler data; the root Console adds its own existing wrapper.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/EventList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "401": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "403": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "409": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "413": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "429": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "503": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "415": {
+            "$ref": "#/components/responses/DiagnosticError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/diagnostics/events/delete": {
+      "post": {
+        "operationId": "DiagnosticEventsDelete",
+        "summary": "DiagnosticEventsDelete",
+        "description": "Explicit deletion of one device content in one audited CAS with an immutable receipt per deletion_id; identical bytes replay it without deleting later events, other bytes are 409; tombstones remain.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/EventDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed handler data; the root Console adds its own existing wrapper.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/EventDeleteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "401": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "403": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "409": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "413": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "429": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "503": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "415": {
+            "$ref": "#/components/responses/DiagnosticError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/diagnostics/events/deletion": {
+      "post": {
+        "operationId": "DiagnosticEventsDeletionRead",
+        "summary": "DiagnosticEventsDeletionRead",
+        "description": "support.read; metadata-only check of one deletion receipt after a lost ACK; unknown and other-scope IDs are the same 403.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/DeletionReadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed handler data; the root Console adds its own existing wrapper.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/DeletionReadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "401": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "403": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "409": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "413": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "429": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "503": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "415": {
+            "$ref": "#/components/responses/DiagnosticError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/diagnostics/case-artifacts/approve": {
+      "post": {
+        "operationId": "DiagnosticCaseArtifactApprove",
+        "summary": "DiagnosticCaseArtifactApprove",
+        "description": "Case approver binds artifact ID, digest, size and epochs for at most 30 minutes, once.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ArtifactApprovalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed handler data; the root Console adds its own existing wrapper.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ArtifactApprovalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "401": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "403": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "409": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "413": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "429": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "503": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "415": {
+            "$ref": "#/components/responses/DiagnosticError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/diagnostics/case-artifacts/read": {
+      "post": {
+        "operationId": "DiagnosticCaseArtifactRead",
+        "summary": "DiagnosticCaseArtifactRead",
+        "description": "Case read assignee with support.read; content shown only while stored.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ArtifactReadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed handler data; the root Console adds its own existing wrapper.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ArtifactList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "401": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "403": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "409": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "413": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "429": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "503": {
+            "$ref": "#/components/responses/DiagnosticError"
+          },
+          "415": {
+            "$ref": "#/components/responses/DiagnosticError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "DeviceHMAC": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-SDC-Signature",
+        "description": "Existing SDC-HMAC-v1 over audience, path, device, key, time, nonce and body hash."
+      },
+      "AccessJWT": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Cf-Access-Jwt-Assertion",
+        "description": "Existing Cloudflare Access JWT; writes also need the existing CSRF token and Origin."
+      }
+    },
+    "parameters": {
+      "XSDCDevice": {
+        "name": "X-SDC-Device",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        }
+      },
+      "XSDCKeyID": {
+        "name": "X-SDC-Key-ID",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        }
+      },
+      "XSDCTime": {
+        "name": "X-SDC-Time",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^\\d{10}$"
+        }
+      },
+      "XSDCNonce": {
+        "name": "X-SDC-Nonce",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      },
+      "XSDCSignature": {
+        "name": "X-SDC-Signature",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "responses": {
+      "DiagnosticError": {
+        "description": "Fixed error code and request ID; no raw values.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/diagnostics/diagnostics.schema.json#/$defs/ErrorResponse"
+            }
+          }
+        }
+      }
+    }
+  }
+}

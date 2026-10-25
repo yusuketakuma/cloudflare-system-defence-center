@@ -1,0 +1,23 @@
+{
+  "runtime": "Python 3.14.8",
+  "test_tool": "pytest 9.1.1 isolated tool environment",
+  "lint_tool": "ruff 0.17.1 (offline cached)",
+  "os": "macOS-26.5-arm64-arm-64bit-Mach-O",
+  "command": [
+    "scripts/run_tests.sh",
+    "tests/adapters/sdc/",
+    "tests/ops/test_service_contract.py",
+    "tests/ops/test_mcs_cli.py",
+    "tests/ops/test_service_bootstrap.py"
+  ],
+  "isolation": [
+    "temporary HOME",
+    "env -i",
+    "MCS_TEST_SANDBOX=1",
+    "existing socket/proxy/real service/Keychain guards",
+    "fully synthetic files and fake transports"
+  ],
+  "production_runtime_dependencies_added": [],
+  "real_services_invoked": false,
+  "limits": "related synthetic regression only; full MCS suite, pinned Hermes SDK CI and real 24h hardware acceptance not run"
+}

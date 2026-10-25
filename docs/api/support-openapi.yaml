@@ -1,0 +1,1473 @@
+---
+openapi: 3.1.0
+info:
+  title: System Defense Center R4a Support API
+  version: 0.1.0-draft
+  description: 'Local R4a control contract only; not deployment, Mac acceptance, customer
+    enablement or a live API promise. Device transport uses a dedicated fixed SUPPORT_HOST
+    and is separate from the R1 heartbeat API. Console self routes and registered
+    customer prefixes are listed explicitly. Case consent is <=30 minutes and every
+    diagnostic operation requires individual customer approval. Same-ID raw bodies
+    are immutable, including admin csrf; all responses are no-store. Schema validation
+    cannot replace current primary authorization, idempotency, monotonic receipts,
+    quotas or one-use consumption. All request/response JSON is non-compressed strict
+    UTF-8, depth <=8 and raw <=16384 bytes; duplicate/unknown keys, invalid UTF-8
+    and non-identity encodings are rejected. Content-Length is not trusted. GET/HEAD/Range,
+    query strings, redirects and proxy use are not alternate APIs. Every administration
+    POST requires exact same-origin Origin, current Access identity and body csrf;
+    csrf is removed before the handler exactFields check. A mutation or delivery/admission/grant/report/preview/accept
+    request ID reserves the exact original raw bytes including csrf. Renew transport
+    headers only; after csrf expiry use current read APIs instead of rewriting an
+    old mutation. Read case_id/device_id are resource IDs and reserve no mutation
+    receipt. Current primary realm, membership, scoped R3 grant, case assignment/consent
+    and individual approval are required independently of cryptographic authentication.
+    SUPPORT_ENABLED must be explicitly true, external realm current and not quarantined.
+    Self operator_owner is limited to initialized self scope and grants no customer
+    authority. No restart/artifact/configuration/shell/path/URL capability or R1 heartbeat
+    change is provided. Diagnostic DTO generated_at is its required UTC millisecond
+    generation time; source observed_at is the original witness time or null, never
+    collection counts/time substituted for missing evidence. Runtime requires generated_at
+    >= source observed_at when nonnull. Report observed_at is receipt generation time
+    and equals result.generated_at for content reports, independently of source observed_at.
+    Product installed/loaded versions are null or canonical public versions using
+    the R3 inventory grammar; private/local suffixes are rejected without stripping,
+    and current product versions remain null without verified evidence. Consent preview
+    is the sole read-only bootstrap before a local consent receipt; it returns fixed
+    signed metadata only after central case consent and current case/consent/role/device/full-scope
+    checks. The support origin and public pin with consent-preview purpose must already
+    be approved and installed locally; preview and heartbeat responses cannot introduce
+    keys or URLs. The preview is not operation approval or execution authority. A
+    human checks registered scope, purpose, diagnostics, operators and expiry before
+    the product owner stores the local receipt. Later operation expected scope comes
+    from that receipt, and requested_by must belong to its operator_refs. Same-epoch
+    changed binding or consent expiry cannot refresh an existing local receipt. cases/accept
+    separately ACKs a device-declared, already persisted local receipt after human
+    confirmation; a planned central consent epoch is insufficient. First accept is
+    within the five-minute preview lifetime, while identical stored ACK replay may
+    continue through current case consent expiry without extending it. Poll/admit/grant
+    require acceptance matching current device/key/case and epochs. The immutable
+    operation, individual approval record and execution grant now require device_epoch
+    as well as realm/policy/case/local-consent epochs. operations/status reads current
+    metadata for one known consumed receipt or an exactly matched persisted pregrant
+    admission without resending report content. Its
+    status_id reserves no immutable response: report=null is only absence of a matching
+    report in that observation, not proof of failure, nonacceptance or permission
+    to execute again. All current device credential, realm and tenant authorization
+    remains mandatory, even after case cancellation/expiry; local disable still means
+    no communication.'
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+tags:
+- name: Device support
+- name: Console support
+paths:
+  "/v2/support/cases/preview":
+    post:
+      operationId: Preview
+      tags:
+      - Device support
+      summary: cases/preview
+      description: Read-only signed metadata after current central case consent, before
+        local consent. Resolve device/key/claim/full scope from the authenticated
+        registration; recheck current case, consent, roles, epochs, realm and expiry
+        in the primary save CAS. Preview signatures last at most five minutes and
+        are bounded by case consent, whose lifetime is at most thirty minutes. Same
+        preview_id and exact raw bytes return the same stored envelope; changed bytes
+        are 409. Replay never extends expiry or re-signs an old ID. Only an explicit
+        preinstalled consent-preview pin purpose can verify this metadata. No diagnostic
+        collection, operation, grant or dynamic key/URL discovery occurs.
+      servers:
+      - url: https://support.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - DeviceHMAC: []
+      parameters:
+      - "$ref": "#/components/parameters/XSDCDevice"
+      - "$ref": "#/components/parameters/XSDCKeyID"
+      - "$ref": "#/components/parameters/XSDCTime"
+      - "$ref": "#/components/parameters/XSDCNonce"
+      requestBody:
+        "$ref": "#/components/requestBodies/Preview"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/PreviewSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/broker.js
+  "/v2/support/cases/accept":
+    post:
+      operationId: Accept
+      tags:
+      - Device support
+      summary: cases/accept
+      description: Acknowledge only the device declaration of an already atomically
+        persisted local receipt after human confirmation of the signed preview. Exact
+        schema_version/accept_id/preview_id/consent_binding_hash/local_consent_epoch/local_receipt_id;
+        owner_generation remains per-operation admission. First acceptance is CAS-guarded
+        by the current device/key/claim/full scope, case/consent/actors/epochs/realm
+        and five-minute preview deadline. It creates no diagnosis, operation or grant.
+        Same accept_id and original raw bytes replay the same stored ACK without extending
+        expires_at, including after preview expiry while current case consent and
+        current authority remain valid. Different bytes or bindings are 409. This
+        ACK does not independently prove a human action.
+      servers:
+      - url: https://support.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - DeviceHMAC: []
+      parameters:
+      - "$ref": "#/components/parameters/XSDCDevice"
+      - "$ref": "#/components/parameters/XSDCKeyID"
+      - "$ref": "#/components/parameters/XSDCTime"
+      - "$ref": "#/components/parameters/XSDCNonce"
+      requestBody:
+        "$ref": "#/components/requestBodies/Accept"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AcceptSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/consent.js
+  "/v2/support/requests/poll":
+    post:
+      operationId: Poll
+      tags:
+      - Device support
+      summary: requests/poll
+      description: Current case_id and local_consent_epoch are explicit. Broker alone
+        signs an approved operation, rechecks both actors and the case in the primary
+        save CAS, persists queued envelope/receipt/audit, and only then returns the
+        envelope. Empty polling is also authorized by current case consent. A matching
+        current accepted local receipt from cases/accept is required, including empty
+        polling. operation and approval are both null or both present; approval is
+        the individual closed record whose recomputed hash/id/approver/epochs/lifetime
+        must match the verified signed operation. No separate approval signature purpose
+        is added. Operation/approval/grant device_epoch is mandatory with no missing-field
+        fallback.
+      servers:
+      - url: https://support.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - DeviceHMAC: []
+      parameters:
+      - "$ref": "#/components/parameters/XSDCDevice"
+      - "$ref": "#/components/parameters/XSDCKeyID"
+      - "$ref": "#/components/parameters/XSDCTime"
+      - "$ref": "#/components/parameters/XSDCNonce"
+      requestBody:
+        "$ref": "#/components/requestBodies/Poll"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/PollSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/operations.js
+  "/v2/support/operations/admit":
+    post:
+      operationId: Admit
+      tags:
+      - Device support
+      summary: operations/admit
+      description: 'Register only the existing owner reservation: immutable operation/hash/receipt/admission/local-consent/owner-generation
+        binding. Acceptance is not execution. Requires an accepted local receipt matching
+        current device/key, case, full scope and epochs; central planned consent is
+        insufficient.'
+      servers:
+      - url: https://support.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - DeviceHMAC: []
+      parameters:
+      - "$ref": "#/components/parameters/XSDCDevice"
+      - "$ref": "#/components/parameters/XSDCKeyID"
+      - "$ref": "#/components/parameters/XSDCTime"
+      - "$ref": "#/components/parameters/XSDCNonce"
+      requestBody:
+        "$ref": "#/components/requestBodies/Admit"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdmitSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/operations.js
+  "/v2/support/operations/grant":
+    post:
+      operationId: Grant
+      tags:
+      - Device support
+      summary: operations/grant
+      description: First grant consumption is the primary CAS linearization point
+        against cancellation. Lifetime is <=30 seconds, clamped to operation/case/consent/actor
+        deadlines. Cancellation afterward is in-flight; owner rechecks local authority/time
+        before its one-time start. Replay returns stored signature bytes without extending
+        expiry or consuming again. Requires an accepted local receipt matching current
+        device/key, case, full scope and epochs; central planned consent is insufficient.
+      servers:
+      - url: https://support.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - DeviceHMAC: []
+      parameters:
+      - "$ref": "#/components/parameters/XSDCDevice"
+      - "$ref": "#/components/parameters/XSDCKeyID"
+      - "$ref": "#/components/parameters/XSDCTime"
+      - "$ref": "#/components/parameters/XSDCNonce"
+      requestBody:
+        "$ref": "#/components/requestBodies/Grant"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/GrantSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/operations.js
+  "/v2/support/operations/report":
+    post:
+      operationId: Report
+      tags:
+      - Device support
+      summary: operations/report
+      description: Only running/succeeded/failed/unknown with monotonic state_revision
+        and receipt/report generation time. Nonnull result requires succeeded, matching
+        diagnostic ID and report.observed_at == result.generated_at. result.observed_at
+        is the separate original source witness time or null; runtime enforces generated_at
+        >= nonnull source observed_at. After case close or consent revocation only
+        result=null for an already consumed matching receipt is accepted. Active device/key/current
+        realm still apply; no new collection/grant/execute is authorized. After an
+        accepted content report loses its ACK and case permission ends, operations/status
+        reconciles the original report ID/body_hash without diagnostic retransmission
+        or ID/body rewriting. A higher-revision terminal proof may carry an older
+        report generation time; stored observation watermark never regresses.
+      servers:
+      - url: https://support.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - DeviceHMAC: []
+      parameters:
+      - "$ref": "#/components/parameters/XSDCDevice"
+      - "$ref": "#/components/parameters/XSDCKeyID"
+      - "$ref": "#/components/parameters/XSDCTime"
+      - "$ref": "#/components/parameters/XSDCNonce"
+      requestBody:
+        "$ref": "#/components/requestBodies/Report"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/ReportSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/operations.js
+  "/v2/support/operations/status":
+    post:
+      operationId: Status
+      tags:
+      - Device support
+      summary: operations/status
+      description: Read metadata only for the exact known operation_id/payload_hash/receipt_id
+        with a consumed grant or an exactly matched persisted pregrant admission, and
+        requested report_id. Pregrant requires grant_id=null, a nonnull admission_id,
+        state_revision=0 and locally_admitted/canceled/expired state. The saved admit
+        request must match tenant/device/case/operation/admission_id, its exact canonical
+        four-field ACK must match schema/operation/receipt/locally_admitted, and its
+        stored raw body_hash must have the required SHA-256 form. A planned receipt,
+        missing admission, inconsistent ACK or any report row for a pregrant operation
+        is denied. report_id may be a locally persisted UUID for a report not yet sent.
+        No diagnostic bytes are resent
+        or returned. A saved report returns its original raw body_hash, state and
+        state_revision; the separately returned operation state is the current primary
+        observation and may be newer. Known pregrant normally returns report=null and
+        state_revision=0. Null proves neither no execution nor nonacceptance or terminal
+        failure and never allows provider reexecution. Ending a local slot as unstarted
+        requires local proof of no provider start together with central canceled/expired
+        state for this same operation/hash/receipt; locally_admitted or null alone
+        is insufficient. Case cancellation/expiry permits only this known receipt
+        reconciliation. Active current device/key,
+        full registered scope, ciphertext, device epoch, credential/signature expiry,
+        nonce, realm and tenant authorization are rechecked in primary reads before
+        and after the SUPPORT_RECEIPT_READ audit commit. status_id reserves no immutable
+        response and may observe changed state on a later fresh authenticated request.
+        No grant/operation signature, case listing, URL or content is returned. Local
+        disable forbids this communication too.
+      servers:
+      - url: https://support.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - DeviceHMAC: []
+      parameters:
+      - "$ref": "#/components/parameters/XSDCDevice"
+      - "$ref": "#/components/parameters/XSDCKeyID"
+      - "$ref": "#/components/parameters/XSDCTime"
+      - "$ref": "#/components/parameters/XSDCNonce"
+      requestBody:
+        "$ref": "#/components/requestBodies/Status"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/StatusSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/receipts.js
+  "/admin/v1/support/cases/open":
+    post:
+      operationId: AdminOpen
+      tags:
+      - Console support
+      summary: cases/open
+      description: Open one registered device case for a fixed product/purpose, maximum
+        30 minutes. No free reason, caller tenant/environment or automatic execution.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminOpen"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '201':
+          "$ref": "#/components/responses/AdminOpenSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/cases.js
+  "/tenants/{tenant}/{installation}/admin/v1/support/cases/open":
+    post:
+      operationId: AdminOpenCustomer
+      tags:
+      - Console support
+      summary: cases/open
+      description: Open one registered device case for a fixed product/purpose, maximum
+        30 minutes. No free reason, caller tenant/environment or automatic execution.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      - "$ref": "#/components/parameters/tenant"
+      - "$ref": "#/components/parameters/installation"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminOpen"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '201':
+          "$ref": "#/components/responses/AdminOpenSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/cases.js
+  "/admin/v1/support/cases/consent":
+    post:
+      operationId: AdminConsent
+      tags:
+      - Console support
+      summary: cases/consent
+      description: Current customer tenant_admin gives case consent for enumerated
+        diagnostics and the local consent epoch. Renewal requires a new consent ID/epoch
+        and expires within 30 minutes; individual approval of each operation is additionally
+        required. Automatic preauthorization is not implemented.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminConsent"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminConsentSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/cases.js
+  "/tenants/{tenant}/{installation}/admin/v1/support/cases/consent":
+    post:
+      operationId: AdminConsentCustomer
+      tags:
+      - Console support
+      summary: cases/consent
+      description: Current customer tenant_admin gives case consent for enumerated
+        diagnostics and the local consent epoch. Renewal requires a new consent ID/epoch
+        and expires within 30 minutes; individual approval of each operation is additionally
+        required. Automatic preauthorization is not implemented.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      - "$ref": "#/components/parameters/tenant"
+      - "$ref": "#/components/parameters/installation"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminConsent"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminConsentSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/cases.js
+  "/admin/v1/support/cases/assign":
+    post:
+      operationId: AdminAssign
+      tags:
+      - Console support
+      summary: cases/assign
+      description: Current customer tenant_admin assigns or revokes only case.read/case.operate
+        for a registered current member. Assignment never creates case.approve authority.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminAssign"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminAssignSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/cases.js
+  "/tenants/{tenant}/{installation}/admin/v1/support/cases/assign":
+    post:
+      operationId: AdminAssignCustomer
+      tags:
+      - Console support
+      summary: cases/assign
+      description: Current customer tenant_admin assigns or revokes only case.read/case.operate
+        for a registered current member. Assignment never creates case.approve authority.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      - "$ref": "#/components/parameters/tenant"
+      - "$ref": "#/components/parameters/installation"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminAssign"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminAssignSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/cases.js
+  "/admin/v1/support/cases/close":
+    post:
+      operationId: AdminClose
+      tags:
+      - Console support
+      summary: cases/close
+      description: Close or cancel this case, stop new collection/grants, and preserve
+        in-flight/unknown technical state. customer_confirmed is separate from technical
+        completion; a case closure does not turn unknown into success.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminClose"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminCloseSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/cases.js
+  "/tenants/{tenant}/{installation}/admin/v1/support/cases/close":
+    post:
+      operationId: AdminCloseCustomer
+      tags:
+      - Console support
+      summary: cases/close
+      description: Close or cancel this case, stop new collection/grants, and preserve
+        in-flight/unknown technical state. customer_confirmed is separate from technical
+        completion; a case closure does not turn unknown into success.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      - "$ref": "#/components/parameters/tenant"
+      - "$ref": "#/components/parameters/installation"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminClose"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminCloseSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/cases.js
+  "/admin/v1/support/cases/read":
+    post:
+      operationId: AdminReadCase
+      tags:
+      - Console support
+      summary: cases/read
+      description: Read through current R3 scope plus case.read grant and retention
+        checks in the same primary selection. Closed-case visibility is not operation
+        permission.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminReadCase"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminReadCaseSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/cases.js
+  "/tenants/{tenant}/{installation}/admin/v1/support/cases/read":
+    post:
+      operationId: AdminReadCaseCustomer
+      tags:
+      - Console support
+      summary: cases/read
+      description: Read through current R3 scope plus case.read grant and retention
+        checks in the same primary selection. Closed-case visibility is not operation
+        permission.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      - "$ref": "#/components/parameters/tenant"
+      - "$ref": "#/components/parameters/installation"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminReadCase"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminReadCaseSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/cases.js
+  "/admin/v1/support/operations/propose":
+    post:
+      operationId: AdminPropose
+      tags:
+      - Console support
+      summary: operations/propose
+      description: A currently assigned scoped operator proposes one consented fixed
+        diagnostic. The intent fixes scope, epochs, purpose, actor and expiry; it
+        does not authorize execution.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminPropose"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '201':
+          "$ref": "#/components/responses/AdminProposeSuccess"
+        '200':
+          "$ref": "#/components/responses/AdminProposeSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/operations.js
+  "/tenants/{tenant}/{installation}/admin/v1/support/operations/propose":
+    post:
+      operationId: AdminProposeCustomer
+      tags:
+      - Console support
+      summary: operations/propose
+      description: A currently assigned scoped operator proposes one consented fixed
+        diagnostic. The intent fixes scope, epochs, purpose, actor and expiry; it
+        does not authorize execution.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      - "$ref": "#/components/parameters/tenant"
+      - "$ref": "#/components/parameters/installation"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminPropose"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '201':
+          "$ref": "#/components/responses/AdminProposeSuccess"
+        '200':
+          "$ref": "#/components/responses/AdminProposeSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/operations.js
+  "/admin/v1/support/operations/approve":
+    post:
+      operationId: AdminApprove
+      tags:
+      - Console support
+      summary: operations/approve
+      description: Current customer tenant_admin individually approves the immutable
+        intent hash. Console saves typed payload/state approved without a signing
+        key. Broker poll alone signs and persists queued envelope after current-authority
+        revalidation.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminApprove"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminApproveSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/operations.js
+  "/tenants/{tenant}/{installation}/admin/v1/support/operations/approve":
+    post:
+      operationId: AdminApproveCustomer
+      tags:
+      - Console support
+      summary: operations/approve
+      description: Current customer tenant_admin individually approves the immutable
+        intent hash. Console saves typed payload/state approved without a signing
+        key. Broker poll alone signs and persists queued envelope after current-authority
+        revalidation.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      - "$ref": "#/components/parameters/tenant"
+      - "$ref": "#/components/parameters/installation"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminApprove"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminApproveSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/operations.js
+  "/admin/v1/support/operations/read":
+    post:
+      operationId: AdminReadOperations
+      tags:
+      - Console support
+      summary: operations/read
+      description: Read fixed operation summaries and retained diagnostic DTOs through
+        current case.read authority. Old results may be absent due to expiry; absence
+        is not a successful diagnosis. history is the latest 100 merged fixed case
+        open/consent/assign/close and device poll/admit/grant/report entries, selected
+        through current case scope/read guards. Each item exposes kind, created_at,
+        and only device requests expose operation_id (poll may be null). No raw actor
+        or request body is returned.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminReadOperations"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminReadOperationsSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/operations.js
+  "/tenants/{tenant}/{installation}/admin/v1/support/operations/read":
+    post:
+      operationId: AdminReadOperationsCustomer
+      tags:
+      - Console support
+      summary: operations/read
+      description: Read fixed operation summaries and retained diagnostic DTOs through
+        current case.read authority. Old results may be absent due to expiry; absence
+        is not a successful diagnosis. history is the latest 100 merged fixed case
+        open/consent/assign/close and device poll/admit/grant/report entries, selected
+        through current case scope/read guards. Each item exposes kind, created_at,
+        and only device requests expose operation_id (poll may be null). No raw actor
+        or request body is returned.
+      servers:
+      - url: https://console.invalid
+        description: Synthetic host placeholder; use the preapproved exact SUPPORT_HOST
+          or CONSOLE_HOST. No discovery URLs.
+      security:
+      - AccessJWT: []
+      parameters:
+      - "$ref": "#/components/parameters/Origin"
+      - "$ref": "#/components/parameters/tenant"
+      - "$ref": "#/components/parameters/installation"
+      requestBody:
+        "$ref": "#/components/requestBodies/AdminReadOperations"
+      responses:
+        '400':
+          "$ref": "#/components/responses/ControlError"
+        '401':
+          "$ref": "#/components/responses/ControlError"
+        '403':
+          "$ref": "#/components/responses/ControlError"
+        '409':
+          "$ref": "#/components/responses/ControlError"
+        '413':
+          "$ref": "#/components/responses/ControlError"
+        '415':
+          "$ref": "#/components/responses/ControlError"
+        '429':
+          "$ref": "#/components/responses/ControlError"
+        '503':
+          "$ref": "#/components/responses/ControlError"
+        '200':
+          "$ref": "#/components/responses/AdminReadOperationsSuccess"
+      x-max-raw-bytes: 16384
+      x-runtime-source: fleet/support/operations.js
+components:
+  securitySchemes:
+    DeviceHMAC:
+      type: apiKey
+      in: header
+      name: X-SDC-Signature
+      description: 64hex HMAC-SHA256 using the device transport key over SDC-HMAC-v1
+        LF audience LF POST LF exact_path LF device_id LF key_id LF unix_seconds LF
+        nonce LF SHA256(raw_body). Also requires the four fixed X-SDC headers. Fixed
+        HTTPS scheme/host/port/path, no query/redirect/proxy; TLS verification is
+        required. This key does not authorize support by itself and is not an operation/release/root
+        signing key.
+    AccessJWT:
+      type: apiKey
+      in: header
+      name: Cf-Access-Jwt-Assertion
+      description: Cloudflare Access signed JWT with fixed issuer/audience and valid
+        times, plus Origin and per-identity csrf body. Current primary membership/R3
+        scope/case guards are separately required.
+  headers:
+    NoStore:
+      description: All responses are private and must not be cached.
+      schema:
+        type: string
+        const: no-store
+  responses:
+    ControlError:
+      description: Fixed code and request_id only; no raw input or exception. Unknown
+        and unauthorized IDs do not reveal existence.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/ErrorResponse"
+    PreviewSuccess:
+      description: Immutable signed consent metadata only; standard HTTP request_id
+        is added to the three-field handler response. No execution authority.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/PreviewResponse"
+    PollSuccess:
+      description: Signed immutable operation with its individual approval record,
+        or both null. Client validates and recomputes the approval/intent hashes against
+        the signed operation, including all required epochs. No extra signature purpose
+        and no execution proof.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/PollResponse"
+    AdmitSuccess:
+      description: Persisted current-authority receipt; not proof that an operation
+        or delivery succeeded.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AdmitResponse"
+    GrantSuccess:
+      description: Persisted current-authority receipt; not proof that an operation
+        or delivery succeeded.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/GrantResponse"
+    ReportSuccess:
+      description: Persisted current-authority receipt; not proof that an operation
+        or delivery succeeded.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/ReportResponse"
+    AdminOpenSuccess:
+      description: Persisted current-authority receipt; not proof that an operation
+        or delivery succeeded.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/OpenResponse"
+    AdminConsentSuccess:
+      description: Persisted current-authority receipt; not proof that an operation
+        or delivery succeeded.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/ConsentResponse"
+    AdminAssignSuccess:
+      description: Persisted current-authority receipt; not proof that an operation
+        or delivery succeeded.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AssignResponse"
+    AdminCloseSuccess:
+      description: Persisted current-authority receipt; not proof that an operation
+        or delivery succeeded.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/CloseResponse"
+    AdminReadCaseSuccess:
+      description: Persisted current-authority receipt; not proof that an operation
+        or delivery succeeded.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/ReadCaseResponse"
+    AdminProposeSuccess:
+      description: Persisted current-authority receipt; not proof that an operation
+        or delivery succeeded.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/OperationSummaryResponse"
+    AdminApproveSuccess:
+      description: Persisted current-authority receipt; not proof that an operation
+        or delivery succeeded.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/OperationSummaryResponse"
+    AdminReadOperationsSuccess:
+      description: Persisted current-authority receipt; not proof that an operation
+        or delivery succeeded.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/ReadOperationsResponse"
+    AcceptSuccess:
+      description: Persisted local-receipt device-declaration ACK, not execution or
+        independent proof of human confirmation. Same ACK replay never extends the
+        original expires_at. Standard HTTP wrapper adds request_id.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AcceptResponse"
+    StatusSuccess:
+      description: Current consumed-receipt or exactly matched persisted-pregrant
+        report/operation metadata only, no diagnostic/grant/signature content.
+        report=null is not proof of no execution, authoritative nonacceptance or failure. Standard
+        HTTP wrapper adds request_id.
+      headers:
+        Cache-Control:
+          "$ref": "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/StatusResponse"
+  requestBodies:
+    Preview:
+      required: true
+      description: Exact schema_version/preview_id/case_id only. Fixed-host device
+        HMAC covers strict raw UTF-8 JSON <=16384 bytes; no caller scope or local
+        consent fields. Central consent is still mandatory.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/PreviewRequest"
+    Poll:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/PollRequest"
+    Admit:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AdmitRequest"
+    Grant:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/GrantRequest"
+    Report:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/ReportRequest"
+    AdminOpen:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AdminOpenRequest"
+    AdminConsent:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AdminConsentRequest"
+    AdminAssign:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AdminAssignRequest"
+    AdminClose:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AdminCloseRequest"
+    AdminReadCase:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AdminReadCaseRequest"
+    AdminPropose:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AdminProposeRequest"
+    AdminApprove:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AdminApproveRequest"
+    AdminReadOperations:
+      required: true
+      description: Raw strict UTF-8 JSON <=16384 bytes. See the document-level transport,
+        CSRF and immutable raw-body requirements. The selected schema is closed; IDs
+        resolve only through registered scope and current authorization.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AdminReadOperationsRequest"
+    Accept:
+      required: true
+      description: Exact persisted local-receipt declaration only. HMAC covers the
+        original strict raw UTF-8 JSON; same accept_id/different bytes conflict. No
+        owner_generation, caller scope, diagnostic or grant fields.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/AcceptRequest"
+    Status:
+      required: true
+      description: Exact status_id/operation_id/payload_hash/receipt_id/report_id
+        plus schema_version. Authenticated metadata-only current observation; no report
+        body or caller scope. A pregrant read requires the exact persisted admission
+        and canonical ACK, not a planned receipt. status_id is not an immutable side-effect receipt.
+      content:
+        application/json:
+          schema:
+            "$ref": "../../contracts/support/control.schema.json#/$defs/StatusRequest"
+  parameters:
+    XSDCDevice:
+      name: X-SDC-Device
+      in: header
+      required: true
+      schema:
+        "$ref": "../../contracts/support/operation.schema.json#/properties/operation_id"
+    XSDCKeyID:
+      name: X-SDC-Key-ID
+      in: header
+      required: true
+      schema:
+        "$ref": "../../contracts/support/operation.schema.json#/properties/operation_id"
+    XSDCTime:
+      name: X-SDC-Time
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: "^[0-9]{10}$(?![\\s\\S])"
+    XSDCNonce:
+      name: X-SDC-Nonce
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: "^[0-9a-f]{32}$(?![\\s\\S])"
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Must exactly equal https://CONSOLE_HOST; no cross-origin administration.
+      schema:
+        type: string
+        format: uri
+    tenant:
+      name: tenant
+      in: path
+      required: true
+      description: Registered URL scope, resolved and checked against current device/case/installation/environment
+        authority.
+      schema:
+        "$ref": "../../contracts/support/operation.schema.json#/properties/tenant"
+    installation:
+      name: installation
+      in: path
+      required: true
+      description: Registered URL scope, resolved and checked against current device/case/installation/environment
+        authority.
+      schema:
+        "$ref": "../../contracts/support/operation.schema.json#/properties/installation"
+x-source-request-contracts:
+- fleet/support/broker.js
+- fleet/support/operations.js
+- fleet/support/cases.js
+- fleet/console.js
+- fleet/support/consent.js
+- fleet/support/receipts.js
+x-status: design and local implementation contract; no external acceptance claimed
+x-response-cache: no-store

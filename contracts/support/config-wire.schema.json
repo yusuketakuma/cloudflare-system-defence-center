@@ -1,0 +1,2276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "R4c-2 configuration change wire",
+  "description": "Closed R4c-2 configuration records and pure relationships only. No API, DB state reducer, setting application, owner registration, genuine pin delivery or deployment is installed. Strict JSON/UTF8/depth/ASCII CJSON apply; records are <=8192 bytes. Internal retained-chain collection is <=16384 bytes and does not widen a transport API.",
+  "x-limits": {
+    "preview_ttl_ms": 300000,
+    "grant_ttl_ms": 30000,
+    "effect_max_ms": 1800000,
+    "effect_min_ms": 60000,
+    "changes": 1,
+    "observed_future_ms": 300000,
+    "case_operations": 20
+  },
+  "x-purposes": [
+    "config-consent-preview",
+    "config-operation",
+    "config-execution-grant"
+  ],
+  "x-expected-fields": [
+    "audience",
+    "tenant",
+    "installation",
+    "device_id",
+    "environment",
+    "case_id",
+    "claim_id",
+    "key_id",
+    "realm_epoch",
+    "policy_epoch",
+    "device_epoch",
+    "case_epoch",
+    "local_consent_epoch",
+    "config_profile_id",
+    "base_revision"
+  ],
+  "x-profiles": [
+    {
+      "config_profile_id": "support-poll",
+      "keys": [
+        {
+          "key": "poll_interval_seconds",
+          "type": "integer",
+          "values": [
+            30,
+            60
+          ]
+        }
+      ],
+      "side_effects": "support_poll_interval_only",
+      "restart_required": false,
+      "owner_id": "mcs.support-profile",
+      "recovery": "own_generation_only",
+      "max_effect_ms": 1800000,
+      "registered": false
+    }
+  ],
+  "x-states": [
+    "proposed",
+    "approved",
+    "queued",
+    "locally_admitted",
+    "grant_consumed",
+    "applying",
+    "applied",
+    "verified",
+    "failed",
+    "unknown",
+    "restore_pending",
+    "restored",
+    "restore_conflict",
+    "restore_unknown",
+    "expired",
+    "canceled"
+  ],
+  "x-report-states": {
+    "apply": [
+      "applying",
+      "applied",
+      "verified",
+      "failed",
+      "unknown"
+    ],
+    "restore": [
+      "restore_pending",
+      "restored",
+      "restore_conflict",
+      "restore_unknown"
+    ]
+  },
+  "x-slot": {
+    "pregrant_released": [
+      "expired",
+      "canceled"
+    ],
+    "postgrant_requires_terminal_receipt": {
+      "failed": "apply_failed_prewrite",
+      "restored": "restored",
+      "restore_conflict": "restore_conflict"
+    },
+    "held": [
+      "proposed",
+      "approved",
+      "queued",
+      "locally_admitted",
+      "grant_consumed",
+      "applying",
+      "applied",
+      "verified",
+      "unknown",
+      "restore_pending",
+      "restore_unknown"
+    ],
+    "note": "A writerTerminal boolean is never release evidence. Caller must validate the terminal receipt against original operation/grant/admission; conflicts never mean restored. Cancel/expiry must not move consumed operations into pregrant released states."
+  },
+  "x-hash": {
+    "intent_hash": "SHA-256(CJSON(intent))",
+    "approval_hash": "SHA-256(CJSON(approval without approval_hash))",
+    "payload_hash": "SHA-256(CJSON(operation without payload_hash))"
+  },
+  "$defs": {
+    "UUID": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "SHA256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "key": {
+          "const": "poll_interval_seconds"
+        },
+        "from": {
+          "enum": [
+            30,
+            60
+          ]
+        },
+        "to": {
+          "enum": [
+            30,
+            60
+          ]
+        }
+      },
+      "description": "from must equal the verified excerpt value and differ from to (runtime check)."
+    },
+    "Witness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "config_profile_id",
+        "key",
+        "observed_value",
+        "revision",
+        "observed_at",
+        "source"
+      ],
+      "properties": {
+        "config_profile_id": {
+          "const": "support-poll"
+        },
+        "key": {
+          "const": "poll_interval_seconds"
+        },
+        "observed_value": {
+          "enum": [
+            30,
+            60
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "observed_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "source": {
+          "const": "running_process"
+        }
+      },
+      "description": "Running-configuration witness; file presence is not verification."
+    },
+    "Intent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "product",
+        "audience",
+        "tenant",
+        "installation",
+        "device_id",
+        "environment",
+        "case_id",
+        "claim_id",
+        "key_id",
+        "realm_epoch",
+        "policy_epoch",
+        "device_epoch",
+        "case_epoch",
+        "local_consent_epoch",
+        "config_profile_id",
+        "base_revision",
+        "operation_id",
+        "changes",
+        "effect_expires_at",
+        "proposal_id",
+        "excerpt_transfer_id",
+        "excerpt_sha256",
+        "restore",
+        "requested_by",
+        "issued_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-intent.v1"
+        },
+        "product": {
+          "const": "hermes-mcs"
+        },
+        "audience": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_-]{1,100}$"
+        },
+        "tenant": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "claim_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "key_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "realm_epoch": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "device_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "case_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "config_profile_id": {
+          "enum": [
+            "support-poll"
+          ]
+        },
+        "base_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/Change"
+          }
+        },
+        "effect_expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "proposal_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "excerpt_transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "excerpt_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "restore": {
+          "const": "from_if_own_generation"
+        },
+        "requested_by": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "issued_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "Approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "operation_id",
+        "proposal_id",
+        "intent_hash",
+        "approval_id",
+        "approved_by",
+        "effect_expires_at",
+        "issued_at",
+        "not_before",
+        "expires_at",
+        "approval_hash"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-approval.v1"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "proposal_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "intent_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "approval_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "approved_by": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "effect_expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "issued_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "approval_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "ConsentPreview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "product",
+        "audience",
+        "tenant",
+        "installation",
+        "device_id",
+        "environment",
+        "case_id",
+        "claim_id",
+        "key_id",
+        "realm_epoch",
+        "policy_epoch",
+        "device_epoch",
+        "case_epoch",
+        "local_consent_epoch",
+        "config_profile_id",
+        "base_revision",
+        "operation_id",
+        "changes",
+        "effect_expires_at",
+        "proposal_id",
+        "preview_id",
+        "intent_hash",
+        "approval_hash",
+        "requested_by",
+        "approved_by",
+        "issued_at",
+        "not_before",
+        "expires_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-consent-preview.v1"
+        },
+        "product": {
+          "const": "hermes-mcs"
+        },
+        "audience": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_-]{1,100}$"
+        },
+        "tenant": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "claim_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "key_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "realm_epoch": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "device_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "case_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "config_profile_id": {
+          "enum": [
+            "support-poll"
+          ]
+        },
+        "base_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/Change"
+          }
+        },
+        "effect_expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "proposal_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "preview_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "intent_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "approval_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "requested_by": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "approved_by": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "issued_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "description": "<=5 min and <= effect_expires_at."
+    },
+    "Operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "product",
+        "audience",
+        "tenant",
+        "installation",
+        "device_id",
+        "environment",
+        "case_id",
+        "claim_id",
+        "key_id",
+        "realm_epoch",
+        "policy_epoch",
+        "device_epoch",
+        "case_epoch",
+        "local_consent_epoch",
+        "config_profile_id",
+        "base_revision",
+        "operation_id",
+        "changes",
+        "effect_expires_at",
+        "intent_hash",
+        "approval_hash",
+        "approval_id",
+        "preview_id",
+        "preview_payload_hash",
+        "local_change_receipt_id",
+        "local_change_receipt_hash",
+        "issued_at",
+        "not_before",
+        "expires_at",
+        "payload_hash"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-operation.v1"
+        },
+        "product": {
+          "const": "hermes-mcs"
+        },
+        "audience": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_-]{1,100}$"
+        },
+        "tenant": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "claim_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "key_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "realm_epoch": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "device_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "case_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "config_profile_id": {
+          "enum": [
+            "support-poll"
+          ]
+        },
+        "base_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/Change"
+          }
+        },
+        "effect_expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "intent_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "approval_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "approval_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "preview_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "preview_payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "local_change_receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "local_change_receipt_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "issued_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "ExecutionGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "product",
+        "audience",
+        "tenant",
+        "installation",
+        "device_id",
+        "environment",
+        "case_id",
+        "claim_id",
+        "key_id",
+        "realm_epoch",
+        "policy_epoch",
+        "device_epoch",
+        "case_epoch",
+        "local_consent_epoch",
+        "config_profile_id",
+        "base_revision",
+        "operation_id",
+        "changes",
+        "effect_expires_at",
+        "payload_hash",
+        "grant_id",
+        "grant_request_id",
+        "receipt_id",
+        "admission_id",
+        "owner_generation",
+        "current_revision",
+        "issued_at",
+        "not_before",
+        "expires_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-execution-grant.v1"
+        },
+        "product": {
+          "const": "hermes-mcs"
+        },
+        "audience": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_-]{1,100}$"
+        },
+        "tenant": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "claim_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "key_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "realm_epoch": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "device_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "case_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "config_profile_id": {
+          "enum": [
+            "support-poll"
+          ]
+        },
+        "base_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/Change"
+          }
+        },
+        "effect_expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "grant_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "grant_request_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "admission_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "owner_generation": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "current_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "issued_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "description": "<=30 s and <= effect_expires_at; current_revision equals base_revision."
+    },
+    "Preview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "preview_id",
+        "operation_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-preview.v1"
+        },
+        "preview_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "Accept": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "accept_id",
+        "preview_id",
+        "operation_id",
+        "local_change_receipt_id",
+        "preview_payload_hash",
+        "local_change_receipt_hash"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-accept.v1"
+        },
+        "accept_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "preview_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "local_change_receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "preview_payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "local_change_receipt_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "Poll": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "poll_id",
+        "case_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-poll.v1"
+        },
+        "poll_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "Admit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "admission_id",
+        "operation_id",
+        "payload_hash",
+        "receipt_id",
+        "owner_generation",
+        "current_revision"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-admit.v1"
+        },
+        "admission_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "owner_generation": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "current_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "Grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "grant_request_id",
+        "operation_id",
+        "payload_hash",
+        "receipt_id",
+        "admission_id",
+        "current_revision"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-grant.v1"
+        },
+        "grant_request_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "admission_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "current_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "Report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "operation_id",
+        "payload_hash",
+        "receipt_id",
+        "admission_id",
+        "admission_hash",
+        "grant_id",
+        "grant_hash",
+        "owner_generation",
+        "report_id",
+        "phase",
+        "state",
+        "error_code",
+        "sequence",
+        "spent_sequence",
+        "started_at",
+        "apply",
+        "restore",
+        "revision",
+        "witness",
+        "terminal_receipt",
+        "observed_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-report.v1"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "admission_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "admission_hash": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "grant_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "grant_hash": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "owner_generation": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "report_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "phase": {
+          "enum": [
+            "apply",
+            "restore"
+          ]
+        },
+        "state": {
+          "enum": [
+            "applying",
+            "applied",
+            "verified",
+            "failed",
+            "unknown",
+            "restore_pending",
+            "restored",
+            "restore_conflict",
+            "restore_unknown"
+          ]
+        },
+        "error_code": {
+          "enum": [
+            "IN_PROGRESS",
+            "APPLIED",
+            "VERIFIED",
+            "BASE_REVISION_CONFLICT",
+            "LOCAL_PERMISSION_DENIED",
+            "PREWRITE_FAILED",
+            "APPLY_OUTCOME_UNKNOWN",
+            "RESTORE_PENDING",
+            "RESTORED",
+            "RESTORE_CONFLICT",
+            "RESTORE_OUTCOME_UNKNOWN",
+            "RESTORE_PREWRITE_FAILED"
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "spent_sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "started_at": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          ]
+        },
+        "apply": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ApplyFact"
+            }
+          ]
+        },
+        "restore": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/RestoreFact"
+            }
+          ]
+        },
+        "revision": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          ]
+        },
+        "witness": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Witness"
+            }
+          ]
+        },
+        "terminal_receipt": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TerminalReceipt"
+            }
+          ]
+        },
+        "observed_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "description": "Fixed historical outcome metadata under current device/key/realm authentication, not current authority to execute. Runtime checks original operation/grant/admission hashes, owner, start/grant window, fresh generations, from/to witnesses and causal sequence/time. A restore-first report must contain its apply summary. A terminal writer receipt is mandatory for failed/restored/conflict; unknown retains the slot.",
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "applying"
+            },
+            "phase": {
+              "const": "apply"
+            },
+            "error_code": {
+              "enum": [
+                "IN_PROGRESS"
+              ]
+            },
+            "apply": {
+              "type": "null"
+            },
+            "restore": {
+              "type": "null"
+            },
+            "revision": {
+              "type": "null"
+            },
+            "witness": {
+              "type": "null"
+            },
+            "started_at": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "terminal_receipt": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "applied"
+            },
+            "phase": {
+              "const": "apply"
+            },
+            "error_code": {
+              "enum": [
+                "APPLIED"
+              ]
+            },
+            "apply": {
+              "$ref": "#/$defs/ApplyFact"
+            },
+            "restore": {
+              "type": "null"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "terminal_receipt": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "verified"
+            },
+            "phase": {
+              "const": "apply"
+            },
+            "error_code": {
+              "enum": [
+                "VERIFIED"
+              ]
+            },
+            "apply": {
+              "$ref": "#/$defs/ApplyFact"
+            },
+            "restore": {
+              "type": "null"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "witness": {
+              "$ref": "#/$defs/Witness"
+            },
+            "terminal_receipt": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "failed"
+            },
+            "phase": {
+              "const": "apply"
+            },
+            "error_code": {
+              "enum": [
+                "BASE_REVISION_CONFLICT",
+                "LOCAL_PERMISSION_DENIED",
+                "PREWRITE_FAILED"
+              ]
+            },
+            "apply": {
+              "type": "null"
+            },
+            "restore": {
+              "type": "null"
+            },
+            "revision": {
+              "type": "null"
+            },
+            "witness": {
+              "type": "null"
+            },
+            "terminal_receipt": {
+              "$ref": "#/$defs/TerminalReceipt"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "phase": {
+              "const": "apply"
+            },
+            "error_code": {
+              "enum": [
+                "APPLY_OUTCOME_UNKNOWN"
+              ]
+            },
+            "apply": {
+              "type": "null"
+            },
+            "restore": {
+              "type": "null"
+            },
+            "revision": {
+              "type": "null"
+            },
+            "witness": {
+              "type": "null"
+            },
+            "terminal_receipt": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "restore_pending"
+            },
+            "phase": {
+              "const": "restore"
+            },
+            "error_code": {
+              "enum": [
+                "RESTORE_PENDING"
+              ]
+            },
+            "apply": {
+              "$ref": "#/$defs/ApplyFact"
+            },
+            "restore": {
+              "type": "null"
+            },
+            "revision": {
+              "type": "null"
+            },
+            "witness": {
+              "type": "null"
+            },
+            "terminal_receipt": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "restored"
+            },
+            "phase": {
+              "const": "restore"
+            },
+            "error_code": {
+              "enum": [
+                "RESTORED"
+              ]
+            },
+            "apply": {
+              "$ref": "#/$defs/ApplyFact"
+            },
+            "restore": {
+              "$ref": "#/$defs/RestoreFact"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "witness": {
+              "$ref": "#/$defs/Witness"
+            },
+            "terminal_receipt": {
+              "$ref": "#/$defs/TerminalReceipt"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "restore_conflict"
+            },
+            "phase": {
+              "const": "restore"
+            },
+            "error_code": {
+              "enum": [
+                "RESTORE_CONFLICT"
+              ]
+            },
+            "apply": {
+              "$ref": "#/$defs/ApplyFact"
+            },
+            "restore": {
+              "type": "null"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "witness": {
+              "type": "null"
+            },
+            "terminal_receipt": {
+              "$ref": "#/$defs/TerminalReceipt"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "restore_unknown"
+            },
+            "phase": {
+              "const": "restore"
+            },
+            "error_code": {
+              "enum": [
+                "RESTORE_OUTCOME_UNKNOWN",
+                "RESTORE_PREWRITE_FAILED"
+              ]
+            },
+            "apply": {
+              "$ref": "#/$defs/ApplyFact"
+            },
+            "restore": {
+              "type": "null"
+            },
+            "revision": {
+              "type": "null"
+            },
+            "witness": {
+              "type": "null"
+            },
+            "terminal_receipt": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "Status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "status_id",
+        "operation_id",
+        "payload_hash",
+        "receipt_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-status.v1"
+        },
+        "status_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "Propose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposal_id",
+        "operation_id",
+        "case_id",
+        "device_id",
+        "case_epoch",
+        "local_consent_epoch",
+        "excerpt_transfer_id",
+        "config_profile_id",
+        "changes",
+        "duration_ms"
+      ],
+      "properties": {
+        "proposal_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "case_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "excerpt_transfer_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "config_profile_id": {
+          "const": "support-poll"
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/Change"
+          }
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 60000,
+          "maximum": 1800000
+        }
+      }
+    },
+    "Approve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_id",
+        "operation_id",
+        "intent_hash"
+      ],
+      "properties": {
+        "approval_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "intent_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "Revoke": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revoke_id",
+        "operation_id"
+      ],
+      "properties": {
+        "revoke_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "Read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case_id",
+        "device_id"
+      ],
+      "properties": {
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      }
+    },
+    "LocalChangeReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "product",
+        "audience",
+        "tenant",
+        "installation",
+        "device_id",
+        "environment",
+        "case_id",
+        "claim_id",
+        "key_id",
+        "realm_epoch",
+        "policy_epoch",
+        "device_epoch",
+        "case_epoch",
+        "local_consent_epoch",
+        "config_profile_id",
+        "base_revision",
+        "operation_id",
+        "changes",
+        "effect_expires_at",
+        "preview_id",
+        "preview_payload_hash",
+        "intent_hash",
+        "approval_hash",
+        "local_change_receipt_id",
+        "confirmed_at",
+        "expires_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-local-change-receipt.v1"
+        },
+        "product": {
+          "const": "hermes-mcs"
+        },
+        "audience": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_-]{1,100}$"
+        },
+        "tenant": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "claim_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "key_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "realm_epoch": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "device_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "case_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "config_profile_id": {
+          "const": "support-poll"
+        },
+        "base_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/Change"
+          }
+        },
+        "effect_expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "preview_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "preview_payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "intent_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "approval_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "local_change_receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "confirmed_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "description": "Durable local confirmation claim of the exact preview/intent/approval. Runtime binds all context/changes/effect and hashes to independently retained records. confirmed_at is within the preview; expires_at equals the preview expiry and is only the accept deadline, not the lifetime of an already accepted operation. No human-click or physical persistence attestation."
+    },
+    "Acceptance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "product",
+        "audience",
+        "tenant",
+        "installation",
+        "device_id",
+        "environment",
+        "case_id",
+        "claim_id",
+        "key_id",
+        "realm_epoch",
+        "policy_epoch",
+        "device_epoch",
+        "case_epoch",
+        "local_consent_epoch",
+        "config_profile_id",
+        "base_revision",
+        "operation_id",
+        "changes",
+        "effect_expires_at",
+        "accept_id",
+        "preview_id",
+        "preview_payload_hash",
+        "local_change_receipt_id",
+        "local_change_receipt_hash",
+        "accepted_at",
+        "expires_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-acceptance.v1"
+        },
+        "product": {
+          "const": "hermes-mcs"
+        },
+        "audience": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_-]{1,100}$"
+        },
+        "tenant": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "claim_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "key_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "realm_epoch": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "device_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "case_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "config_profile_id": {
+          "const": "support-poll"
+        },
+        "base_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/Change"
+          }
+        },
+        "effect_expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "accept_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "preview_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "preview_payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "local_change_receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "local_change_receipt_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "accepted_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "description": "Immutable server ACK of that exact durable local receipt. accepted_at is at or after confirmation and before the accept deadline. expires_at is min(immutable effect deadline, approval expiry). Replay never extends it. Not an execution grant or application result."
+    },
+    "Admission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "product",
+        "audience",
+        "tenant",
+        "installation",
+        "device_id",
+        "environment",
+        "case_id",
+        "claim_id",
+        "key_id",
+        "realm_epoch",
+        "policy_epoch",
+        "device_epoch",
+        "case_epoch",
+        "local_consent_epoch",
+        "config_profile_id",
+        "base_revision",
+        "operation_id",
+        "changes",
+        "effect_expires_at",
+        "admission_id",
+        "receipt_id",
+        "payload_hash",
+        "owner_generation",
+        "current_revision",
+        "admitted_at",
+        "expires_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-admission.v1"
+        },
+        "product": {
+          "const": "hermes-mcs"
+        },
+        "audience": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_-]{1,100}$"
+        },
+        "tenant": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "device_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "claim_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "key_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "realm_epoch": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "device_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "case_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "local_consent_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "config_profile_id": {
+          "const": "support-poll"
+        },
+        "base_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/Change"
+          }
+        },
+        "effect_expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "admission_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "owner_generation": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "current_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "admitted_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "description": "Durably retained admission, distinct from the admit request. Runtime binds the operation payload/scope and base=current_revision, admitted_at within operation lifetime and exact original operation expires_at; grant ID/owner/revision/time are matched to this original record."
+    },
+    "TerminalReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "operation_id",
+        "payload_hash",
+        "receipt_id",
+        "admission_id",
+        "admission_hash",
+        "grant_id",
+        "grant_hash",
+        "owner_generation",
+        "terminal_id",
+        "kind",
+        "sequence",
+        "recorded_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-terminal-writer.v1"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "admission_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "admission_hash": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "grant_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "grant_hash": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "owner_generation": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "terminal_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "kind": {
+          "enum": [
+            "apply_failed_prewrite",
+            "restored",
+            "restore_conflict"
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "recorded_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "description": "Durable authenticated owner claim: all apply/restore writers for this admission ended and this operation will not write again. Kind distinguishes definite no apply-write, conditional restoration, and no-restore-write conflict. Not hardware attestation, restoration proof by itself, or a bare boolean."
+    },
+    "ApplyFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequence",
+        "applied_at",
+        "applied_revision"
+      ],
+      "properties": {
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "applied_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "applied_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "description": "Self-contained apply summary retained even when restore is the first report. Runtime requires spent_sequence < sequence, base_revision < applied_revision, start <= applied_at within original grant, and immutable matching of later histories."
+    },
+    "RestoreFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequence",
+        "restored_at",
+        "restored_revision"
+      ],
+      "properties": {
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "restored_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "restored_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "description": "Conditional restoration to the fixed original from value. Runtime requires a new generation > own applied generation, later causal sequence/time, and running witness of from; never reuse the original base generation."
+    },
+    "AuthorizationChain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intent",
+        "approval",
+        "preview",
+        "receipt",
+        "acceptance",
+        "operation",
+        "admission",
+        "grant"
+      ],
+      "properties": {
+        "intent": {
+          "$ref": "#/$defs/Intent"
+        },
+        "approval": {
+          "$ref": "#/$defs/Approval"
+        },
+        "preview": {
+          "$ref": "#/$defs/ConsentPreview"
+        },
+        "receipt": {
+          "$ref": "#/$defs/LocalChangeReceipt"
+        },
+        "acceptance": {
+          "$ref": "#/$defs/Acceptance"
+        },
+        "operation": {
+          "$ref": "#/$defs/Operation"
+        },
+        "admission": {
+          "$ref": "#/$defs/Admission"
+        },
+        "grant": {
+          "$ref": "#/$defs/ExecutionGrant"
+        }
+      },
+      "description": "Internal collection of independently retained signature/authentication-checked records, not an HTTP/API body. Runtime clones the whole collection before awaiting hashes. Historical preview and accept-deadline receipt are checked at their original times; operation/grant/ACK remain current by default. allowExpired:true only enables history verification and never current execution. The internal collection still obeys the common 16384-byte canonical limit; it adds no transport body exception."
+    }
+  },
+  "x-error-codes": [
+    "IN_PROGRESS",
+    "APPLIED",
+    "VERIFIED",
+    "BASE_REVISION_CONFLICT",
+    "LOCAL_PERMISSION_DENIED",
+    "PREWRITE_FAILED",
+    "APPLY_OUTCOME_UNKNOWN",
+    "RESTORE_PENDING",
+    "RESTORED",
+    "RESTORE_CONFLICT",
+    "RESTORE_OUTCOME_UNKNOWN",
+    "RESTORE_PREWRITE_FAILED"
+  ],
+  "x-runtime-relationships": [
+    "allowExpired must be boolean and waives expiry only; now >= not_before always",
+    "for every signed purpose: effect_expires_at-issued_at <=1800000",
+    "preview not_before is not earlier than retained individual approval not_before",
+    "local receipt confirmation inside preview and ACK accepted_at before its exact accept deadline",
+    "all intent/approval/preview/receipt/ACK/operation/grant/admission context, changes, hashes, IDs and immutable deadlines agree",
+    "outcome original hashes/owner/grant-start, strictly increasing generation, to/from witness and causal sequence",
+    "restore-first includes apply fact; exact replay only; older or terminal-regressing advancement rejected"
+  ]
+}

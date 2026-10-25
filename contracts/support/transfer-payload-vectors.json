@@ -1,0 +1,204 @@
+{
+  "schema_version": "sdc.support.transfer-payload-vectors.v1",
+  "description": "Synthetic payload vectors; case 00000000-0000-4000-8000-000000000001. No real device, tenant, PHI/PII, secret or log. text is the exact raw body.",
+  "now": 1792663200000,
+  "case_id": "00000000-0000-4000-8000-000000000001",
+  "positive": [
+    {
+      "name": "Report",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1500},{\"component\":\"notification\",\"stage\":\"unknown\",\"code\":\"UNKNOWN\",\"severity\":\"error\",\"observed_at\":null,\"count\":1,\"duration_ms\":null}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "Empty partial report",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":null,\"events\":[],\"dropped_events\":5,\"partial\":true}"
+    },
+    {
+      "name": "Excerpt",
+      "definition": "ConfigExcerpt",
+      "data_type": "config_excerpt",
+      "payload_schema": "sdc.support.config-excerpt.v1",
+      "text": "{\"schema_version\":\"sdc.support.config-excerpt.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"profile_id\":\"support-poll\",\"base_revision\":3,\"settings\":{\"poll_interval_seconds\":60}}"
+    },
+    {
+      "name": "Unknown excerpt",
+      "definition": "ConfigExcerpt",
+      "data_type": "config_excerpt",
+      "payload_schema": "sdc.support.config-excerpt.v1",
+      "text": "{\"schema_version\":\"sdc.support.config-excerpt.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"profile_id\":\"support-poll\",\"base_revision\":null,\"settings\":{\"poll_interval_seconds\":null}}"
+    },
+    {
+      "name": "Review",
+      "definition": "ReviewSummary",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.review-summary.v1",
+      "text": "{\"schema_version\":\"sdc.support.review-summary.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"findings\":[{\"component\":\"connectivity\",\"code\":\"UNAVAILABLE\",\"severity\":\"warning\"}],\"recommendations\":[\"CHECK_NETWORK\"]}"
+    },
+    {
+      "name": "Empty review",
+      "definition": "ReviewSummary",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.review-summary.v1",
+      "text": "{\"schema_version\":\"sdc.support.review-summary.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"findings\":[],\"recommendations\":[]}"
+    }
+  ],
+  "negative": [
+    {
+      "name": "Path code",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"/Users/synthetic/app.log\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1500}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "Free text event",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1500,\"message\":\"synthetic\"}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "URL component",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"https://synthetic.invalid\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1500}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "Future observed",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663500001,\"count\":2,\"duration_ms\":1500}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "Too old observed",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1789984800000,\"count\":2,\"duration_ms\":1500}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "Zero count",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":0,\"duration_ms\":1500}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "Fraction duration",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1.5}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "Partial string",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1500},{\"component\":\"notification\",\"stage\":\"unknown\",\"code\":\"UNKNOWN\",\"severity\":\"error\",\"observed_at\":null,\"count\":1,\"duration_ms\":null}],\"dropped_events\":0,\"partial\":\"unknown\"}"
+    },
+    {
+      "name": "Base64 attachment",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1500},{\"component\":\"notification\",\"stage\":\"unknown\",\"code\":\"UNKNOWN\",\"severity\":\"error\",\"observed_at\":null,\"count\":1,\"duration_ms\":null}],\"dropped_events\":0,\"partial\":false,\"attachment\":\"U3ludGhldGlj\"}"
+    },
+    {
+      "name": "Other case",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000002\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1500},{\"component\":\"notification\",\"stage\":\"unknown\",\"code\":\"UNKNOWN\",\"severity\":\"error\",\"observed_at\":null,\"count\":1,\"duration_ms\":null}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "Wrong schema version",
+      "definition": "DiagnosticReport",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.config-excerpt.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1500},{\"component\":\"notification\",\"stage\":\"unknown\",\"code\":\"UNKNOWN\",\"severity\":\"error\",\"observed_at\":null,\"count\":1,\"duration_ms\":null}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "Arbitrary key",
+      "definition": "ConfigExcerpt",
+      "data_type": "config_excerpt",
+      "payload_schema": "sdc.support.config-excerpt.v1",
+      "text": "{\"schema_version\":\"sdc.support.config-excerpt.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"profile_id\":\"support-poll\",\"base_revision\":3,\"settings\":{\"poll_interval_seconds\":60,\"api_token\":\"synthetic\"}}"
+    },
+    {
+      "name": "Other profile",
+      "definition": "ConfigExcerpt",
+      "data_type": "config_excerpt",
+      "payload_schema": "sdc.support.config-excerpt.v1",
+      "text": "{\"schema_version\":\"sdc.support.config-excerpt.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"profile_id\":\"slack\",\"base_revision\":3,\"settings\":{\"poll_interval_seconds\":60}}"
+    },
+    {
+      "name": "Unlisted interval",
+      "definition": "ConfigExcerpt",
+      "data_type": "config_excerpt",
+      "payload_schema": "sdc.support.config-excerpt.v1",
+      "text": "{\"schema_version\":\"sdc.support.config-excerpt.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"profile_id\":\"support-poll\",\"base_revision\":3,\"settings\":{\"poll_interval_seconds\":45}}"
+    },
+    {
+      "name": "String revision",
+      "definition": "ConfigExcerpt",
+      "data_type": "config_excerpt",
+      "payload_schema": "sdc.support.config-excerpt.v1",
+      "text": "{\"schema_version\":\"sdc.support.config-excerpt.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"profile_id\":\"support-poll\",\"base_revision\":\"unknown\",\"settings\":{\"poll_interval_seconds\":60}}"
+    },
+    {
+      "name": "Command recommendation",
+      "definition": "ReviewSummary",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.review-summary.v1",
+      "text": "{\"schema_version\":\"sdc.support.review-summary.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"findings\":[{\"component\":\"connectivity\",\"code\":\"UNAVAILABLE\",\"severity\":\"warning\"}],\"recommendations\":[\"rm -rf /\"]}"
+    },
+    {
+      "name": "Duplicate recommendation",
+      "definition": "ReviewSummary",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.review-summary.v1",
+      "text": "{\"schema_version\":\"sdc.support.review-summary.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"findings\":[{\"component\":\"connectivity\",\"code\":\"UNAVAILABLE\",\"severity\":\"warning\"}],\"recommendations\":[\"CHECK_NETWORK\",\"CHECK_NETWORK\"]}"
+    },
+    {
+      "name": "Free text finding",
+      "definition": "ReviewSummary",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.review-summary.v1",
+      "text": "{\"schema_version\":\"sdc.support.review-summary.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"findings\":[{\"component\":\"connectivity\",\"code\":\"UNAVAILABLE\",\"severity\":\"warning\",\"detail\":\"synthetic\"}],\"recommendations\":[\"CHECK_NETWORK\"]}"
+    }
+  ],
+  "raw_negative": [
+    {
+      "name": "Duplicate key",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1500},{\"component\":\"notification\",\"stage\":\"unknown\",\"code\":\"UNKNOWN\",\"severity\":\"error\",\"observed_at\":null,\"count\":1,\"duration_ms\":null}],\"dropped_events\":0,\"partial\":false,\"partial\":true}"
+    },
+    {
+      "name": "BOM",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "﻿{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1500},{\"component\":\"notification\",\"stage\":\"unknown\",\"code\":\"UNKNOWN\",\"severity\":\"error\",\"observed_at\":null,\"count\":1,\"duration_ms\":null}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "Unregistered schema",
+      "data_type": "config_excerpt",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "{\"schema_version\":\"sdc.support.diagnostic-report.v1\",\"case_id\":\"00000000-0000-4000-8000-000000000001\",\"generated_at\":1792663200000,\"events\":[{\"component\":\"notification\",\"stage\":\"send\",\"code\":\"TIMEOUT\",\"severity\":\"error\",\"observed_at\":1792663140000,\"count\":2,\"duration_ms\":1500},{\"component\":\"notification\",\"stage\":\"unknown\",\"code\":\"UNKNOWN\",\"severity\":\"error\",\"observed_at\":null,\"count\":1,\"duration_ms\":null}],\"dropped_events\":0,\"partial\":false}"
+    },
+    {
+      "name": "Non JSON",
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "text": "synthetic"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "recorded_at": "2026-10-24T05:19:16.393709+00:00",
+  "task": "CSDC-R4C2-DESIGN-VERIFY-20261024",
+  "scope": "R4c-2 design documents only; no schema, API, DDL, test, key, deployment or device change",
+  "documents": {
+    "adr": {
+      "path": "docs/decisions/0014-r4c-configuration-local-integration.md",
+      "sha256": "fbfb58d02d5c7e30fe3887afb5589e5e7dbc070ad962f75a52e5b7c7a9740293"
+    },
+    "design": {
+      "path": "docs/design/r4c-configuration.md",
+      "sha256": "cfbc4b21a8ad2c29d51b315a151da4ddce110f18ed4e307a3b3b9145a1706306"
+    }
+  },
+  "history": [
+    "CSDC-R4C2-DESIGN-20261024 (Claude)",
+    "CSDC-R4C2-DESIGN-REVIEW-20261024 (root, required) -> CLARIFY (deadline/state/post-expiry receipt/reference wording) -> DEADLINE (deadline fixed before proposal intent hash; restore_conflict not a restore success) -> done"
+  ],
+  "relative_links": {
+    "checked": 6,
+    "missing": 0
+  },
+  "fixed_decisions": [
+    "one profile support-poll / one key poll_interval_seconds in {30,60}, effect <=30 min",
+    "base is an R4c-1 available config_excerpt with non-null base_revision and value",
+    "R4b order: approval -> signed preview -> durable local change receipt -> accept -> operation -> single admission -> grant <=30s",
+    "effect_expires_at fixed before the proposal intent hash; approval only checks it",
+    "conditional cleanup restores only the fixed from value of the own applied generation; restore_conflict keeps the slot unless an owner terminal-writer receipt exists",
+    "device unresolved slot shared with R4a/R4b via 0017 cross triggers",
+    "new closed signature family with dedicated keys; owner registration and pin distribution remain gates",
+    "post-expiry reports accept only fixed apply/restore metadata for granted operations",
+    "restore is fail-closed via REALM_EPOCH/quarantine"
+  ],
+  "next": [
+    "CSDC-R4C2-CONTRACT-WIRE-20261024 (Claude)",
+    "CSDC-R4C2-CONTRACT-SIGNATURE-20261024 (root)",
+    "independent WIRE/SIGNATURE reviews",
+    "CONTRACT-VERIFY"
+  ],
+  "baseline_untouched": {
+    "R4c_1_tree_sha256": "ffd79da4cff6672e08740a77dc6e12c019a58170f2b7380e0fadd1e06e6bdacb",
+    "tests": 763
+  },
+  "not_accepted": [
+    "MCS support-poll owner/revision/lock facts (query 9b8deb8d unanswered)",
+    "owner registration",
+    "authentic config pin distribution",
+    "device acceptance",
+    "customer enablement"
+  ]
+}

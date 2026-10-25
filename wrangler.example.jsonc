@@ -1,0 +1,13 @@
+{
+  // Template only: no existing Cloudflare resources or deployments are implied.
+  "name": "csdc-r0-observe",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-22",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "MODE": "observe", "WRITES_ACCEPTED": "false" },
+  "triggers": { "crons": ["*/5 * * * *"] }
+  // Add an approved staging-only D1 binding named DB before deployment.
+  // SOURCE_KEYS_JSON and CF_LIST_TOKEN are separate secrets, never committed.
+  // No resource IDs, production bindings, routes, WAF rules or tokens are created here.
+}

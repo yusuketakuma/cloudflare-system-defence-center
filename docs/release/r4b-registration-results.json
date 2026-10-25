@@ -1,0 +1,128 @@
+{
+  "stage": "R4b initial authenticated registration read",
+  "recorded_at": "2026-10-23T22:28:50.288881+00:00",
+  "status": "central_synthetic_accepted",
+  "source": {
+    "file_count": 120,
+    "tree_sha256": "cf49b8c94c13c464df975fad94fbaa8a2a08d839df5065ffce81d4bb01eae562",
+    "candidate": "test-results/r4b-registration-candidate.json",
+    "parity": "test-results/r4b-registration-source-parity.json",
+    "review_snapshot_sha": "2b1fa8c736d0ec02c015aeb1517de888c4dcd6ce",
+    "snapshot_is_development_only": true
+  },
+  "changed_files": [
+    "fleet/support/broker.js",
+    "fleet/support/restarts.js",
+    "test/run_sandbox.py",
+    "test/support-restarts.test.js",
+    "test/test_sandbox_sources.py",
+    "contracts/support/restart-registration-vectors.json",
+    "contracts/support/restart-registration.schema.json",
+    "docs/api/restart-registration-openapi.yaml",
+    "test/support-restart-registration-contracts.test.js"
+  ],
+  "tests": {
+    "command": [
+      "python3",
+      "test/run_sandbox.py"
+    ],
+    "tests": 555,
+    "pass": 555,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "new_contract_tests": 8,
+    "new_runtime_tests": 10,
+    "final_cas_mutation_cases": 17,
+    "immutable_registration_mutations": 3,
+    "tap": "test-results/r4b-registration-final.tap",
+    "runtime": "test-results/r4b-registration-final-runtime.json",
+    "initial": {
+      "tests": 554,
+      "pass": 553,
+      "fail": 1,
+      "tap": "test-results/r4b-registration-first.tap",
+      "runtime": "test-results/r4b-registration-first-runtime.json",
+      "cause": "New test fixture attempted to UPDATE immutable registration metadata; the existing DB trigger correctly refused it. Runtime source and DDL were unchanged.",
+      "fix": "Exercise registration expiry by opening a later case through the existing API; separately assert all three illegal metadata updates are rejected and the original DTO is returned."
+    },
+    "corrected_selection": {
+      "tests": 35,
+      "pass": 35,
+      "fail": 0,
+      "skipped": 0,
+      "target_tests": 2,
+      "note": "Other entries are runner module checks, not 35 new behavior scenarios.",
+      "tap": "test-results/r4b-registration-corrected.tap",
+      "runtime": "test-results/r4b-registration-corrected-runtime.json"
+    }
+  },
+  "syntax": {
+    "command": "npm run check; node --check test/support-restart-registration-contracts.test.js; node --check test/support-restarts.test.js",
+    "exit_code": 0,
+    "evidence": "test-results/r4b-registration-check.txt"
+  },
+  "source_selection": {
+    "command": "python3 test/test_sandbox_sources.py",
+    "tests": 1,
+    "pass": 1,
+    "exit_code": 0,
+    "evidence": "test-results/r4b-registration-source-selection.txt"
+  },
+  "build": {
+    "wrangler": "4.151.3",
+    "command": "WRANGLER_SEND_METRICS=false wrangler deploy --config fleet/support.wrangler.example.jsonc --dry-run --autoconfig=false",
+    "exit_code": 0,
+    "evidence": "test-results/r4b-registration-broker-build-final.txt",
+    "source_unchanged_since_build": true,
+    "uploaded": false
+  },
+  "review": {
+    "cli_version": "0.9.1",
+    "base_sha": "2e696279b7ed8ebd76267f4a9918c19bf2486bec",
+    "head_sha": "2b1fa8c736d0ec02c015aeb1517de888c4dcd6ce",
+    "outcome": "completed",
+    "findings": 0,
+    "reviewed_files": 9,
+    "unreviewed_files": 0,
+    "exit_code": 0,
+    "service_review_attempts": 2,
+    "initial_result": "test-results/r4b-registration-review-result.json",
+    "final_result": "test-results/r4b-registration-review-final-result.json",
+    "initial_preflight": "local branch configuration failure before service review; preserved separately",
+    "scope": "9 changed source/contract/test/API files; formal explanatory docs are outside this review snapshot"
+  },
+  "compatibility": {
+    "all_existing_contract_files_unchanged": true,
+    "old_R4a_nine_JSON_unchanged": true,
+    "old_R4b_wire_and_API_JSON_unchanged": true,
+    "old_restart_OpenAPI_unchanged": true,
+    "expected15_unchanged": true,
+    "heartbeat_wire_and_budget_unchanged": true,
+    "AGENTS_unchanged": true,
+    "new_migration": false,
+    "new_dependency": false
+  },
+  "contract": {
+    "route": "POST /v2/support/restarts/services/read",
+    "schema": "contracts/support/restart-registration.schema.json",
+    "vectors": "contracts/support/restart-registration-vectors.json",
+    "openapi": "docs/api/restart-registration-openapi.yaml",
+    "positive_vectors": 5,
+    "negative_vectors": 17,
+    "success_reads_per_device_UTC_day": 60,
+    "retry_limit_after_initial": 3,
+    "read_does_not_issue_execution_authority": true
+  },
+  "deployment_performed": false,
+  "real_environment_accepted": false,
+  "product_caller_accepted": false,
+  "trusted_origin_and_pin_distribution_complete": false,
+  "production_ready": false,
+  "remaining": [
+    "MCS-owned caller, independently bound private registration baseline and planning/change consent integration.",
+    "Authentic preconfigured origin and purpose-specific pin provisioning and revocation root.",
+    "Real Cloudflare/D1/HTTP/Mac lifecycle and causal owner acceptance, load/cost and existing production gates."
+  ],
+  "additional_dependency_answer": "test-results/mcs-r4b-registration-decision.md"
+}

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "R4 support approval",
+  "description": "Entry point for the closed approval definition in operation.schema.json, including the required current device_epoch. Runtime validation and current authorization remain required.",
+  "$ref": "operation.schema.json#/$defs/approval"
+}

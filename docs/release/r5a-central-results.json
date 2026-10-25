@@ -1,0 +1,207 @@
+{
+ "schema_version": "sdc.release-results.v1",
+ "stage": "R5a-central",
+ "task": "CSDC-R5A-CENTRAL-VERIFY-20261025",
+ "verifier": "Claude",
+ "recorded_at": "2026-10-24T23:57:28.298472+00:00",
+ "result": "accepted_local_components_only",
+ "scope": "central verify-then-store of signed release metadata (root Trust chain up to 32 steps incl. expired intermediates, attestations), immutable bindings, sequential current CAS, commit-time freshness/authority CAS, read-only device distribution; RELEASE_ENABLED default false",
+ "design": {
+  "doc": "docs/design/r5a-central-layout.md",
+  "accepted": "test-results/r5a-central-design/acceptance.json"
+ },
+ "latest_suite": {
+  "task": "CSDC-R5A-CENTRAL-GAPS-VERIFY-20261025",
+  "reason": "two dedicated tests added to test/release-wire.test.js (CSDC-R5A-CENTRAL-GAPS-20261025, root GAPS-REVIEW no findings); no runtime/gold/fixture/support change",
+  "runner": "python3 test/run_sandbox.py",
+  "network": "none",
+  "isolation_self_check": "SANDBOX_CONTROLS_PASS",
+  "tests": 1030,
+  "pass": 1030,
+  "fail": 0,
+  "skipped": 0,
+  "cancelled": 0,
+  "duration_ms": 74207,
+  "wall_limit_seconds": 90,
+  "exit_code": 0,
+  "tap": "test-results/r5a-central-gaps-verify/final.tap",
+  "runtime": "test-results/r5a-central-gaps-verify/final-runtime.json",
+  "console": "test-results/r5a-central-gaps-verify/suite-console.txt",
+  "started_at": "2026-10-25T01:50:57Z",
+  "finished_at": "2026-10-25T01:52:14Z",
+  "source_paths": 196,
+  "tree_sha256": "914724693c2b123455c3201880446e608f31096bd4adf01d641cf3867a2959f6",
+  "manifest_before": "test-results/r5a-central-gaps-verify/source-manifest-before.json",
+  "manifest_after": "test-results/r5a-central-gaps-verify/source-manifest-after.json",
+  "comparison": "test-results/r5a-central-gaps-verify/manifest-comparison.json",
+  "before_equals_after": true,
+  "changed_from_1028_manifest": [
+   "test/release-wire.test.js (790df6ac… -> 721156bb…)"
+  ],
+  "work_slot": "csdc-r5a-gaps-verify-suite acquired and released",
+  "builds": "not rerun: runtime sources unchanged since the 3 dry-run builds below; test-only change",
+  "external_review": "not rerun: the 2-run CodeRabbit limit for this stage is used; root independent GAPS-REVIEW instead",
+  "note": "74.2 s against the unchanged 90 s limit"
+ },
+ "suite": {
+  "runner": "python3 test/run_sandbox.py",
+  "network": "none",
+  "isolation_self_check": "SANDBOX_CONTROLS_PASS",
+  "tests": 1028,
+  "pass": 1028,
+  "fail": 0,
+  "skipped": 0,
+  "cancelled": 0,
+  "duration_ms": 58712,
+  "wall_limit_seconds": 90,
+  "exit_code": 0,
+  "tap": "test-results/r5a-central-verify/final.tap",
+  "runtime": "test-results/r5a-central-verify/final-runtime.json",
+  "started_at": "2026-10-24T23:54:57Z",
+  "finished_at": "2026-10-24T23:55:58Z",
+  "source_paths": 196,
+  "tree_sha256": "f8c6272ebf6c69c9487e2981a974126373b117ea31645197995acac0ac5acbdd",
+  "manifest": "test-results/r5a-central-verify/source-manifest.json",
+  "changed_from_r5a_contract_191": [
+   "fleet/console.js",
+   "fleet/support/broker.js",
+   "package.json"
+  ],
+  "new_paths": [
+   "fleet/migrations/0018_releases.sql",
+   "fleet/releases/state.js",
+   "fleet/releases/wire.js",
+   "test/release-state.test.js",
+   "test/release-wire.test.js"
+  ],
+  "AGENTS_md_unchanged": true,
+  "src_security_js_frozen_digest_preserved": true,
+  "work_slot": "csdc-r5a-central-verify-suite acquired and released (both runs)",
+  "note": "58.7 s against the 90 s limit on this run (R5a contract run was 83.2 s); the runner limit is unchanged and the difference is host variance, not a budget decision",
+  "manifest_saved": "written 2026-10-24T23:54:51Z, 6 s before run2 start (suite-started.txt 23:54:57Z); this is the run2 pre-run snapshot",
+  "post_run_check": "after run2 and before the dry-run builds, every manifest path was re-hashed in-process and asserted equal to source-manifest.json (tree recomputed equal); the comparison result was not saved as a separate file",
+  "runner_code": "test/run_sandbox.py is a manifest path (unchanged from the R5a contract manifest); its own console output is suite-console.txt",
+  "history": "R5a central VERIFY run2 (1028/1028); kept as history, superseded as latest by latest_suite"
+ },
+ "failed_first_run": {
+  "evidence": "test-results/r5a-central-verify/run1-final.tap",
+  "runtime": "test-results/r5a-central-verify/run1-final-runtime.json",
+  "tests": 1028,
+  "pass": 1027,
+  "fail": 1,
+  "duration_ms": 55914,
+  "exit_code": 1,
+  "failure": "test/provision-contracts.test.js:181 frozen authentication wire source: src/security.js changed by the readJSON limit argument",
+  "resolution": "CSDC-R5A-CENTRAL-FROZEN-WIRE-FIX: src/security.js restored byte-for-byte, release-only readReleaseJSON in fleet/releases/wire.js; fixture/expectations unchanged; root review be8e72b2 no findings",
+  "kept": true,
+  "manifest": "test-results/r5a-central-verify/run1-source-manifest-before.json",
+  "manifest_tree_sha256": "3461ab0371da09180192df937aee1fa39ee0e310d420b482b3a8cb91a1c5e84f",
+  "manifest_note": "run1 pre-run snapshot (saved before run1 and amended to add test/run_sandbox.py before the run); differs from the final candidate in fleet/console.js, fleet/releases/wire.js and src/security.js. run1 start/finish timestamps were overwritten by run2 and are not preserved; run1 duration is the TAP duration_ms"
+ },
+ "package_check": {
+  "added_modules": [
+   "fleet/releases/state.js",
+   "fleet/releases/wire.js"
+  ],
+  "exit_code": 0
+ },
+ "builds": {
+  "evidence": "test-results/r5a-central-verify/builds.json",
+  "wrangler": "4.151.3",
+  "workers": {
+   "console": {
+    "exit_code": 0,
+    "bundle_sha256": {
+     "console.js": "de454982e0dd39d6f5d541ddee4affcf47f376a17e49f70c8198e9768ee55dfa"
+    },
+    "total_upload": "Total Upload: 821.91 KiB / gzip: 180.13 KiB"
+   },
+   "ingest": {
+    "exit_code": 0,
+    "bundle_sha256": {
+     "ingest.js": "958127efee65f46f356eca151a082d1964c8eba7c8a8db8b5b7858b38cb2599d"
+    },
+    "total_upload": "Total Upload: 157.41 KiB / gzip: 38.04 KiB"
+   },
+   "support": {
+    "exit_code": 0,
+    "bundle_sha256": {
+     "broker.js": "415799dc1caa226271f941f58bd571d26b827d13279bd93cef6a94c76dd41817"
+    },
+    "total_upload": "Total Upload: 494.04 KiB / gzip: 104.38 KiB"
+   }
+  },
+  "uploaded": false
+ },
+ "reviews": {
+  "design": [
+   "test-results/r5a-central-design/review.json",
+   "test-results/r5a-central-design/fix-review.json",
+   "test-results/r5a-central-design/acceptance.json"
+  ],
+  "implementation": "root IMPL-REVIEW (P2 Trust window in distribution selection) -> IMPL-FIX -> root FIX-REVIEW no findings -> IMPL-REVIEW done",
+  "frozen_wire": "root FROZEN-WIRE-REVIEW be8e72b2 no findings",
+  "external": {
+   "evidence": "test-results/r5a-central-external/result.json",
+   "runs": 2,
+   "limit": 2,
+   "initial": {
+    "reviewed_files": 11,
+    "unreviewed": 0,
+    "findings": 0,
+    "outcome": "completed"
+   },
+   "rereview": {
+    "reviewed_files": 4,
+    "unreviewed": 0,
+    "findings": 0,
+    "outcome": "completed"
+   },
+   "aborted_attempt_not_counted": true
+  }
+ },
+ "r5a_central_sources_sha256": {
+  "docs/design/r5a-central-layout.md": "1e4d095967913b3edcf4f765a5f3a1bb71989e4d74ce6a46fa1f46dceac02857",
+  "fleet/migrations/0018_releases.sql": "c9b773b5663b0738dbe44521b8424720c761fdf708daf41b2b7598e14a1ae5f2",
+  "fleet/releases/state.js": "b01eda2f4e8d3ea779face5c99219098b9cf7c87610030c70917ee57a880818d",
+  "fleet/releases/wire.js": "479921fdafb2ff01c54437a2e2acfb88e8fca7a674c7a0df1907fa005a9fb9bb",
+  "test/release-state.test.js": "3f6c9a05ef6a234796d9cf565b5bb1df5e48f1467493623b5df36a4b08b58da3",
+  "test/release-wire.test.js": "721156bb29eed31f9338b7df17ff373378aaebb8b3abe6964e5675c7b8d1db88",
+  "fleet/console.js": "8243ddc0c01f897ee2a0048cf57dcd1990515efe781ac7af2811d86896b8ed5e",
+  "fleet/support/broker.js": "20fab8a1607c205bfb3470b73defa013882e37af69e025c9d58fd40826455a9e",
+  "fleet/console.wrangler.example.jsonc": "e8cd6568a09975889a9d77ff6b7652b6d5ca5837db8cdd69fb0255d75de56550",
+  "fleet/support.wrangler.example.jsonc": "ab1562ab2b51b119a59fbec4b761ad9f18979c58a6b0e6520bcb4d54b6d8f3e3",
+  "src/security.js": "d5f6007b5b0dc87abee6b483a4a689ebf284a764a4a403fdd80bcbf8ce050928",
+  "package.json": "bd60b553922499022917072173c831ac66a4a93b13d3518dbdb9960c6107a389"
+ },
+ "tests_new": {
+  "release_state": 5,
+  "release_wire": 9,
+  "mutation_checks": "6 guards removed one at a time each turned a test red (not kept in source)",
+  "release_wire_gaps": 2,
+  "release_wire_gaps_detail": [
+   "release route 415 UNSUPPORTED_MEDIA/UNSUPPORTED_ENCODING and 400 EMPTY_BODY with release tables unchanged",
+   "same-epoch v3 signed in-test with 4 ephemeral non-extractable RSA-PSS 3072 keys (3 root + 1 release; nothing persisted): epoch kept, current advances, v2-verified attestation hidden until re-verified under v3"
+  ]
+ },
+ "not_specifically_tested": [
+  "maximum gold proof through the HTTP door at maximum_now (Console CSRF token encodes 10-digit seconds, frozen); handler-level adoption and reader bound are tested separately"
+ ],
+ "not_accepted": [
+  "real D1 (0018) apply; D1 100-bind limit is asserted by argument count only; ~3 MB single batch for a 32-step adoption is unmeasured against D1 limits; packed json_each correlated guard equivalence on the real engine",
+  "deploy, real bindings, RELEASE_ENABLED=true",
+  "authentic initial root distribution, key ceremony, release signing secret isolation",
+  "DB restore recovery path (held by design §2.9)",
+  "product owner fetch/verify connection, git-bundle-v2 inspection, existing Git owner",
+  "R5b approval/apply/runtime/canary/restore",
+  "real Mac/OpenSSL"
+ ],
+ "source_inventory": "docs/release/source-inventory.json is the R0/R1 historical snapshot and records no later stage; left unchanged (no R4c/R5a key exists to update)",
+ "r5_complete": false,
+ "production_ready": false,
+ "customer_update_enabled": false,
+ "resolved_not_specifically_tested": [
+  "release-route 415/EMPTY_BODY (dedicated test, CSDC-R5A-CENTRAL-GAPS-20261025)",
+  "same-epoch Trust update via a signed version 3 (dedicated test, ephemeral keys)"
+ ]
+}

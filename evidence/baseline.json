@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "origin": "spec-v2-new",
+  "stage": "R0",
+  "recorded_on": "2026-10-22",
+  "commit": null,
+  "git_state": "unborn main; no commit authorized",
+  "spec_sha256": "f7fbbc17fe0607efd28f6ae6262e13f5f0b5b4620b08af076db487c8176cbccd",
+  "tree_sha256": "55b1a229de9c9324a8d99ee6ff7d1e71ac414a0b2f79edde2d861887c905d7d4",
+  "files": {
+    "README.md": "ecc69027b92f9be83b7cc588b14af07445685cf8018193c613c899e173784d79",
+    "contracts/acceptance-tests.json": "5c3f4c96ebd43543ba831e7ae22a460c8e9bd5d5dbd7bf2b1f432048163a6634",
+    "contracts/r0-v1.md": "cc6a16273eef76d3f44b8acb4aa8167ee4fb06e2f57d7b2764c188f198f36b8b",
+    "contracts/review-findings.json": "b2bac51c1d1fbeea9ed08073632fff162b60644bf959ae64684fafa1854d2498",
+    "contracts/v1-vectors.json": "79c511bc0a4c8e0974c9ffa57c63bec9f88bcb7a142bf4350f407766faf057d5",
+    "docs/decisions/0001-new-baseline.md": "d0388853533972145bfc1b06554814699dd008f8290ec909250d16cad4b4fa4d",
+    "docs/design/r0-state-machine.md": "61be1ee15db900416467e879854c4be4cdc0796358023fdd8638ecca7e973c9a",
+    "docs/runbooks/r0-stop.md": "4e9c34141064b6c35c4770e0de2ae6180126b55673459c34003b552607d1263e",
+    "migrations/0001_baseline.sql": "ddf1d74977dfdb39a130f68cd6544592f2298ae0433bca3f2108e5584df2cdf3",
+    "migrations/0002_safety.sql": "a20204b0bf9b81494e8ca5f0fed68167023314166f4661b332de8899b1baec40",
+    "migrations/0003_reconciliation_proofs.sql": "d48802febe9859b6de2292186f72b6d5b89da14dca1c87e72f95dc9db764fc79",
+    "package-lock.json": "5cfca9b7985838f6f01841434588ed63b16efeaf6f92543bf209a9801a164111",
+    "package.json": "ae5c50ab34fe4b363a63a017358971adf8db02f90b1b3fbfba1cc379c919c6fd",
+    "src/cloudflare.js": "1f942acdef5e0ae2a8eb73949a1d51cb6594a0aacd9de7157df3ddcb83947fb4",
+    "src/edge.js": "f988e0b046d69b375c4684b9fb5515f73dc0c2a673be34ecf20e578c71f0c320",
+    "src/index.js": "6e2be10789bc55b0eeaf1c4aad7c262e072c10d27fddb827596c01d0b47f7f54",
+    "src/poller.js": "65737c47e95af7325cf9ef0c9858a8fcff82f87cc754706fb6c0867f9aecafdd",
+    "src/security.js": "d5f6007b5b0dc87abee6b483a4a689ebf284a764a4a403fdd80bcbf8ce050928",
+    "test/contracts.test.js": "1b48e4d5272f7afc2d6687e9b50f9a3734b6d6fef10a437a820b2f7350c99c80",
+    "test/crypto.test.js": "e71b1ee583385cfcb69ece9fd3e26c9b985a07dd5e2459747409438e97230d9e",
+    "test/run_sandbox.py": "47594aaa850ea1ddb9cc865f33163920cfc2f1b64b9eab0a1f69717be6087966",
+    "test/safety.test.js": "facefaff4fc25b93ca6b4c6505719aa94de6040470dfa3111aa951b00445377e",
+    "test/support.js": "b2669edb7b4b79f988b76b16b2568d27dca1fedf46e8459bbaa606e5c9cafdc7",
+    "wrangler.example.jsonc": "7714f1730d5751ffd74960150551ad5ad62379d384d3e8fc4df630f38431b9fc"
+  },
+  "validation": {
+    "synthetic": {
+      "tests": 49,
+      "pass": 49,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "runtime": {
+      "image": "node:22.16.0-bookworm-slim@sha256:048ed02c5fd52e86fda6fbd2f6a76cf0d4492fd6c6fee9e2c463ed5108da0e34",
+      "runtime": "Node v22.16.0",
+      "network": "none",
+      "memory_bytes": 268435456,
+      "tmpfs_bytes": 33554432,
+      "pids": 32,
+      "cpus": 1,
+      "filesystem": "read-only source and root; /tmp tmpfs only",
+      "environment": [
+        "HOME",
+        "LANG",
+        "PATH",
+        "TMPDIR",
+        "TZ"
+      ],
+      "wall_limit_seconds": 90,
+      "exit_code": 0,
+      "command": [
+        "python3",
+        "test/run_sandbox.py"
+      ]
+    },
+    "syntax": {
+      "command": "npm run check",
+      "runtime": "Node v26.12.1",
+      "exit_code": 0
+    }
+  },
+  "historical_compatibility_verified": false,
+  "independent_review": "pending",
+  "real_environment_accepted": false,
+  "enabled": false,
+  "known_limits": [
+    "Original ZIP and historical 11-pass/6-fail artifacts were not provided; this is newly authored.",
+    "Live Cloudflare mutations and authoritative absence are deliberately disabled pending provider/operational acceptance.",
+    "IP-only lease key retained; no tenant-wide reuse or automatic history replacement.",
+    "R1 and later functionality is not implemented or enabled."
+  ]
+}

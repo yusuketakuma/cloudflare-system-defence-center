@@ -1,0 +1,90 @@
+{
+  "schema_version": "sdc.release-results.v1",
+  "stage": "R5a",
+  "scope": "pure closed R5a contracts (Trust, Core/Attestation, State, Plan, observation reducer, mode derivation, plan blockers) and verification-only release signatures (root 2-of-3 chain, bootstrap expected digest, attestation verification)",
+  "recorded_at": "2026-10-24T13:02:17.523393+00:00",
+  "task": "CSDC-R5A-CONTRACT-VERIFY-20261024",
+  "verifier": "Claude",
+  "result": "accepted_local_components_only",
+  "suite": {
+    "runner": "python3 test/run_sandbox.py",
+    "network": "none",
+    "isolation_self_check": "SANDBOX_CONTROLS_PASS",
+    "tests": 1014,
+    "pass": 1014,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "duration_ms": 83206,
+    "wall_limit_seconds": 90,
+    "note": "the full pinned offline CSDC suite now runs at about 83 of the 90 second runner limit; growth will need a runner budget decision before the next large stage",
+    "tap": "test-results/r5a-contract-verify/final.tap",
+    "runtime": "test-results/r5a-contract-verify/final-runtime.json",
+    "source_paths": 191,
+    "tree_sha256": "23050f95fd79af0bc763fc9aafd60097cd270cad814c9cbe1972db3262114ddf",
+    "manifest": "test-results/r5a-contract-verify/source-manifest.json",
+    "source_hashes_unchanged": true,
+    "previous_184_unchanged": true,
+    "new_paths": [
+      "contracts/releases/release-vectors.json",
+      "contracts/releases/release.schema.json",
+      "contracts/releases/signature-vectors.json",
+      "fleet/releases/contracts.js",
+      "fleet/releases/signatures.js",
+      "test/release-contracts.test.js",
+      "test/release-signatures.test.js"
+    ],
+    "AGENTS_md_unchanged": true,
+    "work_slot": "csdc-r5a-contract-verify-suite acquired and released"
+  },
+  "package_check": {
+    "added_modules": [
+      "fleet/releases/contracts.js",
+      "fleet/releases/signatures.js"
+    ],
+    "exit_code": 0
+  },
+  "r5a_sources_sha256": {
+    "fleet/releases/contracts.js": "67ac34811c20ed8441436ef4381390162a142d00fa2f0b1880c6e382a5198416",
+    "fleet/releases/signatures.js": "b8a1bf5487eeb638de690e21a9ed1ba37c179c4f8aeb6b2b5a5b335c74023ffd",
+    "contracts/releases/release.schema.json": "ba6161cb73cc2e77409412e74b4c09ca91bef90504d5b5eca9cf9315a37d763f",
+    "contracts/releases/release-vectors.json": "8d6fd9ddfb445b3a47b96b4359bd88d3d277a6884b2ee2ab9a2a7544ea888381",
+    "contracts/releases/signature-vectors.json": "6c33fb6823f2c784f126b6b6f3be6ab3dd3e9c17882fba100ba22a08f1b31379",
+    "test/release-contracts.test.js": "0e4031b256998f86d74fbf4c2b4a7278de278d8cea76b28c2df0120c7b7b303f",
+    "test/release-signatures.test.js": "36c9ea66556ecd064fd095fd5f637e788effcbe5e320c273623d1170a3382b79",
+    "docs/design/r5a-contract-layout.md": "1dde87791421eb4a1c4987a15d6253c141bb11e84d79d1762222a8696b46244a"
+  },
+  "public_signature_gold_bytes": 993737,
+  "covered_now": [
+    "fixtures and Plan expiry bounds changed after the 110-body development milestone are covered by this full run",
+    "root chain limit 32 includes a known replay; it is a bound, not a 32-step N+1 performance test"
+  ],
+  "reviews": {
+    "wire": "test-results/r5a-wire-review/review.json",
+    "wire_fix_review": "test-results/r5a-wire-review/fix-review.json",
+    "vector_precision": "test-results/r5a-wire-review/vector-precision.json",
+    "signature": "test-results/r5a-signature-review/review-claude.json",
+    "external": {
+      "evidence": "test-results/r5a-external-review/result.json",
+      "runs": 2,
+      "limit": 2,
+      "reviewed_files": 8,
+      "excluded": 0,
+      "findings_initial": 2,
+      "findings_rereview": 0,
+      "post_rereview_changes_independently_reviewed": "test-results/r5a-wire-review/external-fix-review.json"
+    }
+  },
+  "not_accepted": [
+    "download and git-bundle-v2 restricted inspection, fixed commit match and private object isolation in the product",
+    "release signing secret isolation in a real environment",
+    "authentic initial root delivery and key ceremony",
+    "durable anti-rollback state, current CAS and central distribution API",
+    "existing owner connection, apply, runtime verification, canary, restore",
+    "real Mac/OpenSSL verification",
+    "R5b and production"
+  ],
+  "production_ready": false,
+  "deployment_performed": false,
+  "r5_complete": false
+}

@@ -1,0 +1,154 @@
+{
+ "schema_version": "sdc.release-results.v1",
+ "stage": "R5a-real-D1-retry",
+ "task": "CSDC-R5A-REAL-D1-RETRY-20261025",
+ "verifier": "Claude",
+ "recorded_at": "2026-10-25T02:48:20Z",
+ "result": "accepted_sql_batch_layer_on_real_d1",
+ "scope_note": "SQL and batch layer only, through a temporary remote proxy (getPlatformProxy remote binding: a short-lived proxy Worker was uploaded and run as a preview, then disposed). Not the R1 Worker behaviour, real HTTP authorization, product connection, R5b or production acceptance.",
+ "target": {
+  "database": "sdc-fleet-self-test",
+  "uuid": "19bfc855-9d32-4f66-b030-1dbfbd4a0e27",
+  "config": "fleet/deploy/d1-self-test.jsonc",
+  "approval": "same-tab user (direct Cloudflare test on the existing self-test DB; fix 0005 to a D1-compatible form)"
+ },
+ "previous_attempt": {
+  "results": "docs/release/r5a-real-d1-results.json",
+  "kept_unchanged": true,
+  "summary": "0004 applied, 0005 refused (SQLITE_AUTH on the internal _cf_KV scan)"
+ },
+ "compat_fix": {
+  "0005_tenancy.sql": "59f8fd44… -> c08cf1a858198ff03ce40c72cef45930ccfb9b743d56eb04da004148962a8bba",
+  "evidence": [
+   "test-results/r5a-d1-migration-compat/",
+   "test-results/r5a-d1-migration-compat-verify/ (1031/1031, tree 6fb9dd66…)"
+  ]
+ },
+ "pre_run_checks": {
+  "hash_recheck": "test-results/r5a-real-d1-retry/hash-recheck.json (20/20 match incl. new 0005)",
+  "migrations_dir": "test-results/r5a-real-d1-retry/migrations-dir-before.txt (18 files, no 0019)",
+  "d1_migrations_before": "test-results/r5a-real-d1-retry/d1-migrations-before.txt (0001..0004)",
+  "pending_before": "test-results/r5a-real-d1-retry/migrations-list-before.txt (exactly 0005..0018)"
+ },
+ "apply": {
+  "command": "wrangler d1 migrations apply sdc-fleet-self-test --remote -c fleet/deploy/d1-self-test.jsonc (4.151.3, non-interactive, once)",
+  "started_at": "2026-10-25T02:47:33Z",
+  "finished_at": "2026-10-25T02:47:37Z",
+  "exit_code": 0,
+  "output": "test-results/r5a-real-d1-retry/apply-output.txt",
+  "applied": [
+   "0005",
+   "0006",
+   "0007",
+   "0008",
+   "0009",
+   "0010",
+   "0011",
+   "0012",
+   "0013",
+   "0014",
+   "0015",
+   "0016",
+   "0017",
+   "0018"
+  ],
+  "after": {
+   "d1_migrations": "test-results/r5a-real-d1-retry/d1-migrations-after.txt (0001..0018)",
+   "migrations_list": "test-results/r5a-real-d1-retry/migrations-list-after.txt (none pending)",
+   "sqlite_master": "test-results/r5a-real-d1-retry/sqlite-master-after-raw.json (90 tables, 188 indexes, 129 triggers, no _sdc_0005_* residue)",
+   "original_rows": "test-results/r5a-real-d1-retry/table-counts-after-apply.json (all 13 original tables kept; small increases are the concurrent R1 cron)"
+  }
+ },
+ "probe": {
+  "source": "scratchpad r5a-d1-probe/probe.mjs 6d7ebbe0… (accepted in TIMEOUT-REVIEW)",
+  "started_at": "2026-10-25T02:48:05Z",
+  "finished_at": "2026-10-25T02:48:20Z",
+  "exit_code": 0,
+  "stdout": "test-results/r5a-real-d1-retry/probe-stdout.txt (first line is wrangler's 'Establishing remote connection...')",
+  "result": "test-results/r5a-real-d1-retry/probe-result.json (the JSON part of stdout)",
+  "stderr": "test-results/r5a-real-d1-retry/probe-stderr-raw.txt (empty)",
+  "verdict": "pass",
+  "dispatched_batches": 4,
+  "disposed": true,
+  "final": {
+   "release_trust_versions": 0,
+   "release_trust_current": 0,
+   "release_bindings": 0,
+   "release_attestations": 0,
+   "probe_commits": 0,
+   "probe_audits": 0
+  },
+  "probes": [
+   {
+    "name": "p1-32-steps",
+    "expected": "RELEASE_IMMUTABLE",
+    "observed": "RELEASE_IMMUTABLE",
+    "pass": true,
+    "elapsed_ms": 346,
+    "data_writes": 64,
+    "batch_statements": 70,
+    "max_binds": 16,
+    "bound_bytes": 3272907,
+    "max_sql_bytes": 800
+   },
+   {
+    "name": "p2-false-guard",
+    "expected": "SENTINEL",
+    "observed": "SENTINEL",
+    "pass": true,
+    "elapsed_ms": 65,
+    "data_writes": 2,
+    "batch_statements": 8,
+    "max_binds": 16,
+    "bound_bytes": 102538,
+    "max_sql_bytes": 660
+   },
+   {
+    "name": "p3-sequence-trigger",
+    "expected": "RELEASE_TRUST_SEQUENCE",
+    "observed": "RELEASE_TRUST_SEQUENCE",
+    "pass": true,
+    "elapsed_ms": 75,
+    "data_writes": 2,
+    "batch_statements": 7,
+    "max_binds": 16,
+    "bound_bytes": 102792,
+    "max_sql_bytes": 538
+   },
+   {
+    "name": "p4-selection",
+    "expected": "RELEASE_IMMUTABLE",
+    "observed": "RELEASE_IMMUTABLE",
+    "pass": true,
+    "elapsed_ms": 64,
+    "data_writes": 5,
+    "batch_statements": 11,
+    "max_binds": 22,
+    "bound_bytes": 7176,
+    "max_sql_bytes": 4404
+   }
+  ],
+  "workerd": {
+   "before": "test-results/r5a-real-d1-retry/workerd-before.txt (0)",
+   "after": "test-results/r5a-real-d1-retry/workerd-after.txt (0)"
+  }
+ },
+ "accepted_items": [
+  "0001..0018 apply on real D1 (with the compat 0005)",
+  "32-step adoption batch: 64 writes, 70 statements, 3.27 MB bound values, max 16 binds per statement, one transaction rolled back by the intended trigger",
+  "packed json_each currentIs and freshUntil guards, and a false guard storing nothing",
+  "sequential-version trigger inside a batch",
+  "real selectionIs through packed json_each on synthetic rows",
+  "no persistent probe rows in 0018 tables, request_commits or audit_events"
+ ],
+ "not_accepted": [
+  "R1 self-test Worker behaviour on the new schema",
+  "Access/CSRF/membership and global quota paths (probe used globalLimits:false and a synthetic admin guard)",
+  "deploy, RELEASE_ENABLED=true, real keys, R5b 0019",
+  "DB restore recovery"
+ ],
+ "process_note": "the results file and the probe-stdout/probe-result split were written a few minutes after the task finish and the first report message (the first writer failed on the non-JSON first line); no measurement was re-run",
+ "slot": "csdc-r5a-real-d1-retry acquired and released",
+ "production_ready": false,
+ "customer_update_enabled": false
+}

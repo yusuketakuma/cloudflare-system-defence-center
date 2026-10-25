@@ -1,0 +1,58 @@
+{
+  "stage": "R4c-1",
+  "scope": "pure contract component only",
+  "recorded_at": "2026-10-23T10:12:22.374861+00:00",
+  "unit_result": {
+    "tests": 16,
+    "pass": 16,
+    "fail": 0,
+    "skipped": 0
+  },
+  "combined_suite_result": {
+    "tests": 374,
+    "pass": 374,
+    "fail": 0,
+    "skipped": 0
+  },
+  "source_sha256": {
+    "fleet/support/transfer-contracts.js": "68be4c700e678a36484d06f6ebb747f8697be4fd9b2060bc17f5661ee4dc17f9",
+    "contracts/support/artifact-manifest.schema.json": "fcfec4654a1da0caa212194c77a638de4210499a773952123bd1508346eff73f",
+    "test/support-transfer-contracts.test.js": "90151b9a284ab10647d4aec9c2ad7c63b2919c7b5cf2d2038fcad8edf4d07b44"
+  },
+  "combined_candidate": {
+    "file_count": 94,
+    "tree_sha256": "a75e9b2e7cd13bbefcf035e83a1f36c56598edfd6966ede783206343b4bb6369",
+    "tree_hash_algorithm": "SHA-256 of sorted relative path + NUL + hex digest + LF",
+    "source_set_unchanged": true,
+    "source_hashes_unchanged": true
+  },
+  "stage_implementation_complete": false,
+  "stage_synthetic_tested": false,
+  "runtime_integration_complete": false,
+  "real_environment_accepted": false,
+  "customer_enabled": false,
+  "additional_deployment": false,
+  "existing_AGENTS_unchanged": true,
+  "evidence": {
+    "tap": "test-results/r4-contract-components-final.tap",
+    "runtime": "test-results/r4-contract-components-runtime.json",
+    "syntax": "test-results/r4-contract-components-check.txt",
+    "candidate": "test-results/r4-contract-components-candidate.json",
+    "decision": "docs/decisions/0006-support-contract-preparation.md"
+  },
+  "validation_limits": [
+    "Pure metadata parsing/binding tests do not establish authorization, trusted producer registration, atomic persistence or one-time effects.",
+    "Existing R4a routes/signature purposes/common contract bytes remain unchanged; these components are not runtime-connected.",
+    "JSON Schema references and closed shape parity were checked, not a complete JSON Schema engine."
+  ],
+  "implemented": [
+    "Closed manifest/transfer/registration/scope metadata with strict JSON/UTF-8/ASCII tokens",
+    "Registered type/generator/recipient and full scope bindings, per-kind size and 7-day cap",
+    "Fixed transfer identity/digest/size/direction/lifetime, monotonic attempts <=4, no terminal resurrection"
+  ],
+  "remaining": [
+    "Actual registered generators/recipient and typed raw artifact body validation",
+    "Authenticated support routes, private R2 binding and D1 reservation/available CAS",
+    "Case quota and device concurrency, immutable content idempotency, unknown writer reconciliation and deletion proofs"
+  ]
+}

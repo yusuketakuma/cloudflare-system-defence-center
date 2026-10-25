@@ -1,0 +1,495 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:csdc:fleet:tenancy:v1",
+  "title": "Fleet R3 tenancy and lifecycle records",
+  "description": "Document contracts for registered scopes, current role/grant records, the stop body and realm/quota configuration. Select a named profile; this union does not create a generic management API.",
+  "$comment": "These schemas describe existing R3 runtime/DB fields and do not replace current authorization, foreign keys, same-SELECT/CAS guards, consent, expiry or irreversible-operation approval. Future API paths are not implied by permission enumeration.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/registeredScope"
+    },
+    {
+      "$ref": "#/$defs/membership"
+    },
+    {
+      "$ref": "#/$defs/grant"
+    },
+    {
+      "$ref": "#/$defs/stop"
+    },
+    {
+      "$ref": "#/$defs/realmSettings"
+    },
+    {
+      "$ref": "#/$defs/customerRealmConfig"
+    },
+    {
+      "$ref": "#/$defs/quarantineRequest"
+    },
+    {
+      "$ref": "#/$defs/globalQuota"
+    }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "environment": {
+      "type": "string",
+      "pattern": "^[a-z0-9_-]{1,32}$"
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "realmEpoch": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$"
+    },
+    "reference": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$",
+      "description": "Opaque non-PHI reference; not free text, patient data, a file path or URL."
+    },
+    "safeTime": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "role": {
+      "enum": [
+        "operator_owner",
+        "tenant_admin",
+        "support_operator",
+        "auditor"
+      ]
+    },
+    "permission": {
+      "enum": [
+        "fleet.read",
+        "fleet.manage",
+        "inventory.read",
+        "inventory.manage",
+        "audit.read",
+        "export.read",
+        "notification.send",
+        "support.read",
+        "support.operate",
+        "lifecycle.manage"
+      ]
+    },
+    "registeredScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tenant",
+        "installation",
+        "environment"
+      ],
+      "properties": {
+        "tenant": {
+          "$ref": "#/$defs/identifier"
+        },
+        "installation": {
+          "$ref": "#/$defs/identifier"
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
+        },
+        "device": {
+          "$ref": "#/$defs/uuid"
+        }
+      },
+      "description": "Fixed server-resolved scope DTO. It is not a client-controlled tenant authorization request."
+    },
+    "membership": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tenant_id",
+        "issuer",
+        "subject",
+        "role",
+        "active"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "issuer": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "active": {
+          "enum": [
+            0,
+            1
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "const": "operator_owner"
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "properties": {
+              "tenant_id": {
+                "const": "self"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Registered membership record. A role is not a grant; the current verified JWT identity and DB scope grant must also match."
+    },
+    "grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tenant_id",
+        "grant_id",
+        "issuer",
+        "subject",
+        "installation_id",
+        "environment",
+        "scope_kind",
+        "device_id",
+        "permission",
+        "policy_epoch",
+        "realm_epoch",
+        "not_before",
+        "expires_at",
+        "revoked_at",
+        "created_at"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "grant_id": {
+          "type": "string"
+        },
+        "issuer": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "installation_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
+        },
+        "scope_kind": {
+          "enum": [
+            "installation",
+            "device"
+          ]
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permission": {
+          "$ref": "#/$defs/permission"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "realm_epoch": {
+          "$ref": "#/$defs/realmEpoch"
+        },
+        "not_before": {
+          "type": "integer"
+        },
+        "expires_at": {
+          "type": "integer"
+        },
+        "revoked_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created_at": {
+          "type": "integer"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "scope_kind": {
+                "const": "installation"
+              }
+            },
+            "required": [
+              "scope_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "device_id": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "device_id": {
+                "$ref": "#/$defs/uuid"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Registered usable scope-grant record; not a public grant-creation API.",
+      "$comment": "DB/runtime additionally require expires_at > not_before; current time in the grant window; no revoked_at; role/permission compatibility; current policy and realm epochs; and matching registered installation/device/environment foreign keys. The DB grant_id is opaque TEXT, not an invented UUID-only wire requirement."
+    },
+    "stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stop_id",
+        "confirm_tenant",
+        "reason_code",
+        "return_delete_ref",
+        "delete_after"
+      ],
+      "properties": {
+        "stop_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "confirm_tenant": {
+          "$ref": "#/$defs/identifier"
+        },
+        "reason_code": {
+          "enum": [
+            "CONSENT_WITHDRAWN",
+            "SERVICE_TERMINATED"
+          ]
+        },
+        "return_delete_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/reference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delete_after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/safeTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "return_delete_ref": {
+              "type": "null"
+            },
+            "delete_after": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "return_delete_ref": {
+              "$ref": "#/$defs/reference"
+            },
+            "delete_after": {
+              "$ref": "#/$defs/safeTime"
+            }
+          }
+        }
+      ],
+      "description": "Exact five-field tenant stop body after the authenticated console removes its csrf field.",
+      "$comment": "Runtime additionally requires confirm_tenant equal the current registered tenant, a current tenant_admin lifecycle.manage grant, matching contract return_delete_ref, and delete_after not before DB admission time. A stop receipt is not proof that restrictions are absent or data is deleted."
+    },
+    "realmSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "realm_id",
+        "realm_epoch",
+        "initialized",
+        "quarantine",
+        "activated_at"
+      ],
+      "properties": {
+        "realm_id": {
+          "const": 1
+        },
+        "realm_epoch": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "initialized": {
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "quarantine": {
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "activated_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "initialized": {
+                "const": 0
+              }
+            },
+            "required": [
+              "initialized"
+            ]
+          },
+          "then": {
+            "properties": {
+              "realm_epoch": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "realm_epoch": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            }
+          }
+        }
+      ],
+      "description": "realm_settings row constraints. An initialized row can remain quarantined; matching this schema never grants access."
+    },
+    "customerRealmConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "CUSTOMER_ENABLED",
+        "REALM_EPOCH"
+      ],
+      "properties": {
+        "CUSTOMER_ENABLED": {
+          "const": "true"
+        },
+        "REALM_EPOCH": {
+          "$ref": "#/$defs/realmEpoch"
+        }
+      },
+      "description": "Customer-mode configuration subset only, not a serialization of all Worker environment or bindings. External epoch must match the current initialized non-quarantined DB realm; no implicit epoch or customer enablement."
+    },
+    "quarantineRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expected_epoch",
+        "new_epoch",
+        "approval_id"
+      ],
+      "properties": {
+        "expected_epoch": {
+          "$ref": "#/$defs/realmEpoch"
+        },
+        "new_epoch": {
+          "$ref": "#/$defs/realmEpoch"
+        },
+        "approval_id": {
+          "$ref": "#/$defs/uuid"
+        }
+      },
+      "description": "Trusted local operation input; not a public HTTP API.",
+      "$comment": "Runtime additionally requires expected_epoch != new_epoch, env.REALM_EPOCH == new_epoch, a matching prior realm and immutable approval receipt. Replays with another payload are conflicts."
+    },
+    "globalQuota": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "singleton",
+        "day_limit",
+        "month_limit"
+      ],
+      "properties": {
+        "singleton": {
+          "const": 1
+        },
+        "day_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "month_limit": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "description": "Explicit global_request_limits row. No default row or budget is created. Missing row denies customer metered admission; counters are not currency or a billing cap."
+    }
+  }
+}

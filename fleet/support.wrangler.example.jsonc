@@ -1,0 +1,31 @@
+{
+  "name": "sdc-support-broker",
+  "main": "support/broker.js",
+  "compatibility_date": "2026-10-22",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": {
+    "ENVIRONMENT": "self-test",
+    "AUDIENCE": "sdc:self-test",
+    "SUPPORT_HOST": "support.invalid",
+    "CONSOLE_HOST": "console.invalid",
+    "SUPPORT_ENABLED": "false",
+    "RELEASE_ENABLED": "false",
+    "RELEASE_TRUST_ANCHORS": "[]",
+    "RELEASE_APPLY_ENABLED": "false",
+    "RELEASE_APPLY_POLICY": "{\"schema_version\":\"sdc.release.apply-policy.v1\",\"policy_revision\":1,\"owners\":[],\"device_registrations\":[]}",
+    "KEK_ID": "unconfigured"
+  }
+  // Add only the approved primary FLEET_DB binding and exact fixed-host route.
+  // Enable only after R3/R4a acceptance, an external REALM_EPOCH and locally approved public pins.
+  // SUPPORT_PINNED_KEYS is JSON for the approved public SPKI pins, never a URL.
+  // FLEET_KEK and SUPPORT_PRIVATE_KEY are Worker Secrets; SUPPORT_SIGNING_KID selects that key.
+  // R4b also needs distinct SUPPORT_RESTART_PRIVATE_KEY and SUPPORT_RESTART_SIGNING_KID,
+  // plus the approved public SPKI pins in SUPPORT_RESTART_PINNED_KEYS. No R4a key fallback.
+  // R5b apply (default OFF, empty policy) needs its own RELEASE_APPLY_PRIVATE_KEY/RELEASE_APPLY_SIGNING_KID Secrets and
+  // RELEASE_APPLY_PINNED_KEYS; it is an operation-authorization key, never the release or root signing secret.
+  // RELEASE_APPLY_POLICY, the public pins, kid, AUDIENCE, SUPPORT_HOST, CONSOLE_HOST and REALM_EPOCH must equal the Console's
+  // values: the apply authority hash binds them all.
+  // No release/root keys, WAF tokens, R2 bucket, Queue or medical DB bindings.
+}

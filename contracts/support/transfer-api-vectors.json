@@ -1,0 +1,1055 @@
+{
+  "schema_version": "sdc.support.transfer-api-vectors.v1",
+  "description": "Synthetic R4c-1 API vectors; no real tenant, device, key, PHI/PII or log. They prove shape only, not authorization, storage or deployment.",
+  "now": 1792663200000,
+  "positive": [
+    {
+      "name": "Transfer request",
+      "definition": "TransferRequest",
+      "purpose": "transfer-request",
+      "value": {
+        "schema_version": "sdc.support.transfer-request.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "device_to_central",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.diagnostic-report.v1",
+        "generator_id": "mcs.diagnostic-report",
+        "recipient_id": "csdc.support-case",
+        "max_bytes": 1048576,
+        "request_hash": "89b3c375789b3065c8b427dd51193b983ffa73992cc923095a3424d9905094df"
+      }
+    },
+    {
+      "name": "Transfer delivery",
+      "definition": "TransferDelivery",
+      "purpose": "transfer-delivery",
+      "value": {
+        "schema_version": "sdc.support.transfer-delivery.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000008",
+        "artifact_id": "00000000-0000-4000-8000-000000000009",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "central_to_device",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.review-summary.v1",
+        "generator_id": "csdc.support-review",
+        "recipient_id": "mcs.support-viewer",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "size": 200,
+        "request_hash": "4dacd26172ddee2eb3b59467fbe1fd3442b599f80a18843d99508d6085c75e56"
+      }
+    },
+    {
+      "name": "Poll",
+      "definition": "Poll",
+      "value": {
+        "schema_version": "sdc.support.transfer-poll.v1",
+        "poll_id": "00000000-0000-4000-8000-000000000010",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "local_consent_epoch": 1
+      }
+    },
+    {
+      "name": "Prepare",
+      "definition": "Prepare",
+      "value": {
+        "schema_version": "sdc.support.transfer-prepare.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "request_hash": "89b3c375789b3065c8b427dd51193b983ffa73992cc923095a3424d9905094df",
+        "local_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "size": 4096
+      }
+    },
+    {
+      "name": "Status",
+      "definition": "Status",
+      "value": {
+        "schema_version": "sdc.support.transfer-status.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "name": "Fetch",
+      "definition": "Fetch",
+      "value": {
+        "schema_version": "sdc.support.transfer-fetch.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000008",
+        "request_hash": "4dacd26172ddee2eb3b59467fbe1fd3442b599f80a18843d99508d6085c75e56",
+        "local_receipt_id": "00000000-0000-4000-8000-000000000012"
+      }
+    },
+    {
+      "name": "Receipt",
+      "definition": "Receipt",
+      "value": {
+        "schema_version": "sdc.support.transfer-receipt.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000008",
+        "request_hash": "4dacd26172ddee2eb3b59467fbe1fd3442b599f80a18843d99508d6085c75e56",
+        "local_receipt_id": "00000000-0000-4000-8000-000000000012",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "saved_at": 1792663201000
+      }
+    },
+    {
+      "name": "Propose device report",
+      "definition": "Propose",
+      "value": {
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "direction": "device_to_central",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.diagnostic-report.v1",
+        "content": null
+      }
+    },
+    {
+      "name": "Approve",
+      "definition": "Approve",
+      "value": {
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "intent_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    },
+    {
+      "name": "Revoke",
+      "definition": "Revoke",
+      "value": {
+        "revoke_id": "00000000-0000-4000-8000-000000000013",
+        "transfer_id": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "name": "Status response",
+      "definition": "StatusResponse",
+      "value": {
+        "schema_version": "sdc.support.transfer-status-response.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "state": "reconciling",
+        "deny_reason": "revoked",
+        "attempts_used": 2,
+        "max_attempts": 4,
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "size": 4096,
+        "expires_at": 1792665000000,
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "Content response",
+      "definition": "ContentResponse",
+      "value": {
+        "schema_version": "sdc.support.transfer-content-response.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "state": "available",
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "size": 4096,
+        "available_at": 1792663202000,
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "Error",
+      "definition": "ErrorResponse",
+      "value": {
+        "code": "SUPPORT_TRANSFER_DIGEST_MISMATCH",
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "Transfer request same authorized actor",
+      "definition": "TransferRequest",
+      "purpose": "transfer-request",
+      "value": {
+        "schema_version": "sdc.support.transfer-request.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "device_to_central",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.diagnostic-report.v1",
+        "generator_id": "mcs.diagnostic-report",
+        "recipient_id": "csdc.support-case",
+        "max_bytes": 1048576,
+        "request_hash": "428fe5900c4a9fe79b09f713070c739126dc93eabf816bef90bfc44d4c6195e1"
+      }
+    },
+    {
+      "name": "ProposeResponse metadata",
+      "definition": "ProposeResponse",
+      "value": {
+        "code": "transfer_proposed",
+        "transfers": [
+          {
+            "transfer_id": "00000000-0000-4000-8000-000000000001",
+            "artifact_id": "00000000-0000-4000-8000-000000000002",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "direction": "device_to_central",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.diagnostic-report.v1",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved_by": null,
+            "intent_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_hash": null,
+            "approval_id": null,
+            "state": "prepared",
+            "deny_reason": "none",
+            "attempts_used": 0,
+            "max_attempts": 4,
+            "sha256": null,
+            "size": null,
+            "expires_at": 1792665000000,
+            "content_expires_at": 1793268000000,
+            "available_at": null
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "ApproveResponse metadata",
+      "definition": "ApproveResponse",
+      "value": {
+        "code": "transfer_approved",
+        "transfers": [
+          {
+            "transfer_id": "00000000-0000-4000-8000-000000000001",
+            "artifact_id": "00000000-0000-4000-8000-000000000002",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "direction": "device_to_central",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.diagnostic-report.v1",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "intent_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_hash": "428fe5900c4a9fe79b09f713070c739126dc93eabf816bef90bfc44d4c6195e1",
+            "approval_id": "00000000-0000-4000-8000-000000000007",
+            "state": "prepared",
+            "deny_reason": "none",
+            "attempts_used": 0,
+            "max_attempts": 4,
+            "sha256": null,
+            "size": null,
+            "expires_at": 1792665000000,
+            "content_expires_at": 1793268000000,
+            "available_at": null
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "RevokeResponse metadata",
+      "definition": "RevokeResponse",
+      "value": {
+        "code": "transfer_revoked",
+        "transfers": [
+          {
+            "transfer_id": "00000000-0000-4000-8000-000000000001",
+            "artifact_id": "00000000-0000-4000-8000-000000000002",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "direction": "device_to_central",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.diagnostic-report.v1",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved_by": null,
+            "intent_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_hash": null,
+            "approval_id": null,
+            "state": "prepared",
+            "deny_reason": "revoked",
+            "attempts_used": 0,
+            "max_attempts": 4,
+            "sha256": null,
+            "size": null,
+            "expires_at": 1792665000000,
+            "content_expires_at": 1793268000000,
+            "available_at": null
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "ReadResponse metadata",
+      "definition": "ReadResponse",
+      "value": {
+        "code": "transfers_read",
+        "transfers": [
+          {
+            "transfer_id": "00000000-0000-4000-8000-000000000001",
+            "artifact_id": "00000000-0000-4000-8000-000000000002",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "direction": "device_to_central",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.diagnostic-report.v1",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved_by": null,
+            "intent_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_hash": null,
+            "approval_id": null,
+            "state": "prepared",
+            "deny_reason": "none",
+            "attempts_used": 0,
+            "max_attempts": 4,
+            "sha256": null,
+            "size": null,
+            "expires_at": 1792665000000,
+            "content_expires_at": 1793268000000,
+            "available_at": null
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "Explicit transfer policy candidates",
+      "definition": "Policy",
+      "value": {
+        "schema_version": "sdc.support.transfer-policy.v1",
+        "policy_revision": 1,
+        "registrations": [
+          {
+            "direction": "device_to_central",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.diagnostic-report.v1",
+            "generator_id": "mcs.diagnostic-report",
+            "recipient_id": "csdc.support-case",
+            "max_bytes": 1048576
+          },
+          {
+            "direction": "device_to_central",
+            "data_type": "config_excerpt",
+            "payload_schema": "sdc.support.config-excerpt.v1",
+            "generator_id": "mcs.support-profile",
+            "recipient_id": "csdc.support-case",
+            "max_bytes": 16384
+          },
+          {
+            "direction": "central_to_device",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.review-summary.v1",
+            "generator_id": "csdc.support-review",
+            "recipient_id": "mcs.support-viewer",
+            "max_bytes": 16384
+          }
+        ]
+      }
+    }
+  ],
+  "negative": [
+    {
+      "name": "Request without hash",
+      "definition": "TransferRequest",
+      "purpose": "transfer-request",
+      "value": {
+        "schema_version": "sdc.support.transfer-request.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "device_to_central",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.diagnostic-report.v1",
+        "generator_id": "mcs.diagnostic-report",
+        "recipient_id": "csdc.support-case",
+        "max_bytes": 1048576
+      }
+    },
+    {
+      "name": "Request wrong direction",
+      "definition": "TransferRequest",
+      "purpose": "transfer-request",
+      "value": {
+        "schema_version": "sdc.support.transfer-request.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "central_to_device",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.diagnostic-report.v1",
+        "generator_id": "mcs.diagnostic-report",
+        "recipient_id": "csdc.support-case",
+        "max_bytes": 1048576,
+        "request_hash": "133ad85dff59abeb821aaff714059cd377f7768ffe92252cc96683f23c5070ae"
+      }
+    },
+    {
+      "name": "Request unregistered schema",
+      "definition": "TransferRequest",
+      "purpose": "transfer-request",
+      "value": {
+        "schema_version": "sdc.support.transfer-request.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "device_to_central",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.anything.v1",
+        "generator_id": "mcs.diagnostic-report",
+        "recipient_id": "csdc.support-case",
+        "max_bytes": 1048576,
+        "request_hash": "29be1b77376a24ec18283a1dee59e2c0a9f165e70f88cc5bc72dec93c122395e"
+      }
+    },
+    {
+      "name": "Request oversize",
+      "definition": "TransferRequest",
+      "purpose": "transfer-request",
+      "value": {
+        "schema_version": "sdc.support.transfer-request.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "device_to_central",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.diagnostic-report.v1",
+        "generator_id": "mcs.diagnostic-report",
+        "recipient_id": "csdc.support-case",
+        "max_bytes": 1048577,
+        "request_hash": "88fe335de593e7d0d26afdbcd59feea7524011068b138221b2875d34575b9fde"
+      }
+    },
+    {
+      "name": "Request generator swap",
+      "definition": "TransferRequest",
+      "purpose": "transfer-request",
+      "value": {
+        "schema_version": "sdc.support.transfer-request.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "device_to_central",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.diagnostic-report.v1",
+        "generator_id": "csdc.support-review",
+        "recipient_id": "csdc.support-case",
+        "max_bytes": 1048576,
+        "request_hash": "7b0e89c6db49b067d57f57ce3c77cdbf66bbf7a32054506480c86f318e202443"
+      }
+    },
+    {
+      "name": "Request URL field",
+      "definition": "TransferRequest",
+      "purpose": "transfer-request",
+      "value": {
+        "schema_version": "sdc.support.transfer-request.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "device_to_central",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.diagnostic-report.v1",
+        "generator_id": "mcs.diagnostic-report",
+        "recipient_id": "csdc.support-case",
+        "max_bytes": 1048576,
+        "request_hash": "a1a403738062daf11f6fdca6befce54783f84983f6990ab80c0389f83e0765a3",
+        "url": "https://synthetic.invalid"
+      }
+    },
+    {
+      "name": "Request long TTL",
+      "definition": "TransferRequest",
+      "purpose": "transfer-request",
+      "value": {
+        "schema_version": "sdc.support.transfer-request.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500001,
+        "direction": "device_to_central",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.diagnostic-report.v1",
+        "generator_id": "mcs.diagnostic-report",
+        "recipient_id": "csdc.support-case",
+        "max_bytes": 1048576,
+        "request_hash": "e4e082c7c2658dd97a900a2cb51ec36cdaa5bc6fefd3f0e553a6647d04cf1ff0"
+      }
+    },
+    {
+      "name": "Request stale hash",
+      "definition": "TransferRequest",
+      "purpose": "transfer-request",
+      "value": {
+        "schema_version": "sdc.support.transfer-request.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "device_to_central",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.diagnostic-report.v1",
+        "generator_id": "mcs.diagnostic-report",
+        "recipient_id": "csdc.support-case",
+        "max_bytes": 4096,
+        "request_hash": "89b3c375789b3065c8b427dd51193b983ffa73992cc923095a3424d9905094df"
+      }
+    },
+    {
+      "name": "Delivery oversize",
+      "definition": "TransferDelivery",
+      "purpose": "transfer-delivery",
+      "value": {
+        "schema_version": "sdc.support.transfer-delivery.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000008",
+        "artifact_id": "00000000-0000-4000-8000-000000000009",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "central_to_device",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.review-summary.v1",
+        "generator_id": "csdc.support-review",
+        "recipient_id": "mcs.support-viewer",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "size": 16385,
+        "request_hash": "a723b7ecf2d41ae25ef038be9eaa42f24bf3e4f20a6b8d85439593da0f6a1366"
+      }
+    },
+    {
+      "name": "Delivery as request purpose",
+      "definition": "TransferRequest",
+      "purpose": "transfer-request",
+      "value": {
+        "schema_version": "sdc.support.transfer-delivery.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000008",
+        "artifact_id": "00000000-0000-4000-8000-000000000009",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approval_id": "00000000-0000-4000-8000-000000000007",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000,
+        "direction": "central_to_device",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.review-summary.v1",
+        "generator_id": "csdc.support-review",
+        "recipient_id": "mcs.support-viewer",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "size": 200,
+        "request_hash": "4dacd26172ddee2eb3b59467fbe1fd3442b599f80a18843d99508d6085c75e56"
+      }
+    },
+    {
+      "name": "Prepare R2 key",
+      "definition": "Prepare",
+      "value": {
+        "schema_version": "sdc.support.transfer-prepare.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "request_hash": "89b3c375789b3065c8b427dd51193b983ffa73992cc923095a3424d9905094df",
+        "local_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "size": 4096,
+        "key": "support-transfer/x"
+      }
+    },
+    {
+      "name": "Prepare oversize",
+      "definition": "Prepare",
+      "value": {
+        "schema_version": "sdc.support.transfer-prepare.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "request_hash": "89b3c375789b3065c8b427dd51193b983ffa73992cc923095a3424d9905094df",
+        "local_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "size": 1048577
+      }
+    },
+    {
+      "name": "Fetch URL",
+      "definition": "Fetch",
+      "value": {
+        "schema_version": "sdc.support.transfer-fetch.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000008",
+        "request_hash": "4dacd26172ddee2eb3b59467fbe1fd3442b599f80a18843d99508d6085c75e56",
+        "local_receipt_id": "00000000-0000-4000-8000-000000000012",
+        "url": "https://synthetic.invalid"
+      }
+    },
+    {
+      "name": "Propose central without content",
+      "definition": "Propose",
+      "value": {
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "direction": "central_to_device",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.review-summary.v1",
+        "content": null
+      }
+    },
+    {
+      "name": "Propose device with content",
+      "definition": "Propose",
+      "value": {
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "artifact_id": "00000000-0000-4000-8000-000000000002",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "direction": "device_to_central",
+        "data_type": "diagnostic_report",
+        "payload_schema": "sdc.support.diagnostic-report.v1",
+        "content": "{}"
+      }
+    },
+    {
+      "name": "Status response receipt claim",
+      "definition": "StatusResponse",
+      "value": {
+        "schema_version": "sdc.support.transfer-status-response.v1",
+        "transfer_id": "00000000-0000-4000-8000-000000000001",
+        "state": "applied",
+        "deny_reason": "revoked",
+        "attempts_used": 2,
+        "max_attempts": 4,
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "size": 4096,
+        "expires_at": 1792665000000,
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "Error with detail",
+      "definition": "ErrorResponse",
+      "value": {
+        "code": "SUPPORT_TRANSFER_CONFLICT",
+        "request_id": "00000000-0000-4000-8000-000000000014",
+        "detail": "synthetic"
+      }
+    },
+    {
+      "name": "ProposeResponse unknown transfer field",
+      "definition": "ProposeResponse",
+      "value": {
+        "code": "transfer_proposed",
+        "transfers": [
+          {
+            "transfer_id": "00000000-0000-4000-8000-000000000001",
+            "artifact_id": "00000000-0000-4000-8000-000000000002",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "direction": "device_to_central",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.diagnostic-report.v1",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved_by": null,
+            "intent_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_hash": null,
+            "approval_id": null,
+            "state": "prepared",
+            "deny_reason": "none",
+            "attempts_used": 0,
+            "max_attempts": 4,
+            "sha256": null,
+            "size": null,
+            "expires_at": 1792665000000,
+            "content_expires_at": 1793268000000,
+            "available_at": null,
+            "unknown": true
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "ApproveResponse unknown transfer field",
+      "definition": "ApproveResponse",
+      "value": {
+        "code": "transfer_approved",
+        "transfers": [
+          {
+            "transfer_id": "00000000-0000-4000-8000-000000000001",
+            "artifact_id": "00000000-0000-4000-8000-000000000002",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "direction": "device_to_central",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.diagnostic-report.v1",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "intent_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_hash": "428fe5900c4a9fe79b09f713070c739126dc93eabf816bef90bfc44d4c6195e1",
+            "approval_id": "00000000-0000-4000-8000-000000000007",
+            "state": "prepared",
+            "deny_reason": "none",
+            "attempts_used": 0,
+            "max_attempts": 4,
+            "sha256": null,
+            "size": null,
+            "expires_at": 1792665000000,
+            "content_expires_at": 1793268000000,
+            "available_at": null,
+            "unknown": true
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "RevokeResponse unknown transfer field",
+      "definition": "RevokeResponse",
+      "value": {
+        "code": "transfer_revoked",
+        "transfers": [
+          {
+            "transfer_id": "00000000-0000-4000-8000-000000000001",
+            "artifact_id": "00000000-0000-4000-8000-000000000002",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "direction": "device_to_central",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.diagnostic-report.v1",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved_by": null,
+            "intent_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_hash": null,
+            "approval_id": null,
+            "state": "prepared",
+            "deny_reason": "revoked",
+            "attempts_used": 0,
+            "max_attempts": 4,
+            "sha256": null,
+            "size": null,
+            "expires_at": 1792665000000,
+            "content_expires_at": 1793268000000,
+            "available_at": null,
+            "unknown": true
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "ReadResponse unknown transfer field",
+      "definition": "ReadResponse",
+      "value": {
+        "code": "transfers_read",
+        "transfers": [
+          {
+            "transfer_id": "00000000-0000-4000-8000-000000000001",
+            "artifact_id": "00000000-0000-4000-8000-000000000002",
+            "case_id": "00000000-0000-4000-8000-000000000004",
+            "device_id": "00000000-0000-4000-8000-000000000003",
+            "direction": "device_to_central",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.diagnostic-report.v1",
+            "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved_by": null,
+            "intent_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_hash": null,
+            "approval_id": null,
+            "state": "prepared",
+            "deny_reason": "none",
+            "attempts_used": 0,
+            "max_attempts": 4,
+            "sha256": null,
+            "size": null,
+            "expires_at": 1792665000000,
+            "content_expires_at": 1793268000000,
+            "available_at": null,
+            "unknown": true
+          }
+        ],
+        "request_id": "00000000-0000-4000-8000-000000000014"
+      }
+    },
+    {
+      "name": "Policy self-declared registration field",
+      "definition": "Policy",
+      "value": {
+        "schema_version": "sdc.support.transfer-policy.v1",
+        "policy_revision": 1,
+        "registrations": [
+          {
+            "direction": "device_to_central",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.diagnostic-report.v1",
+            "generator_id": "mcs.diagnostic-report",
+            "recipient_id": "csdc.support-case",
+            "max_bytes": 1048576,
+            "registered": true
+          },
+          {
+            "direction": "device_to_central",
+            "data_type": "config_excerpt",
+            "payload_schema": "sdc.support.config-excerpt.v1",
+            "generator_id": "mcs.support-profile",
+            "recipient_id": "csdc.support-case",
+            "max_bytes": 16384
+          },
+          {
+            "direction": "central_to_device",
+            "data_type": "diagnostic_report",
+            "payload_schema": "sdc.support.review-summary.v1",
+            "generator_id": "csdc.support-review",
+            "recipient_id": "mcs.support-viewer",
+            "max_bytes": 16384
+          }
+        ]
+      }
+    },
+    {
+      "name": "Read response unknown wrapper field",
+      "definition": "ReadResponse",
+      "value": {
+        "code": "transfers_read",
+        "transfers": [],
+        "request_id": "00000000-0000-4000-8000-000000000014",
+        "unknown": true
+      }
+    }
+  ]
+}

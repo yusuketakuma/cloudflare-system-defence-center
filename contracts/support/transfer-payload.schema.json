@@ -1,0 +1,335 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "R4c-1 registered transfer payloads",
+  "description": "Closed typed bodies for registered R4c-1 artifacts. Strict UTF-8 JSON without BOM, duplicate or unknown keys, depth<=8; the raw bytes are hashed and stored as received, never re-serialized. Each body must match exactly one registry row (data_type, payload_schema) and its case. No patient data, secrets, paths, URLs, exception text, free text, logs, files, commands or executable content. Rows are synthetic candidates (registered:false) until the owning product registers producer and recipient; shape is not consent, provenance or noncollection proof.",
+  "x-json-max-depth": 8,
+  "x-registry": [
+    {
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.diagnostic-report.v1",
+      "direction": "device_to_central",
+      "max_bytes": 1048576,
+      "generator_id": "mcs.diagnostic-report",
+      "recipient_id": "csdc.support-case",
+      "registered": false
+    },
+    {
+      "data_type": "config_excerpt",
+      "payload_schema": "sdc.support.config-excerpt.v1",
+      "direction": "device_to_central",
+      "max_bytes": 16384,
+      "generator_id": "mcs.support-profile",
+      "recipient_id": "csdc.support-case",
+      "registered": false
+    },
+    {
+      "data_type": "diagnostic_report",
+      "payload_schema": "sdc.support.review-summary.v1",
+      "direction": "central_to_device",
+      "max_bytes": 16384,
+      "generator_id": "csdc.support-review",
+      "recipient_id": "mcs.support-viewer",
+      "registered": false
+    }
+  ],
+  "x-limits": {
+    "report_events": 4096,
+    "event_count_max": 1000000,
+    "duration_max_ms": 86400000,
+    "dropped_max": 1000000,
+    "observed_past_ms": 2592000000,
+    "observed_future_ms": 300000,
+    "findings": 64,
+    "recommendations": 32,
+    "poll_intervals": [
+      30,
+      60
+    ]
+  },
+  "x-number-encoding": "Only plain integer literals are accepted in the raw bytes; exponent or fraction forms (1e0, 1.0) are refused even though JSON Schema cannot distinguish them.",
+  "x-time-bounds": "observed_at/generated_at are null (unknown) or within now-30d..now+5min at the receiver",
+  "$defs": {
+    "UUID": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "ReportEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component",
+        "stage",
+        "code",
+        "severity",
+        "observed_at",
+        "count",
+        "duration_ms"
+      ],
+      "properties": {
+        "component": {
+          "enum": [
+            "runtime",
+            "scheduler",
+            "notification",
+            "connectivity",
+            "update",
+            "storage",
+            "config",
+            "connector"
+          ]
+        },
+        "stage": {
+          "enum": [
+            "startup",
+            "run",
+            "send",
+            "receive",
+            "apply",
+            "verify",
+            "shutdown",
+            "unknown"
+          ]
+        },
+        "code": {
+          "enum": [
+            "TIMEOUT",
+            "UNAVAILABLE",
+            "REJECTED",
+            "INVALID_STATE",
+            "RESOURCE_LIMIT",
+            "PERMISSION_DENIED",
+            "CONFLICT",
+            "INTEGRITY_FAILURE",
+            "CRASH",
+            "UNKNOWN"
+          ]
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "error",
+            "critical"
+          ]
+        },
+        "observed_at": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "duration_ms": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "DiagnosticReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "case_id",
+        "generated_at",
+        "events",
+        "dropped_events",
+        "partial"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.diagnostic-report.v1"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "generated_at": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "events": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/ReportEvent"
+          }
+        },
+        "dropped_events": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "partial": {
+          "type": "boolean"
+        }
+      },
+      "description": "device_to_central, <=1MiB; fixed enums from the ERR event vocabulary."
+    },
+    "ConfigExcerpt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "case_id",
+        "profile_id",
+        "base_revision",
+        "settings"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-excerpt.v1"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "profile_id": {
+          "const": "support-poll"
+        },
+        "base_revision": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "poll_interval_seconds"
+          ],
+          "properties": {
+            "poll_interval_seconds": {
+              "oneOf": [
+                {
+                  "enum": [
+                    30,
+                    60
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "description": "device_to_central, <=16KiB; not a writable configuration and a null base_revision can never be a change base."
+    },
+    "ReviewSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "case_id",
+        "findings",
+        "recommendations"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.review-summary.v1"
+        },
+        "case_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "component",
+              "code",
+              "severity"
+            ],
+            "properties": {
+              "component": {
+                "enum": [
+                  "runtime",
+                  "scheduler",
+                  "notification",
+                  "connectivity",
+                  "update",
+                  "storage",
+                  "config",
+                  "connector"
+                ]
+              },
+              "code": {
+                "enum": [
+                  "TIMEOUT",
+                  "UNAVAILABLE",
+                  "REJECTED",
+                  "INVALID_STATE",
+                  "RESOURCE_LIMIT",
+                  "PERMISSION_DENIED",
+                  "CONFLICT",
+                  "INTEGRITY_FAILURE",
+                  "CRASH",
+                  "UNKNOWN"
+                ]
+              },
+              "severity": {
+                "enum": [
+                  "info",
+                  "warning",
+                  "error",
+                  "critical"
+                ]
+              }
+            }
+          }
+        },
+        "recommendations": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "NO_ACTION",
+              "CHECK_NETWORK",
+              "REENTER_CREDENTIALS_LOCALLY",
+              "RESTART_VIA_APPROVED_FLOW",
+              "UPDATE_TO_RELEASED_VERSION",
+              "CONTACT_SUPPORT"
+            ]
+          }
+        }
+      },
+      "description": "central_to_device, <=16KiB (fits the admin control body); rendered only, never executed or applied."
+    }
+  }
+}

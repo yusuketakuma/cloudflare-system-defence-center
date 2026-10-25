@@ -1,0 +1,380 @@
+--- a/adapters/sdc/inventory.py
++++ b/adapters/sdc/inventory.py
+@@ -27,7 +27,8 @@
+ 
+ 
+ def _version(value):
+-    if not isinstance(value, str) or not 1 <= len(value) <= 128 or not re.fullmatch(r'[vV]?[0-9][A-Za-z0-9.!+_-]*', value):
++    # Public canonical subset only; never strip local/private build labels.
++    if not isinstance(value, str) or not 1 <= len(value) <= 128 or not re.fullmatch(r'(?:[0-9]{1,8}!)?[0-9]{1,8}(?:\.[0-9]{1,8}){0,7}(?:(?:a|b|rc)[0-9]{1,8})?(?:\.post[0-9]{1,8})?(?:\.dev[0-9]{1,8})?', value):
+         raise ValueError('SDC_INVALID_PACKAGE_VERSION')
+     return value
+ 
+--- a/adapters/sdc/storage.py
++++ b/adapters/sdc/storage.py
+@@ -1,6 +1,7 @@
+ """Keep Connector credentials and bounded state outside the repository."""
+ from contextlib import contextmanager
+ import fcntl
++import hashlib
+ import json
+ import os
+ from pathlib import Path
+@@ -94,7 +95,8 @@
+             if self._keychain_account or isinstance(state, dict) and state.get('credential_storage') == 'keychain':
+                 raise ValueError('SDC_CREDENTIAL_STORE_REQUIRED')
+             return None
+-        if not isinstance(marker, dict) or set(marker) != {'schema_version', 'mode', 'account'} or marker['schema_version'] != 'sdc.credential-store.v1' or marker['mode'] != 'keychain':
++        fields = {'schema_version', 'mode', 'account', 'root_fingerprint', 'endpoint_hash'}
++        if not isinstance(marker, dict) or set(marker) != fields or marker['schema_version'] != 'sdc.credential-store.v2' or marker['mode'] != 'keychain':
+             raise ValueError('SDC_CREDENTIAL_STORE_INVALID')
+         try:
+             account = uuid.UUID(marker['account']) if isinstance(marker['account'], str) else None
+@@ -102,8 +104,32 @@
+             account = None
+         if account is None or account.version != 4 or str(account) != marker['account'] or self._keychain_account and self._keychain_account != marker['account']:
+             raise ValueError('SDC_CREDENTIAL_STORE_INVALID')
++        if any(not isinstance(marker[name], str) or not re.fullmatch('[0-9a-f]{64}', marker[name]) for name in ('root_fingerprint', 'endpoint_hash')):
++            raise ValueError('SDC_CREDENTIAL_STORE_INVALID')
++        try:
++            bound = marker['root_fingerprint'] == self._root_fingerprint() and marker['endpoint_hash'] == self._endpoint_hash()
++        except (OSError, ValueError, TypeError):
++            raise ValueError('SDC_CREDENTIAL_STORE_INVALID') from None
++        if not bound:
++            raise ValueError('SDC_CREDENTIAL_STORE_INVALID')
+         self._keychain_account = marker['account']
+         return marker
++
++    @staticmethod
++    def _fingerprint(value):
++        raw = json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')
++        return hashlib.sha256(raw).hexdigest()
++
++    def _root_fingerprint(self):
++        st = os.fstat(self.fd)
++        current = os.stat(self.root, follow_symlinks=False)
++        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o700 or (current.st_dev, current.st_ino) != (st.st_dev, st.st_ino):
++            raise ValueError('SDC_PRIVATE_ROOT_REQUIRED')
++        return self._fingerprint({'path': str(self.root), 'uid': st.st_uid, 'device': st.st_dev, 'inode': st.st_ino})
++
++    def _endpoint_hash(self, value=_MISSING):
++        from .protocol import endpoint
++        return self._fingerprint(endpoint(self._read_file('endpoint.json') if value is _MISSING else value))
+ 
+     @property
+     def customer(self):
+@@ -121,7 +147,9 @@
+             raise ValueError('SDC_NEW_CUSTOMER_ROOT_REQUIRED')
+         if self._read_file('state.json', {}):
+             raise ValueError('SDC_NEW_CUSTOMER_ROOT_REQUIRED')
+-        self._write_file('credential-store.json', {'schema_version': 'sdc.credential-store.v1', 'mode': 'keychain', 'account': str(uuid.uuid4())})
++        endpoint_hash = self._endpoint_hash()
++        self._write_file('credential-store.json', {'schema_version': 'sdc.credential-store.v2', 'mode': 'keychain', 'account': str(uuid.uuid4()),
++                                                 'root_fingerprint': self._root_fingerprint(), 'endpoint_hash': endpoint_hash})
+         self._marker()
+ 
+     def _keychain(self):
+@@ -168,6 +196,8 @@
+         if name == 'credential-store.json':
+             raise ValueError('SDC_CREDENTIAL_STORE_FIXED')
+         marker = self._marker()
++        if name == 'endpoint.json' and marker is not None and self._endpoint_hash(value) != marker['endpoint_hash']:
++            raise ValueError('SDC_CREDENTIAL_STORE_INVALID')
+         if name == 'state.json' and marker is not None:
+             if not isinstance(value, dict):
+                 raise ValueError('SDC_STATE_INVALID')
+--- a/changes/sdc-customer-mode.json
++++ b/changes/sdc-customer-mode.json
+@@ -4,7 +4,7 @@
+   "summary": "mcs connect --customer は顧客用の同意版とKeychainに保存した端末鍵を使い、自社検証用の資格情報を移動・削除せず別領域へ登録します。Keychainがロック中または利用不能なら通信を始めず、平文ファイルへ切り替えません。",
+   "upgrade": "顧客登録には承認済みendpoint.jsonを新しい専用私有領域へ配置し、mcs connect --customer を明示してください。既定は ~/.mcs-security-customer です。既存の自社資格情報や状態がある領域は自動移行しません。接続完了時に単独のConnectorジョブが顧客用領域へ切り替わるため、自社監視へのheartbeat送信は停止します。自社の資格情報とファイルは残ります。登録後の確認・停止・鍵交換は既存サービス設定に記録した領域を使います。Keychainのロック・再起動・ユーザー切替・移行の実機受入と顧客同意が済むまで顧客公開の完了とは扱いません。",
+   "details": [
+-    "0600の保存方式markerを検証し、顧客領域の鍵の読取り・更新・削除を対象Keychain項目だけへ送る。",
++    "0600のv2保存方式markerをrootのpath/owner/device/inodeと承認済みendpoint hashへ束縛し、Keychain前に毎回検証する。コピー・移設・接続先変更・旧v1は自動移行せず元鍵を保持して拒否する。",
+     "保存方式markerが不正・欠落した顧客状態を平文方式へ戻さない。削除後もmarkerと監査に必要なローカル状態を保持する。",
+     "顧客の登録・状態照会・確認は sdc-customer-monitoring-v1 と version-process-status-only を照合し、既存の自社用wire契約を維持する。",
+     "接続確認・停止・鍵交換は現在のcfg.sdc.state_rootを使用し、既存サービス管理の単独ジョブと選択済みPythonを再利用する。"
+--- a/changes/sdc-inventory.json
++++ b/changes/sdc-inventory.json
+@@ -6,7 +6,11 @@
+   "details": [
+     "パッケージをimportせずimportlib.metadataを使い、取得失敗や除外は件数だけを記録する。",
+     "構成の取得時刻、runtime、コード版、完全性、SHA-256を保持し、lockと導入実態の差を別項目で示す。",
+-    "転送用JSONは1ページ16KiB以下、公開パッケージとlock差異を合わせて100件以下に分割する。"
++    "転送用JSONは1ページ16KiB以下、公開パッケージとlock差異を合わせて100件以下に分割する。",
++    "私有buildのlocal suffixや任意文字列版は採取・lock照合・保存snapshotから転送せず、除外件数と不完全状態を残す。版を削って公開版に置換しない。公開version文法は配布元の真正性を証明しない。"
+   ],
+-  "refs": ["adapters/sdc/inventory.py", "tests/adapters/sdc/test_sdc_inventory.py"]
++  "refs": [
++    "adapters/sdc/inventory.py",
++    "tests/adapters/sdc/test_sdc_inventory.py"
++  ]
+ }
+--- /dev/null
++++ b/tests/adapters/sdc/fixtures/inventory-versions.json
+@@ -0,0 +1,29 @@
++{
++  "schema_version": "sdc.inventory.versions.v1",
++  "pattern": "^(?:[0-9]{1,8}!)?[0-9]{1,8}(?:\\.[0-9]{1,8}){0,7}(?:(?:a|b|rc)[0-9]{1,8})?(?:\\.post[0-9]{1,8})?(?:\\.dev[0-9]{1,8})?$(?![\\s\\S])",
++  "max_length": 128,
++  "notice": "Conservative canonical public version syntax only; not proof that a distribution is authentic or publicly released. Local/free suffixes are excluded, never stripped.",
++  "accepted": [
++    "1",
++    "1.2",
++    "1.2.3",
++    "1!2.3.0rc1",
++    "2.0a1",
++    "2.0b2",
++    "1.0.post1",
++    "1.0.dev2",
++    "1.0rc1.post2.dev3"
++  ],
++  "rejected": [
++    "1.0.0+SYNTHETIC_CUSTOMER_ID",
++    "1.0.0-SYNTHETIC_CUSTOMER_ID",
++    "1.0.0_private",
++    "1.0.0+build.1",
++    "v1.2.3",
++    "1.0.0-rc1",
++    "1.0rcSYNTHETIC",
++    "1.0.0\n",
++    "1.0.0+123",
++    "SYNTHETIC_SECRET"
++  ]
++}
+--- a/tests/adapters/sdc/test_sdc_customer.py
++++ b/tests/adapters/sdc/test_sdc_customer.py
+@@ -2,6 +2,7 @@
+ from datetime import datetime, timezone
+ import hashlib
+ import json
++import os
+ import uuid
+ 
+ import pytest
+@@ -125,8 +126,15 @@
+ def test_customer_stores_keychain_before_claim_and_binds_customer_consent(world):
+     store, native, remote, connector = activate(world)
+     marker = store.read('credential-store.json')
+-    assert marker['schema_version'] == 'sdc.credential-store.v1'
++    assert set(marker) == {'schema_version', 'mode', 'account', 'root_fingerprint', 'endpoint_hash'}
++    assert marker['schema_version'] == 'sdc.credential-store.v2'
+     assert marker['mode'] == 'keychain'
++    st = os.fstat(store.fd)
++    root = {'path': str(store.root), 'uid': st.st_uid, 'device': st.st_dev, 'inode': st.st_ino}
++    def canonical_hash(value):
++        return hashlib.sha256(json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')).hexdigest()
++    assert marker['root_fingerprint'] == canonical_hash(root)
++    assert marker['endpoint_hash'] == canonical_hash(CONFIG)
+     assert uuid.UUID(marker['account']).version == 4
+     assert (store.root / 'credential-store.json').stat().st_mode & 0o777 == 0o600
+     assert store.read('state.json')['credential_storage'] == 'keychain'
+@@ -183,6 +191,7 @@
+ 
+ @pytest.mark.parametrize('raw', [b'null', b'{}', b'[]', b'{"mode":"keychain","mode":"file"}',
+     b'{"schema_version":"sdc.credential-store.v1","mode":"file","account":"11111111-1111-4111-8111-111111111111"}',
++    b'{"schema_version":"sdc.credential-store.v1","mode":"keychain","account":"11111111-1111-4111-8111-111111111111"}',
+     b'{"schema_version":"sdc.credential-store.v1","mode":"keychain","account":"not-a-uuid"}'])
+ def test_invalid_marker_rejects_every_access_without_reading_legacy_credential(tmp_path, raw):
+     with Store(tmp_path / 'invalid', create=True, keychain_factory=lambda _: pytest.fail('invalid marker must not call Keychain')) as store:
+@@ -392,3 +401,120 @@
+     assert (store.root / 'state.json').read_bytes() == state
+     assert native.items[account] == credential
+     assert len(remote.calls) == calls
++
++
++def customer_access(store, operation):
++    if operation == 'read':
++        return store.read('credential')
++    if operation == 'write':
++        return store.write('credential', {'key': 'b2' * 32, 'key_id': NEXT_ID})
++    if operation == 'remove':
++        return store.remove_credential()
++    return store.customer
++
++
++@pytest.mark.parametrize('operation', ['read', 'write', 'remove', 'customer'])
++def test_copied_marker_cannot_adopt_another_roots_keychain_account(world, tmp_path, operation):
++    source, native, _, _ = activate(world)
++    original_marker = (source.root / 'credential-store.json').read_bytes()
++    original_items = dict(native.items)
++    target = tmp_path / 'copied-marker'
++    with Store(target, create=True) as empty:
++        empty.write('endpoint.json', CONFIG)
++    marker = target / 'credential-store.json'
++    marker.write_bytes(original_marker)
++    marker.chmod(0o600)
++    native.calls.clear()
++    with Store(target, keychain_factory=lambda _: pytest.fail('copied marker must not instantiate Keychain')) as reopened:
++        with pytest.raises(ValueError, match='^SDC_CREDENTIAL_STORE_INVALID$'):
++            customer_access(reopened, operation)
++    assert native.calls == []
++    assert native.items == original_items
++    assert marker.read_bytes() == original_marker
++    assert (source.root / 'credential-store.json').read_bytes() == original_marker
++    assert not (target / 'credential').exists()
++
++
++@pytest.mark.parametrize('operation', ['read', 'write', 'remove', 'customer'])
++@pytest.mark.parametrize('field,value', [('origin', 'https://changed.invalid'), ('audience', 'sdc:changed'), ('environment', 'changed')])
++def test_changed_endpoint_rejects_keychain_access_and_preserves_all_source_bytes(world, operation, field, value):
++    store, native, _, _ = activate(world)
++    endpoint = store.root / 'endpoint.json'
++    changed = json.dumps({**CONFIG, field: value}).encode()
++    endpoint.write_bytes(changed)
++    marker = (store.root / 'credential-store.json').read_bytes()
++    items = dict(native.items)
++    native.calls.clear()
++    with pytest.raises(ValueError, match='^SDC_CREDENTIAL_STORE_INVALID$'):
++        customer_access(store, operation)
++    assert endpoint.read_bytes() == changed
++    assert (store.root / 'credential-store.json').read_bytes() == marker
++    assert native.calls == [] and native.items == items
++
++
++@pytest.mark.parametrize('field,value', [('origin', 'https://changed.invalid'), ('audience', 'sdc:changed'), ('environment', 'changed')])
++def test_customer_endpoint_update_rejects_scope_change_before_replacing_configuration(world, field, value):
++    store, native, _, _ = activate(world)
++    original = (store.root / 'endpoint.json').read_bytes()
++    marker = (store.root / 'credential-store.json').read_bytes()
++    items = dict(native.items)
++    native.calls.clear()
++    with pytest.raises(ValueError, match='^SDC_CREDENTIAL_STORE_INVALID$'):
++        store.write('endpoint.json', {**CONFIG, field: value})
++    assert (store.root / 'endpoint.json').read_bytes() == original
++    assert (store.root / 'credential-store.json').read_bytes() == marker
++    assert native.calls == [] and native.items == items
++
++
++def test_relocated_customer_root_rejects_both_reopen_and_cached_store(world, tmp_path):
++    store, native, _, _ = activate(world)
++    marker = (store.root / 'credential-store.json').read_bytes()
++    items = dict(native.items)
++    moved = tmp_path / 'relocated-customer'
++    store.root.rename(moved)
++    native.calls.clear()
++    with Store(moved, keychain_factory=lambda _: pytest.fail('relocated root must not instantiate Keychain')) as reopened:
++        with pytest.raises(ValueError, match='^SDC_CREDENTIAL_STORE_INVALID$'):
++            reopened.read('credential')
++    with pytest.raises(ValueError, match='^SDC_CREDENTIAL_STORE_INVALID$'):
++        store.customer
++    assert native.calls == [] and native.items == items
++    assert (moved / 'credential-store.json').read_bytes() == marker
++
++
++def test_customer_reopen_keeps_the_same_root_endpoint_and_account(world):
++    store, native, _, _ = activate(world)
++    marker = (store.root / 'credential-store.json').read_bytes()
++    with Store(store.root, keychain_factory=lambda account: KeychainCredentialStore(account, native=native)) as reopened:
++        reopened.enable_customer()
++        assert reopened.customer
++        assert reopened.read('credential-store.json')['account'] == strict_json(marker)['account']
++        assert reopened.read('credential')['key_id'] == KEY_ID
++    assert (store.root / 'credential-store.json').read_bytes() == marker
++
++
++def test_customer_cached_keychain_never_accepts_a_replaced_account(world):
++    store, native, _, _ = activate(world)
++    store.read('credential')
++    marker_path = store.root / 'credential-store.json'
++    changed = {**strict_json(marker_path.read_bytes()), 'account': str(uuid.uuid4())}
++    marker_path.write_text(json.dumps(changed))
++    marker = marker_path.read_bytes()
++    items = dict(native.items)
++    native.calls.clear()
++    with pytest.raises(ValueError, match='^SDC_CREDENTIAL_STORE_INVALID$'):
++        store.read('credential')
++    assert marker_path.read_bytes() == marker
++    assert native.calls == [] and native.items == items
++
++
++@pytest.mark.parametrize('config', [None, {**CONFIG, 'origin': 'http://unapproved.invalid'}, {**CONFIG, 'audience': 'unapproved/audience'}])
++def test_customer_marker_requires_an_approved_endpoint_before_creation(tmp_path, config):
++    with Store(tmp_path / 'new-customer', create=True, keychain_factory=lambda _: pytest.fail('unapproved endpoint must not instantiate Keychain')) as store:
++        if config is not None:
++            store.write('endpoint.json', config)
++        original = {path.name: path.read_bytes() for path in store.root.iterdir()}
++        with pytest.raises(ValueError, match='^SDC_ENDPOINT_NOT_APPROVED$'):
++            store.enable_customer()
++        assert {path.name: path.read_bytes() for path in store.root.iterdir()} == original
++        assert not (store.root / 'credential-store.json').exists()
+--- a/tests/adapters/sdc/test_sdc_inventory.py
++++ b/tests/adapters/sdc/test_sdc_inventory.py
+@@ -41,9 +41,9 @@
+ 
+ 
+ def test_collects_exact_metadata_and_hash_without_extra_distribution_fields():
+-    dist = Distribution('Synthetic_Public', '1!2.3.0rc1+build.1')
+-    result = collect([dist], lock_entries={'synthetic-public': '1!2.3.0rc1+build.1'})
+-    assert result['packages'] == [{'ecosystem': 'PyPI', 'name': 'synthetic-public', 'version': '1!2.3.0rc1+build.1', 'public': True}]
++    dist = Distribution('Synthetic_Public', '1!2.3.0rc1')
++    result = collect([dist], lock_entries={'synthetic-public': '1!2.3.0rc1'})
++    assert result['packages'] == [{'ecosystem': 'PyPI', 'name': 'synthetic-public', 'version': '1!2.3.0rc1', 'public': True}]
+     assert result['complete'] is True
+     assert result['coverage'] == 'complete'
+     assert result['fetched_at'] == NOW * 1000
+@@ -56,6 +56,34 @@
+     before = result['hash']
+     rehash(result)
+     assert result['hash'] == before
++
++
++@pytest.mark.parametrize('version', ['1.0.0+SYNTHETIC_CUSTOMER_ID', '1.0.0-SYNTHETIC_CUSTOMER_ID'])
++def test_private_build_labels_never_enter_snapshots_lock_differences_or_pages(version):
++    result = collect([Distribution('synthetic-public', version)], lock_entries={'synthetic-public': version})
++    assert result['packages'] == []
++    assert result['excluded_counts']['invalid_metadata'] == 1
++    assert result['complete'] is False and result['coverage'] == 'unknown'
++    assert result['lock_complete'] is False
++    assert 'SYNTHETIC_CUSTOMER_ID' not in json.dumps(result)
++    assert all(b'SYNTHETIC_CUSTOMER_ID' not in raw for raw in inventory_pages(result, SNAPSHOT_ID))
++    valid = collect([Distribution('synthetic-public')], lock_entries={'synthetic-public': version})
++    assert valid['lock_complete'] is False
++    assert 'SYNTHETIC_CUSTOMER_ID' not in json.dumps(valid)
++    valid['packages'][0]['version'] = version
++    rehash(valid)
++    with pytest.raises(ValueError, match='SDC_INVALID_INVENTORY'):
++        inventory_pages(valid, SNAPSHOT_ID)
++
++
++def test_public_version_contract_matches_the_shared_vector():
++    from pathlib import Path
++    vector = json.loads((Path(__file__).parent / 'fixtures' / 'inventory-versions.json').read_text())
++    for version in vector['accepted']:
++        assert inventory._version(version) == version
++    for version in vector['rejected']:
++        with pytest.raises(ValueError, match='SDC_INVALID_PACKAGE_VERSION'):
++            inventory._version(version)
+ 
+ 
+ def test_metadata_reader_never_imports_the_installed_package(tmp_path, monkeypatch):
+--- a/tests/ops/test_sdc_customer_cli.py
++++ b/tests/ops/test_sdc_customer_cli.py
+@@ -305,3 +305,27 @@
+     text = capsys.readouterr()
+     assert '未確認' in text.out
+     assert KEY not in text.out + text.err
++
++
++@pytest.mark.parametrize('command', ['connect', 'connection', 'disconnect', 'rotate-key'])
++def test_copied_customer_marker_is_rejected_before_service_network_or_keychain(world, capsys, command):
++    home, cfg, native, calls, jobs = world
++    source, copied = home / 'source-customer', home / 'copied-customer'
++    seed(source, customer=True, active=True)
++    seed(copied)
++    marker = (source / 'credential-store.json').read_bytes()
++    copied_marker = copied / 'credential-store.json'
++    copied_marker.write_bytes(marker)
++    copied_marker.chmod(0o600)
++    items = dict(native.items)
++    native.calls.clear()
++    cfg['sdc']['state_root'] = str(copied)
++    before = {path.name: path.read_bytes() for path in copied.iterdir()}
++    assert sdc_cli.main([command]) == 1
++    assert calls == [] and jobs == [] and native.calls == []
++    assert native.items == items
++    assert (source / 'credential-store.json').read_bytes() == marker
++    assert all((copied / filename).read_bytes() == content for filename, content in before.items())
++    text = capsys.readouterr()
++    assert '接続操作を完了できませんでした' in text.err
++    assert KEY not in text.out + text.err and str(copied) not in text.out + text.err

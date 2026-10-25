@@ -1,0 +1,438 @@
+{
+  "schema_version": 1,
+  "origin": "spec-v2-new",
+  "historical_id_assignment_verified": false,
+  "notice": "Newly authored individual scenario assignments within the supplied specification groups. Not a recovered original acceptance-tests.json.",
+  "tests": [
+    {
+      "id": "T00",
+      "stage": "R0",
+      "title": "新規互換契約基線",
+      "oracle": "新規11契約を保持。歴史的11試験の再現とは称さない。",
+      "test_name_pattern": "C01|C02|C03|C04|C05|C06|C07|C08|C09|C10|C11",
+      "status": "implemented_not_release_accepted"
+    },
+    {
+      "id": "T01",
+      "stage": "R0",
+      "title": "停止と送信確定",
+      "oracle": "現在の永続modeと追加denyを確定点で検証。取消後のplannedは送信0。",
+      "test_name_pattern": "F01",
+      "status": "implemented_not_release_accepted"
+    },
+    {
+      "id": "T02",
+      "stage": "R0",
+      "title": "source・資産許可",
+      "oracle": "source取消/対象account・list変更後の送信0。",
+      "test_name_pattern": "F02|account/list drift",
+      "status": "implemented_not_release_accepted"
+    },
+    {
+      "id": "T03",
+      "stage": "R0",
+      "title": "await中の期限",
+      "oracle": "事前GET・hash・admission後の送信直前期限を検証。",
+      "test_name_pattern": "F03|synchronous expiry",
+      "status": "implemented_not_release_accepted"
+    },
+    {
+      "id": "T04",
+      "stage": "R0",
+      "title": "結果不明とat-most-once",
+      "oracle": "応答・DB commit結果喪失・実行終了後にADDを再送しない。",
+      "test_name_pattern": "F04|worker loss|receipt DB failure",
+      "status": "implemented_not_release_accepted"
+    },
+    {
+      "id": "T05",
+      "stage": "R0",
+      "title": "解除独立と監査",
+      "oracle": "Queue障害に関係なく解除を先行。必須intent/監査保存失敗なら送信0。",
+      "test_name_pattern": "F05|audit failure",
+      "status": "implemented_not_release_accepted"
+    },
+    {
+      "id": "T06",
+      "stage": "R0",
+      "title": "ID内容衝突と移行",
+      "oracle": "同一source/ID/rawhashだけ重複。内容差・旧hash不明は409で原行不変。",
+      "test_name_pattern": "F06|migrated hashless",
+      "status": "implemented_not_release_accepted"
+    },
+    {
+      "id": "T07",
+      "stage": "R0",
+      "title": "取消競合・重複dispatch・上限",
+      "oracle": "確定点前後、並行実行、ABA、active/daily/unknownの上限を検証。",
+      "test_name_pattern": "cancellation|concurrent dispatch|manual conflict still|daily limit",
+      "status": "implemented_not_release_accepted"
+    },
+    {
+      "id": "T08",
+      "stage": "R0",
+      "title": "解除と不存在証拠",
+      "oracle": "ADD/DELETE receiptを分離。late ADD・unknown DELETE・owner/IP/pagination・不在証拠。",
+      "test_name_pattern": "late ADD|unknown DELETE|foreign edit|incomplete listing|IPv6|nonauthoritative|shared-writer",
+      "status": "implemented_not_release_accepted"
+    },
+    {
+      "id": "T09",
+      "stage": "R1",
+      "title": "登録token期限と再使用",
+      "oracle": "CSPRNG 32 bytes、15分、単回、hash保存、競合/期限切れ/再使用を拒否（正本§09）。",
+      "test_name_pattern": "token and pending expirations|DB admission clock rejects token",
+      "status": "synthetic_cloud_subset_verified_real_acceptance_pending",
+      "evidence": "evidence/r1-cloud-final-synthetic.tap"
+    },
+    {
+      "id": "T10",
+      "stage": "R1",
+      "title": "claimの束縛",
+      "oracle": "claim_idとKを固定し完全一致だけ再送可、別鍵横取りを拒否。",
+      "test_name_pattern": "enrollment is one-use",
+      "status": "synthetic_cloud_subset_verified_real_acceptance_pending",
+      "evidence": "evidence/r1-cloud-final-synthetic.tap"
+    },
+    {
+      "id": "T11",
+      "stage": "R1",
+      "title": "二重確認",
+      "oracle": "管理者fingerprint確認と端末側所属・consent確認を分け両方満たす時だけactive。",
+      "test_name_pattern": "active device limit|lost device confirmation",
+      "status": "synthetic_cloud_subset_verified_real_acceptance_pending",
+      "evidence": "evidence/r1-cloud-final-synthetic.tap"
+    },
+    {
+      "id": "T12",
+      "stage": "R1",
+      "title": "署名scopeと時刻",
+      "oracle": "固定audience/method/exact path/device/key/environment、±300秒、形式制限。",
+      "test_name_pattern": "HMAC binds audience|HMAC matches independent",
+      "status": "synthetic_cloud_subset_verified_real_acceptance_pending",
+      "evidence": "evidence/r1-cloud-final-synthetic.tap"
+    },
+    {
+      "id": "T13",
+      "stage": "R1",
+      "title": "nonceとevent hash",
+      "oracle": "nonce10分・eventhash24時間。再送同一body、衝突409、元row不変。",
+      "test_name_pattern": "nonce reuse|duplicate does not refresh",
+      "status": "synthetic_cloud_subset_verified_real_acceptance_pending",
+      "evidence": "evidence/r1-cloud-final-synthetic.tap"
+    },
+    {
+      "id": "T14",
+      "stage": "R1",
+      "title": "失効と受付競合",
+      "oracle": "primary DBでcommit順を確定。失効後の要求でactiveへ戻さない。",
+      "test_name_pattern": "revocation wins|ingress committed before revocation",
+      "status": "synthetic_cloud_subset_verified_real_acceptance_pending",
+      "evidence": "evidence/r1-cloud-final-synthetic.tap"
+    },
+    {
+      "id": "T15",
+      "stage": "R1",
+      "title": "鍵交換中断とACK喪失",
+      "oracle": "prepare/commit/status、rotation_id固定、retiring最大24時間、別device再登録。",
+      "test_name_pattern": "key rotation resumes|expired prepared key",
+      "status": "synthetic_cloud_subset_verified_real_acceptance_pending",
+      "evidence": "evidence/r1-cloud-final-synthetic.tap"
+    },
+    {
+      "id": "T16",
+      "stage": "R1",
+      "title": "資格情報暗号化",
+      "oracle": "AES-256-GCM、tenant/device/key/environment AAD、復号失敗拒否、秘密非公開。",
+      "test_name_pattern": "crypto AAD|enrollment is one-use",
+      "status": "synthetic_cloud_subset_verified_real_acceptance_pending",
+      "evidence": "evidence/r1-cloud-final-synthetic.tap"
+    },
+    {
+      "id": "T17",
+      "stage": "R1",
+      "title": "厳格なbodyとエラー",
+      "oracle": "16KiB stream、深さ8、未知/重複key・UTF8・media/encoding・非有限数拒否。",
+      "test_name_pattern": "fixed DTO rejects|body size, UTF-8 and content encoding",
+      "status": "synthetic_cloud_subset_verified_real_acceptance_pending",
+      "evidence": "evidence/r1-cloud-final-synthetic.tap"
+    },
+    {
+      "id": "T18",
+      "stage": "R1",
+      "title": "sequence巻戻し",
+      "oracle": "1〜2^53-1永続単調増加、同seq別event/過去seq409、再登録を要求。",
+      "test_name_pattern": "sequence watermark|old sequence is rejected",
+      "status": "synthetic_cloud_subset_verified_real_acceptance_pending",
+      "evidence": "evidence/r1-cloud-final-synthetic.tap"
+    },
+    {
+      "id": "T19",
+      "stage": "R1",
+      "title": "4軸の状態鮮度",
+      "oracle": "登録/通信/観測/プロセスと配備版/実行版を分離、重複で観測時刻を進めない。",
+      "test_name_pattern": "old future and untrusted|latest clock anomaly|console separates registration",
+      "status": "synthetic_cloud_subset_verified_real_acceptance_pending",
+      "evidence": "evidence/r1-cloud-final-synthetic.tap"
+    },
+    {
+      "id": "T20",
+      "stage": "R1",
+      "title": "患者情報の非読取",
+      "oracle": "固定の既存情報源のみを使い患者DB/ブラウザ/通知本文を開かない。",
+      "test_name_pattern": "test_facts_project_only_fixed|test_tick_is_disabled",
+      "status": "local_synthetic_and_source_review_real_acceptance_pending",
+      "test_source": "isolated MCS tests/adapters/sdc/",
+      "evidence": "evidence/r1-mac-final-synthetic.txt"
+    },
+    {
+      "id": "T21",
+      "stage": "R1",
+      "title": "ログ・DTOの漏えい",
+      "oracle": "hostname/ユーザー/path/URL/env/raw例外・本文が送信/監査/画面へ入らない。",
+      "test_name_pattern": "test_cli_failed_claim|test_transport_bounds_and_redacts|test_fixed_dto_allowlist",
+      "status": "local_synthetic_and_source_review_real_acceptance_pending",
+      "test_source": "isolated MCS tests/adapters/sdc/",
+      "evidence": "evidence/r1-mac-final-synthetic.txt"
+    },
+    {
+      "id": "T22",
+      "stage": "R1",
+      "title": "秘密・symlink・所有者",
+      "oracle": "私有0700/0600・上限・nofollow・atomic/fsync・lock、repo外保存。",
+      "test_name_pattern": "test_private_storage|test_private_root_symlink|test_nonblocking_tick_lock|test_oversized_and_hardlinked",
+      "status": "local_synthetic_and_source_review_real_acceptance_pending",
+      "test_source": "isolated MCS tests/adapters/sdc/",
+      "evidence": "evidence/r1-mac-final-synthetic.txt"
+    },
+    {
+      "id": "T23",
+      "stage": "R1",
+      "title": "負荷と業務隔離",
+      "oracle": "CPU p95≤2秒、RSS≤64MiB、24h RSS/FD、5MiB/日、MCS p95悪化≤10%。",
+      "test_name_pattern": null,
+      "status": "implementation_budget_present_real_measurement_pending",
+      "evidence": null
+    },
+    {
+      "id": "T24",
+      "stage": "R1",
+      "title": "offlineとbackoff",
+      "oracle": "HTTP最大1回/tick、timeout10s/60s、5→10→20→30分jitter、最新集約、状態固定。",
+      "test_name_pattern": "test_retry_preserves_event|test_permanent_4xx|test_transient_401",
+      "status": "local_synthetic_and_source_review_real_acceptance_pending",
+      "test_source": "isolated MCS tests/adapters/sdc/",
+      "evidence": "evidence/r1-mac-final-synthetic.txt"
+    },
+    {
+      "id": "T25",
+      "stage": "R1",
+      "title": "停止と撤去",
+      "oracle": "ローカルjob停止がofflineでも完了。中央停止未確認を分け秘密削除は確認付き。",
+      "test_name_pattern": "test_offline_disconnect|test_disconnect_stops_owned|test_explicit_offline_disconnect",
+      "status": "local_synthetic_and_source_review_real_acceptance_pending",
+      "test_source": "isolated MCS tests/adapters/sdc/",
+      "evidence": "evidence/r1-mac-final-synthetic.txt"
+    },
+    {
+      "id": "T26",
+      "stage": "R2",
+      "title": "OSV全queryのpagination",
+      "oracle": "各next_page_tokenを終端まで処理し詳細も取得。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T27",
+      "stage": "R2",
+      "title": "alias・撤回・KEV",
+      "oracle": "元ID/撤回履歴を保持しKEV catalogを検証。過剰な推移統合をしない。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T28",
+      "stage": "R2",
+      "title": "partial/stale",
+      "oracle": "不完全取得・失敗・全件消失でfindingを解決済みにしない。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T29",
+      "stage": "R2",
+      "title": "ecosystem影響判定",
+      "oracle": "正確name/version・適切なecosystem規則、unknownとnot_affectedを分ける。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T30",
+      "stage": "R2",
+      "title": "実runtimeと非公開依存",
+      "oracle": "実環境metadataを使いprivate package/direct_url/path/認証URLを送らない。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T31",
+      "stage": "R3",
+      "title": "越境拒否",
+      "oracle": "API/SQL/cache/export/notification/download/search/R2/承認すべてでA/B拒否。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T32",
+      "stage": "R3",
+      "title": "Keychain実機",
+      "oracle": "lock/ユーザー切替/再起動/移行を受入。平文へfallbackしない。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T33",
+      "stage": "R3",
+      "title": "復元隔離",
+      "oracle": "maintenance quarantine、外部realm_epoch更新、全資格情報suspendと再承認。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T34",
+      "stage": "R3",
+      "title": "契約と撤去",
+      "oracle": "顧客同意/管理者/保持/返却/削除/事故連絡/費用と段階的撤去。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T35",
+      "stage": "R3",
+      "title": "noisy neighbor",
+      "oracle": "端末/顧客/全体の上限、解除・失効・監査を先に維持。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T36",
+      "stage": "R4",
+      "title": "署名用途とvector",
+      "oracle": "RSA-PSS3072 SHA256 salt32、用途鍵分離、Mac/Workers共通vector。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T37",
+      "stage": "R4",
+      "title": "承認と現在許可",
+      "oracle": "顧客同意と担当権限、operation/target/hash/epoch束縛、短寿命grant。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T38",
+      "stage": "R4",
+      "title": "lock後の失効",
+      "oracle": "既存操作lock取得後に現在許可/epoch確認し新規副作用を拒否。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T39",
+      "stage": "R4",
+      "title": "重複とACK消失",
+      "oracle": "operation receipt固定、自動再実行なし、未消費cancel/expired区別。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T40",
+      "stage": "R4",
+      "title": "thread/subprocess終了",
+      "oracle": "所有者が同期仕事の完了まで保持、新規受付停止と終了待ちを分ける。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T41",
+      "stage": "R4",
+      "title": "出力漏えいと禁止操作",
+      "oracle": "固定診断のみ、任意shell/URL/file/sudo/DB復元/患者閲覧不可。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T42",
+      "stage": "R5",
+      "title": "manifest/hash/signature",
+      "oracle": "immutable commit/artifact/lock hash/期限/sequence/互換性を固定。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T43",
+      "stage": "R5",
+      "title": "tag移動とarchive逸脱",
+      "oracle": "digest/hash/署名前に展開実行禁止。絶対/../link/bomb/hook拒否。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T44",
+      "stage": "R5",
+      "title": "plan変化",
+      "oracle": "承認にprecondition hash/版/保守窓を束縛、変化時再計画。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T45",
+      "stage": "R5",
+      "title": "更新中断とDB互換性",
+      "oracle": "既存owner/lock/journal/watchdog、コードrollbackとDB復元を分離。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T46",
+      "stage": "R5",
+      "title": "runtime/canary",
+      "oracle": "実行版/health/再接続/未処理receipt/業務代表処理/24h。unknownで次へ進まない。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T47",
+      "stage": "R6",
+      "title": "trusted IPと遅配",
+      "oracle": "1app/1認証境界、認証観測とapp拒否を分離、既存outboxへ非同期追加。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T48",
+      "stage": "R7",
+      "title": "API/共有NATと誤検知",
+      "oracle": "顧客横断IP制限禁止、ブラウザ経路のみ、pilotと正常ログイン観測gate。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T49",
+      "stage": "R7",
+      "title": "解除独立とdrift",
+      "oracle": "資産付きlease、未知含む上限、非同期反映、残留/手動解除、排他的writer受入。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    },
+    {
+      "id": "T50",
+      "stage": "R8",
+      "title": "SSH期限と画面権限",
+      "oracle": "顧客MFA承認、端末側期限/watchdog、OS互換性、情報取扱い別受入。",
+      "test_name_pattern": null,
+      "status": "not_implemented"
+    }
+  ]
+}

@@ -1,0 +1,311 @@
+TAP version 13
+# SANDBOX_CONTROLS_PASS
+# (node:12) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: C01 health exposes only process response
+ok 1 - C01 health exposes only process response
+  ---
+  duration_ms: 23.398222
+  type: 'test'
+  ...
+# Subtest: C02 unknown and command endpoints are closed
+ok 2 - C02 unknown and command endpoints are closed
+  ---
+  duration_ms: 0.686421
+  type: 'test'
+  ...
+# Subtest: C03 event ingestion requires POST
+ok 3 - C03 event ingestion requires POST
+  ---
+  duration_ms: 0.149451
+  type: 'test'
+  ...
+# Subtest: C04 unsigned request is rejected without persistence
+ok 4 - C04 unsigned request is rejected without persistence
+  ---
+  duration_ms: 4.48313
+  type: 'test'
+  ...
+# Subtest: C05 valid signature persists before accepted acknowledgement
+ok 5 - C05 valid signature persists before accepted acknowledgement
+  ---
+  duration_ms: 7.640332
+  type: 'test'
+  ...
+# Subtest: C06 stale and wrong-key signatures fail
+ok 6 - C06 stale and wrong-key signatures fail
+  ---
+  duration_ms: 4.699243
+  type: 'test'
+  ...
+# Subtest: C07 authenticated unknown fields do not enter storage
+ok 7 - C07 authenticated unknown fields do not enter storage
+  ---
+  duration_ms: 2.631314
+  type: 'test'
+  ...
+# Subtest: C08 duplicate raw event returns saved result without new row
+ok 8 - C08 duplicate raw event returns saved result without new row
+  ---
+  duration_ms: 3.317819
+  type: 'test'
+  ...
+# Subtest: C09 duplicate JSON keys, invalid numbers and depth are rejected
+ok 9 - C09 duplicate JSON keys, invalid numbers and depth are rejected
+  ---
+  duration_ms: 0.373771
+  type: 'test'
+  ...
+# Subtest: C10 IP normalization rejects ambiguous IPv4 and normalizes IPv6
+ok 10 - C10 IP normalization rejects ambiguous IPv4 and normalizes IPv6
+  ---
+  duration_ms: 0.212905
+  type: 'test'
+  ...
+# Subtest: C11 storage failure never acknowledges success or exposes exception text
+ok 11 - C11 storage failure never acknowledges success or exposes exception text
+  ---
+  duration_ms: 3.72388
+  type: 'test'
+  ...
+# SANDBOX_CONTROLS_PASS
+# Subtest: R0 HMAC and raw-body hashing match the independent Python vector
+ok 12 - R0 HMAC and raw-body hashing match the independent Python vector
+  ---
+  duration_ms: 23.835448
+  type: 'test'
+  ...
+# SANDBOX_CONTROLS_PASS
+# (node:34) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: F01 current observe mode denies maintenance dispatch
+ok 13 - F01 current observe mode denies maintenance dispatch
+  ---
+  duration_ms: 8.961011
+  type: 'test'
+  ...
+# Subtest: F02 source removal denies a previously planned ADD
+ok 14 - F02 source removal denies a previously planned ADD
+  ---
+  duration_ms: 1.647118
+  type: 'test'
+  ...
+# Subtest: F03 expiry during external preflight cannot cross admission
+ok 15 - F03 expiry during external preflight cannot cross admission
+  ---
+  duration_ms: 1.351009
+  type: 'test'
+  ...
+# Subtest: F04 accepted ADD followed by response loss is never automatically resent
+ok 16 - F04 accepted ADD followed by response loss is never automatically resent
+  ---
+  duration_ms: 2.37937
+  type: 'test'
+  ...
+# Subtest: F05 Queue failure cannot prevent expired lease removal
+ok 17 - F05 Queue failure cannot prevent expired lease removal
+  ---
+  duration_ms: 25.612351
+  type: 'test'
+  ...
+# Subtest: F06 same source/event ID with different raw body returns 409 and preserves original
+ok 18 - F06 same source/event ID with different raw body returns 409 and preserves original
+  ---
+  duration_ms: 4.298223
+  type: 'test'
+  ...
+# Subtest: R0 cancellation committed before CAS wins over dispatch
+ok 19 - R0 cancellation committed before CAS wins over dispatch
+  ---
+  duration_ms: 1.712656
+  type: 'test'
+  ...
+# Subtest: R0 cancellation after admission preserves in-flight ADD for removal
+ok 20 - R0 cancellation after admission preserves in-flight ADD for removal
+  ---
+  duration_ms: 2.717435
+  type: 'test'
+  ...
+# Subtest: R0 concurrent dispatch admits exactly one ADD intent and one packet
+ok 21 - R0 concurrent dispatch admits exactly one ADD intent and one packet
+  ---
+  duration_ms: 1.967434
+  type: 'test'
+  ...
+# Subtest: R0 audit failure rolls admission back and sends nothing
+ok 22 - R0 audit failure rolls admission back and sends nothing
+  ---
+  duration_ms: 1.77757
+  type: 'test'
+  ...
+# Subtest: R0 receipt DB failure after successful ADD remains unknown and never resends
+ok 23 - R0 receipt DB failure after successful ADD remains unknown and never resends
+  ---
+  duration_ms: 3.188243
+  type: 'test'
+  ...
+# Subtest: R0 synchronous expiry after durable admission prevents packet
+ok 24 - R0 synchronous expiry after durable admission prevents packet
+  ---
+  duration_ms: 3.25049
+  type: 'test'
+  ...
+# Subtest: R0 absent item while ADD pending is not final; late ADD is removed
+ok 25 - R0 absent item while ADD pending is not final; late ADD is removed
+  ---
+  duration_ms: 2.051513
+  type: 'test'
+  ...
+# Subtest: R0 unknown ADD cannot become final absence after removal
+ok 26 - R0 unknown ADD cannot become final absence after removal
+  ---
+  duration_ms: 3.398023
+  type: 'test'
+  ...
+# Subtest: R0 foreign edit makes ownership conflict and prohibits DELETE
+ok 27 - R0 foreign edit makes ownership conflict and prohibits DELETE
+  ---
+  duration_ms: 1.743779
+  type: 'test'
+  ...
+# Subtest: R0 incomplete listing never proves absence or dispatch permission
+ok 28 - R0 incomplete listing never proves absence or dispatch permission
+  ---
+  duration_ms: 10.11149
+  type: 'test'
+  ...
+# Subtest: R0 IPv6 textual variants preserve ownership comparison
+ok 29 - R0 IPv6 textual variants preserve ownership comparison
+  ---
+  duration_ms: 6.578057
+  type: 'test'
+  ...
+# Subtest: R0 source cancellation after ADD retains independent cleanup authority
+ok 30 - R0 source cancellation after ADD retains independent cleanup authority
+  ---
+  duration_ms: 1.857065
+  type: 'test'
+  ...
+# Subtest: R0 migrated hashless event is conservatively rejected without fabricated hash
+ok 31 - R0 migrated hashless event is conservatively rejected without fabricated hash
+  ---
+  duration_ms: 2.384536
+  type: 'test'
+  ...
+# Subtest: R0 nonce cannot authenticate a different signed request
+ok 32 - R0 nonce cannot authenticate a different signed request
+  ---
+  duration_ms: 2.526779
+  type: 'test'
+  ...
+# Subtest: R0 provider follows pagination and cannot treat missing metadata as complete
+ok 33 - R0 provider follows pagination and cannot treat missing metadata as complete
+  ---
+  duration_ms: 0.815664
+  type: 'test'
+  ...
+# Subtest: R0 production defaults cannot add even with a durable enforce policy
+ok 34 - R0 production defaults cannot add even with a durable enforce policy
+  ---
+  duration_ms: 2.615815
+  type: 'test'
+  ...
+# Subtest: R0 worker loss after admission remains reconciliation-only
+ok 35 - R0 worker loss after admission remains reconciliation-only
+  ---
+  duration_ms: 2.105344
+  type: 'test'
+  ...
+# Subtest: R0 DELETE followed by late ADD is not finalized and is removed again
+ok 36 - R0 DELETE followed by late ADD is not finalized and is removed again
+  ---
+  duration_ms: 2.588609
+  type: 'test'
+  ...
+# Subtest: R0 account/list drift after planning denies dispatch
+ok 37 - R0 account/list drift after planning denies dispatch
+  ---
+  duration_ms: 1.413923
+  type: 'test'
+  ...
+# Subtest: R0 manual conflict still consumes the active safety budget
+ok 38 - R0 manual conflict still consumes the active safety budget
+  ---
+  duration_ms: 1.802444
+  type: 'test'
+  ...
+# Subtest: R0 daily limit counts admitted ADDs even after successful removal
+ok 39 - R0 daily limit counts admitted ADDs even after successful removal
+  ---
+  duration_ms: 2.654646
+  type: 'test'
+  ...
+# Subtest: R0 body size, UTF-8 and content encoding are enforced independently of length header
+ok 40 - R0 body size, UTF-8 and content encoding are enforced independently of length header
+  ---
+  duration_ms: 1.55654
+  type: 'test'
+  ...
+# Subtest: R0 unknown DELETE is not retried merely because the same item is still visible
+ok 41 - R0 unknown DELETE is not retried merely because the same item is still visible
+  ---
+  duration_ms: 2.621774
+  type: 'test'
+  ...
+# Subtest: R0 shared-writer or nonauthoritative provider cannot admit an ADD
+ok 42 - R0 shared-writer or nonauthoritative provider cannot admit an ADD
+  ---
+  duration_ms: 1.342676
+  type: 'test'
+  ...
+# Subtest: R0 terminal ADD plus nonauthoritative absence is still unresolved
+ok 43 - R0 terminal ADD plus nonauthoritative absence is still unresolved
+  ---
+  duration_ms: 1.45967
+  type: 'test'
+  ...
+# Subtest: R0 ownership changed after DELETE admission is caught by the final recheck
+ok 44 - R0 ownership changed after DELETE admission is caught by the final recheck
+  ---
+  duration_ms: 1.674533
+  type: 'test'
+  ...
+# Subtest: R0 real provider capability cannot be enabled by the writable environment gate
+ok 45 - R0 real provider capability cannot be enabled by the writable environment gate
+  ---
+  duration_ms: 0.911034
+  type: 'test'
+  ...
+# Subtest: R0 stop and re-enable ABA does not revive the old admission
+ok 46 - R0 stop and re-enable ABA does not revive the old admission
+  ---
+  duration_ms: 1.134313
+  type: 'test'
+  ...
+# Subtest: R0 two actions racing for one daily slot admit at most one ADD
+ok 47 - R0 two actions racing for one daily slot admit at most one ADD
+  ---
+  duration_ms: 1.320553
+  type: 'test'
+  ...
+# Subtest: R0 DELETE audit failure rolls back intent without an external deletion
+ok 48 - R0 DELETE audit failure rolls back intent without an external deletion
+  ---
+  duration_ms: 1.921354
+  type: 'test'
+  ...
+# Subtest: R0 cursor cycles and page failure cannot establish absence
+ok 49 - R0 cursor cycles and page failure cannot establish absence
+  ---
+  duration_ms: 0.530304
+  type: 'test'
+  ...
+1..49
+# tests 49
+# suites 0
+# pass 49
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 310.449332

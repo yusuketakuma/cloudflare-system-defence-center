@@ -1,0 +1,699 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "R4c-2 configuration HTTP API wrappers",
+  "description": "Closed request/response wrappers for the R4c-2 central API (docs/design/r4c-configuration-central.md §3). Every wrapped record is the accepted pure config-wire record; signed records appear only as PS256 envelopes and are never duplicated in plaintext. Raw request body and every response are <=16384 bytes; a response over budget is 503 SUPPORT_CONFIG_RESPONSE_TOO_LARGE, never truncated or reshaped. The HTTP layer alone adds request_id. Shape is not authorization, consent, application or verification.",
+  "x-max-raw-bytes": 16384,
+  "x-max-response-bytes": 16384,
+  "x-json-max-depth": 8,
+  "x-admin-read-max": 20,
+  "x-idempotency": "request receipts bind the SHA-256 of the original raw bytes; whitespace or key-order changes under one ID are 409; CJSON record hashes never replace raw identity",
+  "$defs": {
+    "Envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alg",
+        "kid",
+        "purpose",
+        "payload",
+        "signature"
+      ],
+      "properties": {
+        "alg": {
+          "const": "PS256"
+        },
+        "kid": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "purpose": {
+          "enum": [
+            "config-consent-preview",
+            "config-operation",
+            "config-execution-grant"
+          ]
+        },
+        "payload": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "maxLength": 10923
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{512}$"
+        }
+      }
+    },
+    "PreviewEnvelope": {
+      "description": "Envelope bound to the consent-preview purpose; another config purpose is rejected by shape.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alg",
+        "kid",
+        "purpose",
+        "payload",
+        "signature"
+      ],
+      "properties": {
+        "alg": {
+          "$ref": "#/$defs/Envelope/properties/alg"
+        },
+        "kid": {
+          "$ref": "#/$defs/Envelope/properties/kid"
+        },
+        "purpose": {
+          "const": "config-consent-preview"
+        },
+        "payload": {
+          "$ref": "#/$defs/Envelope/properties/payload"
+        },
+        "signature": {
+          "$ref": "#/$defs/Envelope/properties/signature"
+        }
+      }
+    },
+    "OperationEnvelope": {
+      "description": "Envelope bound to the operation purpose; another config purpose is rejected by shape.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alg",
+        "kid",
+        "purpose",
+        "payload",
+        "signature"
+      ],
+      "properties": {
+        "alg": {
+          "$ref": "#/$defs/Envelope/properties/alg"
+        },
+        "kid": {
+          "$ref": "#/$defs/Envelope/properties/kid"
+        },
+        "purpose": {
+          "const": "config-operation"
+        },
+        "payload": {
+          "$ref": "#/$defs/Envelope/properties/payload"
+        },
+        "signature": {
+          "$ref": "#/$defs/Envelope/properties/signature"
+        }
+      }
+    },
+    "GrantEnvelope": {
+      "description": "Envelope bound to the execution-grant purpose; another config purpose is rejected by shape.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alg",
+        "kid",
+        "purpose",
+        "payload",
+        "signature"
+      ],
+      "properties": {
+        "alg": {
+          "$ref": "#/$defs/Envelope/properties/alg"
+        },
+        "kid": {
+          "$ref": "#/$defs/Envelope/properties/kid"
+        },
+        "purpose": {
+          "const": "config-execution-grant"
+        },
+        "payload": {
+          "$ref": "#/$defs/Envelope/properties/payload"
+        },
+        "signature": {
+          "$ref": "#/$defs/Envelope/properties/signature"
+        }
+      }
+    },
+    "OperationView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "state_revision",
+        "slot_held",
+        "integrity_hold",
+        "cleanup_requested"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "proposed",
+            "approved",
+            "queued",
+            "locally_admitted",
+            "grant_consumed",
+            "applying",
+            "applied",
+            "verified",
+            "failed",
+            "unknown",
+            "restore_pending",
+            "restored",
+            "restore_conflict",
+            "restore_unknown",
+            "expired",
+            "canceled"
+          ]
+        },
+        "state_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "slot_held": {
+          "type": "boolean"
+        },
+        "integrity_hold": {
+          "type": "boolean"
+        },
+        "cleanup_requested": {
+          "type": "boolean"
+        }
+      },
+      "description": "cleanup_requested is a monotonic hint for the original receipt-bound cleanup only; it is not a grant and false is not permission to keep the effect."
+    },
+    "ReportRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "report_id",
+        "outcome_hash",
+        "sequence",
+        "phase",
+        "state"
+      ],
+      "properties": {
+        "report_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        },
+        "outcome_hash": {
+          "$ref": "config-wire.schema.json#/$defs/SHA256"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "phase": {
+          "enum": [
+            "apply",
+            "restore"
+          ]
+        },
+        "state": {
+          "enum": [
+            "applying",
+            "applied",
+            "verified",
+            "failed",
+            "unknown",
+            "restore_pending",
+            "restored",
+            "restore_conflict",
+            "restore_unknown"
+          ]
+        }
+      }
+    },
+    "AcceptRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "control",
+        "receipt"
+      ],
+      "properties": {
+        "control": {
+          "$ref": "config-wire.schema.json#/$defs/Accept"
+        },
+        "receipt": {
+          "$ref": "config-wire.schema.json#/$defs/LocalChangeReceipt"
+        }
+      },
+      "description": "The full local change receipt is mandatory because the pure accept control carries no confirmation time."
+    },
+    "PreviewResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "intent",
+        "approval",
+        "preview",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-preview-response.v1"
+        },
+        "intent": {
+          "$ref": "config-wire.schema.json#/$defs/Intent"
+        },
+        "approval": {
+          "$ref": "config-wire.schema.json#/$defs/Approval"
+        },
+        "preview": {
+          "$ref": "#/$defs/PreviewEnvelope"
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      }
+    },
+    "AcceptResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "acceptance",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-accept-response.v1"
+        },
+        "acceptance": {
+          "$ref": "config-wire.schema.json#/$defs/Acceptance"
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      }
+    },
+    "PollResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "context",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-poll-response.v1"
+        },
+        "context": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "intent",
+                "approval",
+                "acceptance",
+                "operation",
+                "admission"
+              ],
+              "properties": {
+                "intent": {
+                  "$ref": "config-wire.schema.json#/$defs/Intent"
+                },
+                "approval": {
+                  "$ref": "config-wire.schema.json#/$defs/Approval"
+                },
+                "acceptance": {
+                  "$ref": "config-wire.schema.json#/$defs/Acceptance"
+                },
+                "operation": {
+                  "$ref": "#/$defs/OperationEnvelope"
+                },
+                "admission": {
+                  "oneOf": [
+                    {
+                      "$ref": "config-wire.schema.json#/$defs/Admission"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      },
+      "description": "At most the single unresolved operation of the device; preview and local receipt are not repeated."
+    },
+    "AdmitResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "admission",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-admit-response.v1"
+        },
+        "admission": {
+          "$ref": "config-wire.schema.json#/$defs/Admission"
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      }
+    },
+    "GrantResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "admission",
+        "grant",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-grant-response.v1"
+        },
+        "admission": {
+          "$ref": "config-wire.schema.json#/$defs/Admission"
+        },
+        "grant": {
+          "$ref": "#/$defs/GrantEnvelope"
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      }
+    },
+    "ReportResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "operation_id",
+        "receipt_id",
+        "report_id",
+        "outcome_hash",
+        "disposition",
+        "operation",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-report-response.v1"
+        },
+        "operation_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        },
+        "receipt_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        },
+        "report_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        },
+        "outcome_hash": {
+          "$ref": "config-wire.schema.json#/$defs/SHA256"
+        },
+        "disposition": {
+          "enum": [
+            "advanced",
+            "history",
+            "duplicate"
+          ]
+        },
+        "operation": {
+          "$ref": "#/$defs/OperationView"
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      }
+    },
+    "StatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "operation_id",
+        "receipt_id",
+        "report",
+        "operation",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-status-response.v1"
+        },
+        "operation_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        },
+        "receipt_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        },
+        "report": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ReportRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "operation": {
+          "$ref": "#/$defs/OperationView"
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      },
+      "description": "report:null means no report is registered; it is never evidence of non-execution."
+    },
+    "AdminView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "config_profile_id",
+        "base_revision",
+        "changes",
+        "effect_expires_at",
+        "intent_hash",
+        "approval_hash",
+        "operation",
+        "report"
+      ],
+      "properties": {
+        "operation_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        },
+        "config_profile_id": {
+          "enum": [
+            "support-poll"
+          ]
+        },
+        "base_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "config-wire.schema.json#/$defs/Change"
+          }
+        },
+        "effect_expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "intent_hash": {
+          "$ref": "config-wire.schema.json#/$defs/SHA256"
+        },
+        "approval_hash": {
+          "oneOf": [
+            {
+              "$ref": "config-wire.schema.json#/$defs/SHA256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "operation": {
+          "$ref": "#/$defs/OperationView"
+        },
+        "report": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ReportRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ProposeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "intent",
+        "operation",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-propose-response.v1"
+        },
+        "intent": {
+          "$ref": "config-wire.schema.json#/$defs/Intent"
+        },
+        "operation": {
+          "$ref": "#/$defs/OperationView"
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      }
+    },
+    "ApproveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "approval",
+        "operation",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-approve-response.v1"
+        },
+        "approval": {
+          "$ref": "config-wire.schema.json#/$defs/Approval"
+        },
+        "operation": {
+          "$ref": "#/$defs/OperationView"
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      }
+    },
+    "RevokeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "operation_id",
+        "operation",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-revoke-response.v1"
+        },
+        "operation_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        },
+        "operation": {
+          "$ref": "#/$defs/OperationView"
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      }
+    },
+    "ReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "case_id",
+        "device_id",
+        "operations",
+        "request_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "sdc.support.config-read-response.v1"
+        },
+        "case_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        },
+        "device_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        },
+        "operations": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/AdminView"
+          }
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      }
+    },
+    "ErrorResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "request_id"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "SUPPORT_INVALID_CONFIG_CONTRACT",
+            "INVALID_JSON",
+            "INVALID_FIELDS",
+            "BODY_TOO_LARGE",
+            "UNSUPPORTED_MEDIA_TYPE",
+            "UNKNOWN_ROUTE",
+            "UNAUTHENTICATED",
+            "DEVICE_DENIED",
+            "SCOPE_DENIED",
+            "ORIGIN_DENIED",
+            "CSRF_DENIED",
+            "MEMBERSHIP_DENIED",
+            "ACCESS_DENIED",
+            "SUPPORT_SIGNATURE_INVALID",
+            "SUPPORT_SIGNATURE_KEY_DENIED",
+            "SUPPORT_SIGNATURE_SCOPE_DENIED",
+            "SUPPORT_CONFIG_CONFLICT",
+            "SUPPORT_CONFIG_BASE_CONFLICT",
+            "SUPPORT_CONFIG_INTEGRITY_HOLD",
+            "SUPPORT_DEVICE_UNRESOLVED",
+            "STATE_CONFLICT",
+            "REQUEST_LIMIT",
+            "LIMITS_UNAVAILABLE",
+            "GLOBAL_LIMITS_UNAVAILABLE",
+            "KEY_UNAVAILABLE",
+            "CONFIG_UNAVAILABLE",
+            "SUPPORT_CONFIG_POLICY_UNAVAILABLE",
+            "SUPPORT_SIGNING_UNAVAILABLE",
+            "SUPPORT_CONFIG_RESPONSE_TOO_LARGE",
+            "SUPPORT_UNAVAILABLE"
+          ]
+        },
+        "request_id": {
+          "$ref": "config-wire.schema.json#/$defs/UUID"
+        }
+      }
+    }
+  }
+}

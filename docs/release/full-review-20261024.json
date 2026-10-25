@@ -1,0 +1,389 @@
+{
+  "schema_version": "sdc.full-review.v1",
+  "recorded_at": "2026-10-23T23:40:26.598104+00:00",
+  "review_date_jst": "2026-10-24",
+  "scope": "CSDC central implementation; conditional production to current self Cloudflare and one self Mac",
+  "decision": {
+    "local_review_and_required_verification_complete": true,
+    "new_issues_fixed": 4,
+    "production_ready": false,
+    "deployment_performed_in_this_task": false,
+    "reason": "Formal Mac conditions and real performance/fault/recovery acceptance remain unmet; the existing deployment has only fleet migrations 0001-0003.",
+    "production_target_authorized": "existing verification workers.dev environment",
+    "new_paid_resources_authorized": false,
+    "additional_monthly_cost_limit": null,
+    "initial_capabilities": "self monitoring only after applicable gates; WAF/customer/R4 operations remain separately gated"
+  },
+  "coverage": {
+    "runtime_JS": 32,
+    "SQL_migrations": 16,
+    "contract_JSON": 31,
+    "runtime_test_contract_paths": 120,
+    "additional_nonsecret_example_configs": 5,
+    "all_source_paths": 125
+  },
+  "candidate": {
+    "runtime_tree_sha256": "c8b786302c17fb060d86bbd92f77b3e2a9f2ffc0a6332807d401e314f1ad7d75",
+    "runtime_source": "test-results/full-review-20261024-runtime-candidate.json",
+    "all_source_tree_sha256": "9597f9d1cac715f67f7530510ffc36f40b370f55feb597d5be5d5bd17976d57f",
+    "all_source": "test-results/full-review-20261024-final-source.json",
+    "final_integrity": "test-results/full-review-20261024-final-integrity.json",
+    "changed_files_from_555_candidate": [
+      "contracts/acceptance-tests.json",
+      "contracts/fleet/inventory.schema.json",
+      "fleet/console.js",
+      "fleet/notifications.js",
+      "fleet/support/restarts.js",
+      "test/console.test.js",
+      "test/inventory.test.js",
+      "test/notifications.test.js",
+      "test/support-restarts.test.js",
+      "fleet/support.wrangler.example.jsonc"
+    ],
+    "AGENTS_sha256": "489ad7ad8a6a9a00814ddfd90d7bdef77bb3c29b1a081b913d963badcb4ab7e3",
+    "unborn_repository_preserved": true,
+    "migration_changes": false,
+    "R1_R4_wire_and_signature_vectors_changed": false,
+    "R2_inventory_schema_changed": true,
+    "acceptance_T27_description_only_changed": true
+  },
+  "fixes": [
+    {
+      "id": "REV-01",
+      "change": "Current operator_owner at self authorization commit",
+      "old_source_reproduced": true,
+      "red": {
+        "tap": "test-results/full-review-auth-red.tap",
+        "runtime": "test-results/full-review-auth-red-runtime.json",
+        "counts": {
+          "tests": 34,
+          "pass": 33,
+          "fail": 1,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      "green": {
+        "tap": "test-results/full-review-auth-green.tap",
+        "runtime": "test-results/full-review-auth-green-runtime.json",
+        "counts": {
+          "tests": 35,
+          "pass": 35,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      "final_suite_passed": true
+    },
+    {
+      "id": "REV-02",
+      "change": "Exact state/envelope snapshot CAS on restart poll publication",
+      "old_source_reproduced": true,
+      "red": {
+        "tap": "test-results/full-review-poll-red.tap",
+        "runtime": "test-results/full-review-poll-red-runtime.json",
+        "counts": {
+          "tests": 34,
+          "pass": 33,
+          "fail": 1,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      "green": {
+        "tap": "test-results/full-review-poll-green.tap",
+        "runtime": "test-results/full-review-poll-green-runtime.json",
+        "counts": {
+          "tests": 36,
+          "pass": 36,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      "final_suite_passed": true
+    },
+    {
+      "id": "REV-03",
+      "change": "Notification admission conflict counted as partial",
+      "old_source_reproduced": true,
+      "red": {
+        "tap": "test-results/full-review-notice-red.tap",
+        "runtime": "test-results/full-review-notice-red-runtime.json",
+        "counts": {
+          "tests": 34,
+          "pass": 33,
+          "fail": 1,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      "green": {
+        "tap": "test-results/full-review-notice-green.tap",
+        "runtime": "test-results/full-review-notice-green-runtime.json",
+        "counts": {
+          "tests": 35,
+          "pass": 35,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      "final_suite_passed": true
+    },
+    {
+      "id": "REV-04",
+      "change": "Canonical inventory name constraints match existing runtime",
+      "old_source_reproduced": true,
+      "red": {
+        "tap": "test-results/full-review-schema-red.tap",
+        "runtime": "test-results/full-review-schema-red-runtime.json",
+        "counts": {
+          "tests": 34,
+          "pass": 33,
+          "fail": 1,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      "green": {
+        "tap": "test-results/full-review-schema-green.tap",
+        "runtime": "test-results/full-review-schema-green-runtime.json",
+        "counts": {
+          "tests": 34,
+          "pass": 34,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      "final_suite_passed": true
+    }
+  ],
+  "validation": {
+    "full_offline_suite": {
+      "tests": 559,
+      "pass": 559,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "command": [
+        "python3",
+        "test/run_sandbox.py"
+      ],
+      "tap": "test-results/full-review-20261024-final.tap",
+      "runtime": "test-results/full-review-20261024-final-runtime.json",
+      "source_before_after_match": true
+    },
+    "syntax": {
+      "command": "npm run check",
+      "exit_code": 0,
+      "artifact": "test-results/full-review-20261024-check.txt"
+    },
+    "local_builds": {
+      "console": {
+        "config": "fleet/console.wrangler.example.jsonc",
+        "dry_run": true,
+        "exit_code": 0,
+        "artifact": "test-results/full-review-build-console.txt",
+        "uploaded": false
+      },
+      "broker": {
+        "config": "fleet/support.wrangler.example.jsonc",
+        "dry_run": true,
+        "exit_code": 0,
+        "artifact": "test-results/full-review-build-broker.txt",
+        "uploaded": false
+      },
+      "ingest": {
+        "config": "fleet/ingest.wrangler.example.jsonc",
+        "dry_run": true,
+        "exit_code": 0,
+        "artifact": "test-results/full-review-build-ingest.txt",
+        "uploaded": false
+      }
+    },
+    "focused_run_note": "Selected TAP counts also include nonmatching test modules; these are not all new scenarios.",
+    "schema_red_evidence_copy_note": "Red test exited 1 as expected. A wrapper initially used the wrong runtime-artifact filename; the existing runtime artifact was then copied correctly without rerunning the test."
+  },
+  "independent_review": {
+    "native_scopes": [
+      "R0 safety and provider boundaries",
+      "Fleet current auth/tenant separation/lifecycle by Claude",
+      "R4 operation/grant/receipt/signature boundaries"
+    ],
+    "Claude_delta": {
+      "work_id": "CSDC-FULL-REVIEW-DELTA-20261024",
+      "state": "done",
+      "scope": "Console self owner commit guard and regression; two files",
+      "execution_reused": true
+    },
+    "CodeRabbit": {
+      "rounds": 2,
+      "maximum_rounds": 2,
+      "additional_service_review_run": false,
+      "first_summary": "test-results/full-review-20261024-coderabbit-summary.json",
+      "final_summary": "test-results/full-review-20261024-coderabbit-final-summary.json",
+      "final_baseline": "e02e5b599bf6e7a5742103eaac873e0dce3c615c",
+      "final_head": "f7094f2d0e93c70de1ec5004cf4afe76043fdd3b",
+      "final_exit_code": 0,
+      "final_status": "review_completed",
+      "final_outcome": "completed",
+      "coverage": {
+        "expected_files": 125,
+        "service_reviewed_files": 125,
+        "computed_unreviewed_file_count": 0,
+        "unreviewed_files": [],
+        "unexpected_reviewed_files": [],
+        "reviewed_file_set_matches_whitelist": true,
+        "service_unreviewedFileCount_present": false
+      },
+      "raw_final_findings": 6,
+      "final_source_tree_before_schema_delta": "9712abe27986c1f5a8d4f6e7a5b1c2059bb61ce6bd323c8f48430423f2301248",
+      "classification": [
+        {
+          "count": 2,
+          "decision": "retained known limitations; R0 disabled",
+          "issues": "IP primary-key reuse and releaseSweep fairness; historical migration/data not deleted"
+        },
+        {
+          "count": 1,
+          "decision": "not adopted",
+          "issues": "Late null-content R4a fixed state is explicitly allowed for the same consumed receipt; R4b causal outcome requirements do not replace it."
+        },
+        {
+          "count": 2,
+          "decision": "not adopted",
+          "issues": "Typed validation precedes cryptographic authentication; existing signature-boundary 401 classification is intentional and covered by existing tests. No untrusted expiry payload is used to return a trusted 409."
+        },
+        {
+          "count": 1,
+          "decision": "fixed in post-service delta",
+          "issues": "inventory schema name constraint"
+        }
+      ]
+    },
+    "post_service_delta": {
+      "reviewer": "independent Codex subagent /root/receipt_status",
+      "mode": "read-only; no test rerun",
+      "result": "no issue found in the two-file post-service delta",
+      "files_sha256": {
+        "contracts/fleet/inventory.schema.json": "1993f96ae3b35a72b8cd1ef86b1d322d2b41e3e71cacd13a951fe8c58cd88d24",
+        "test/inventory.test.js": "83e05a8bb5981ca954e545cb9e55848be09762e06a992b7123be148b701ee669"
+      },
+      "normalized_unified_diff_sha256": "614f06c721e8e183e1856a89bf936f1a8441cce769c30718911abd08a72c8228",
+      "scope": "two name patterns plus one runtime/schema agreement test; runtime unchanged"
+    }
+  },
+  "known_limits": [
+    {
+      "area": "R0",
+      "limits": [
+        "IP-only primary key prevents terminal reuse and cross-account/list duplicate IP",
+        "releaseSweep LIMIT 100/expiry ordering can delay newer unresolved leases"
+      ],
+      "enabled": false,
+      "source": "docs/runbooks/r0-stop.md"
+    },
+    {
+      "area": "multi-installation customer lifecycle",
+      "limits": [
+        "Stop/retention require a single installation and fail closed otherwise; initial self-one-device unaffected."
+      ]
+    },
+    {
+      "area": "destruction policy",
+      "limits": [
+        "Content/secrets removed under current rules; metadata/outbox retention requires customer contract clarification, no unauthorized purge."
+      ]
+    },
+    {
+      "area": "Access availability",
+      "limits": [
+        "Per-request JWKS fetch, timeout and fail-closed behavior; real load acceptance pending."
+      ]
+    }
+  ],
+  "current_environment": {
+    "ingest_version": "20db6ab3-8b1c-4d7e-b8bf-8165ad738710",
+    "console_version": "4c340f5f-bf07-45e8-a7ad-00f1d9677be9",
+    "deployment_evidence": [
+      "test-results/full-review-current-ingest.json",
+      "test-results/full-review-current-console.json"
+    ],
+    "migrations_evidence": "test-results/full-review-current-migrations.json",
+    "applied_fleet_migrations": [
+      "0001_fleet.sql",
+      "0002_request_limits.sql",
+      "0003_observation_axes.sql"
+    ],
+    "FileVault": {
+      "checked_at": "2026-10-23T23:33:58.935073+00:00",
+      "command": [
+        "fdesetup",
+        "status"
+      ],
+      "exit_code": 0,
+      "output": "FileVault is Off.",
+      "enabled": false
+    },
+    "unauthenticated_health": {
+      "console": 403,
+      "ingest": 403,
+      "refusal_layer": "unknown",
+      "evidence": "test-results/full-review-public-boundary.json"
+    },
+    "Mac_preparation_guide": "docs/runbooks/mac-production-preparation.md",
+    "OS_encryption_or_user_changes_performed": false
+  },
+  "product_owner_evidence": {
+    "source": "MCS owner messages; not independently executed here",
+    "Wave19": {
+      "message_id": "3bb9cdac562c42c0971c270fb0ca1734",
+      "code_snapshot": "e4cb0652",
+      "targeted_pass": 2244,
+      "failed": 0,
+      "skipped": 0,
+      "CodeRabbit": "14/14 completed; findings 0",
+      "same_alive_components_locally_accepted": true,
+      "causal_exit_launch_evidence_available": false,
+      "real_enablement": false
+    },
+    "Wave20": {
+      "message_id": "bc41f437265b42ddaa32e773a8cde7fa",
+      "targeted_pass": 1518,
+      "CodeRabbit": "11/11; findings 0",
+      "final_Claude_review_reported_pending": true,
+      "initial_binding_and_cli_caller_pending": true
+    },
+    "authentic_origin_pins_and_initial_root_provision_complete": false,
+    "provision_response_id": "53aa11d287334e52916b2eea68754954",
+    "R2_schema_notice_id": "aec3a6b2d7444a299ad2fa841c4dd28e",
+    "R2_schema_notice_state_at_send": "queued; not received or adopted evidence"
+  },
+  "unverified": [
+    "Real Cloudflare later migration/fault/restore acceptance",
+    "Current authenticated Access/MFA/all public hosts and billing controls",
+    "Same candidate Mac CPU/RSS/FD/bytes and non-PHI business latency measurements",
+    "Real key rotation/revoke/offline/removal/restore acceptance",
+    "Genuine initial R4 pin/provision distribution and product causal restart evidence",
+    "Unimplemented R4c transfers/R2 storage and later-stage functionality"
+  ],
+  "traceability_preserved": {
+    "requirements": 139,
+    "acceptance_scenarios": 69,
+    "findings": 24,
+    "normative_chapters": 41
+  },
+  "production_gate_source": "docs/release/production-gates.json"
+}

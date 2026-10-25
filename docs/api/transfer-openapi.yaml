@@ -1,0 +1,973 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "System Defense Center R4c-1 Transfer API",
+    "version": "0.1.0-draft",
+    "description": "Central-only R4c-1 contract candidate (ADR-0013); not deployment, R2 bucket, key issuance or customer enablement. Fixed SUPPORT_HOST, POST only, no query/redirect/proxy, no Range/compression, no-store, no presigned or public URL. R4a/R4b routes and wires are unchanged."
+  },
+  "servers": [
+    {
+      "url": "https://support.invalid",
+      "description": "Synthetic placeholder for the preapproved SUPPORT_HOST."
+    }
+  ],
+  "paths": {
+    "/v2/support/transfers/poll": {
+      "post": {
+        "operationId": "TransferPoll",
+        "summary": "TransferPoll",
+        "description": "Return at most one signed transfer-request or transfer-delivery for the current case and local consent.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/Poll"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed response including request_id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/PollResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "401": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "403": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "413": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "503": {
+            "$ref": "#/components/responses/TransferError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/support/transfers/prepare": {
+      "post": {
+        "operationId": "TransferPrepare",
+        "summary": "TransferPrepare",
+        "description": "Reserve the transfer, server-generated key, attempt budget and case quota in one D1 CAS before any content.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/Prepare"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed response including request_id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/PrepareResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "401": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "403": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "413": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "503": {
+            "$ref": "#/components/responses/TransferError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/support/transfers/content/{transfer_id}": {
+      "post": {
+        "operationId": "TransferContent",
+        "summary": "TransferContent",
+        "description": "Exact artifact bytes; the declared X-SDC-Content-SHA256 is the HMAC body-hash field and is authenticated before reading. transfer_id is in the HMAC-signed path, never an unsigned header.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCContentSHA256"
+          },
+          {
+            "name": "transfer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Registered payload body; see transfer-payload.schema.json."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Only after the D1 available CAS.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/ContentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "401": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "403": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "413": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "503": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "408": {
+            "$ref": "#/components/responses/TransferError"
+          }
+        },
+        "x-max-raw-bytes": 1048576
+      }
+    },
+    "/v2/support/transfers/status": {
+      "post": {
+        "operationId": "TransferStatus",
+        "summary": "TransferStatus",
+        "description": "Metadata only; reconciling/unknown is never reported as available or deleted.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/Status"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed response including request_id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/StatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "401": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "403": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "413": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "503": {
+            "$ref": "#/components/responses/TransferError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/support/transfers/fetch": {
+      "post": {
+        "operationId": "TransferFetch",
+        "summary": "TransferFetch",
+        "description": "Exact central artifact bytes after current authorization; no URL.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/Fetch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact artifact bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-SDC-Content-SHA256": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Registered central payload; see transfer-payload.schema.json."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "401": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "403": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "413": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "503": {
+            "$ref": "#/components/responses/TransferError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/v2/support/transfers/receipt": {
+      "post": {
+        "operationId": "TransferReceipt",
+        "summary": "TransferReceipt",
+        "description": "Record the product owner durable save; not application or verification.",
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCSignature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/Receipt"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed response including request_id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/ReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "401": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "403": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "413": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "503": {
+            "$ref": "#/components/responses/TransferError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/support/transfers/propose": {
+      "post": {
+        "operationId": "TransferPropose",
+        "summary": "TransferPropose",
+        "description": "case.operate requester proposes one registered transfer.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/Propose"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed Console HTTP response including request_id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/ProposeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "401": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "403": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "413": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "503": {
+            "$ref": "#/components/responses/TransferError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/support/transfers/approve": {
+      "post": {
+        "operationId": "TransferApprove",
+        "summary": "TransferApprove",
+        "description": "A case.approve approver binds the exact intent hash; requester and approver authority are checked independently and may belong to the same person.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/Approve"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed Console HTTP response including request_id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/ApproveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "401": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "403": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "413": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "503": {
+            "$ref": "#/components/responses/TransferError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/support/transfers/revoke": {
+      "post": {
+        "operationId": "TransferRevoke",
+        "summary": "TransferRevoke",
+        "description": "Monotonic revoke; in-flight storage keeps reconciling and GC, never becomes available.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/Revoke"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed Console HTTP response including request_id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/RevokeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "401": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "403": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "413": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "503": {
+            "$ref": "#/components/responses/TransferError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/support/transfers/read": {
+      "post": {
+        "operationId": "TransferRead",
+        "summary": "TransferRead",
+        "description": "case.read metadata list for one case.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/CaseRead"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed Console HTTP response including request_id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/ReadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "401": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "403": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "413": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "503": {
+            "$ref": "#/components/responses/TransferError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    },
+    "/admin/v1/support/transfers/artifact": {
+      "post": {
+        "operationId": "TransferArtifactRead",
+        "summary": "TransferArtifactRead",
+        "description": "case.read exact bytes after full-body digest recheck and current authorization; no URL.",
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/ArtifactRead"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact registered artifact JSON bytes; no Console response wrapper or request_id in the body.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-SDC-Content-SHA256": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "../../contracts/support/transfer-payload.schema.json#/$defs/DiagnosticReport"
+                    },
+                    {
+                      "$ref": "../../contracts/support/transfer-payload.schema.json#/$defs/ConfigExcerpt"
+                    },
+                    {
+                      "$ref": "../../contracts/support/transfer-payload.schema.json#/$defs/ReviewSummary"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "401": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "403": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "413": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "415": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TransferError"
+          },
+          "503": {
+            "$ref": "#/components/responses/TransferError"
+          }
+        },
+        "x-max-raw-bytes": 16384
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "DeviceHMAC": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-SDC-Signature",
+        "description": "Existing SDC-HMAC-v1."
+      },
+      "AccessJWT": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Cf-Access-Jwt-Assertion",
+        "description": "Existing Access JWT plus CSRF on writes."
+      }
+    },
+    "parameters": {
+      "XSDCDevice": {
+        "name": "X-SDC-Device",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        }
+      },
+      "XSDCKeyID": {
+        "name": "X-SDC-Key-ID",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        }
+      },
+      "XSDCTime": {
+        "name": "X-SDC-Time",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^\\d{10}$"
+        }
+      },
+      "XSDCNonce": {
+        "name": "X-SDC-Nonce",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      },
+      "XSDCSignature": {
+        "name": "X-SDC-Signature",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "XSDCContentSHA256": {
+        "name": "X-SDC-Content-SHA256",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "responses": {
+      "TransferError": {
+        "description": "Fixed code and request ID; no raw values.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/transfer-api.schema.json#/$defs/ErrorResponse"
+            }
+          }
+        }
+      }
+    }
+  }
+}

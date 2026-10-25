@@ -1,0 +1,31 @@
+{
+  "stage": "R1-cloud-subset",
+  "acceptance_status": "accepted_local_synthetic_subset",
+  "candidate": "evidence/r1-cloud-candidate-2.json",
+  "tree_sha256": "8b4b854cd0c1222692e1c9716e61f3c003a46759b1e207eea9c2b0fcbb0c2c37",
+  "checks": {
+    "syntax": "pass",
+    "tests": {
+      "passed": 87,
+      "failed": 0,
+      "skipped": 0,
+      "R0": 55,
+      "R1": 32
+    },
+    "independent_review": "initial and delta, all 19 hashes unchanged",
+    "fixed_candidate_verified": true
+  },
+  "evidence": [
+    "evidence/r1-cloud-final-synthetic.tap",
+    "evidence/r1-cloud-final-runtime.json",
+    "evidence/r1-cloud-initial-review.md",
+    "evidence/r1-cloud-delta-review.md"
+  ],
+  "unverified": [
+    "real D1/Access/Workers",
+    "Mac integration and real load",
+    "PR06 account/domain/cost approval",
+    "historic ZIP equivalence"
+  ],
+  "enabled": false
+}

@@ -1,0 +1,75 @@
+{
+  "task": "CSDC-R5B-PRODUCT-P1-VERIFY-20261025",
+  "status": "accepted_local_pure_contract_signature_components_only",
+  "base": "ff2725232f296f615896d2b3e10b5f3d2b22c64f",
+  "patch_sha256": "f8ed2175aad1ebb62155a2c32975b1c7803bbcb861aa7220ef92ee57a901716d",
+  "source_tree_sha256": "e558e46bf444bf0f2c6f3f02bec73d6bf415dd0f41e8d63b922629396518e13f",
+  "tree_hash_format": "SHA-256 of UTF-8 concatenation of sha256 + two ASCII spaces + relative POSIX path + LF, sorted by path",
+  "files": {
+    "adapters/sdc/contracts/README.md": "9e4d8782aa16f5b2a34b42cfed87179219f79444ef29fc27b1368e66ab4ba881",
+    "adapters/sdc/contracts/releases/apply-api.schema.json": "a7f68f5cdc8c69b32b3803c03556106e67b464337b5def9089e1d8532d80b082",
+    "adapters/sdc/contracts/releases/apply-vectors.json": "0ed3564a62d7e24f18170ad25e882ca1f63feac0d1164bab73fc26fd168329a3",
+    "adapters/sdc/contracts/releases/apply.schema.json": "1f10723acabb3defa2639e81aaf1cd8cb4c4f4a48e7959cc7c9ba806215416a0",
+    "adapters/sdc/contracts/releases/release-vectors.json": "8d6fd9ddfb445b3a47b96b4359bd88d3d277a6884b2ee2ab9a2a7544ea888381",
+    "adapters/sdc/contracts/releases/release.schema.json": "ba6161cb73cc2e77409412e74b4c09ca91bef90504d5b5eca9cf9315a37d763f",
+    "adapters/sdc/contracts/releases/signature-vectors.json": "6c33fb6823f2c784f126b6b6f3be6ab3dd3e9c17882fba100ba22a08f1b31379",
+    "adapters/sdc/contracts/sources.json": "1c2c6c40ebefc7cc827ccc1d6500ffa5a99623379044c38c8c7ba07514ca8756",
+    "adapters/sdc/release_apply_contract.py": "1750beec0f907416511345da412d6aab5e7b3133f0d237186bc2f250c372cb2a",
+    "adapters/sdc/release_contract.py": "383d2ab8ee2054292c65ed5b69f3a1aff7826a3cf3c36130479e2683ce904546",
+    "changes/sdc-release-apply.json": "07cbe2566ca37ef3d359767403db2241f7ac83204f6b7c6abbe47c279b867a35",
+    "docs/development/DEVELOPMENT.md": "17ed9ff6d2c7f885d13c461d1dd5fbb7527bfc98cb1448ed6b04611a3ed909cd",
+    "mcs/ops/sdc_support_signatures.py": "2a3093d279b27054b644cc93a0d77af94ee0be5a4daabff9928e3ea1adbebebd",
+    "tests/adapters/sdc/test_sdc_release_apply_contract.py": "af2915676f552403bc55a8f44ef61385e984643b484a1049d6a9a98fad49690f",
+    "tests/adapters/sdc/test_sdc_release_contract.py": "45d86fef9e6a414de5ce0705375e0caaa9c7ae5fa356aac13b8072cbfa4cccf9"
+  },
+  "artifact_sha256": {
+    "integrations/hermes-mcs/r5b-product/p1-fix/manifest.json": "6c51785ebb4dc9594542d0d424476717bec2326be21b7fdefe814ee47d0b2b50",
+    "integrations/hermes-mcs/r5b-product/p1-fix/p1.patch": "f8ed2175aad1ebb62155a2c32975b1c7803bbcb861aa7220ef92ee57a901716d",
+    "integrations/hermes-mcs/r5b-product/p1-fix/tests.txt": "f1cbe4b9e91d51eff76fe7e7880bfeadd4f6f17a196f90b8e58febfe3af16900",
+    "integrations/hermes-mcs/r5b-product/p1-fix/scope.json": "0f40e1b2e002f8c3b47b73be06ed4f2aa069b862f165d417e0a2ac8d2a74289e",
+    "test-results/r5b-product-p1/gates.txt": "6d3e27382794f6b740cc62e0f2c74a2b4a2f33de32aab94287063b63b53befab",
+    "test-results/r5b-product-p1/mine-gates.txt": "f92a740c20be09b09997e9b41455740c70a3f7a89878375e5fc0c5b3c81873fd",
+    "test-results/r5b-product-p1/generated-check.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "test-results/r5b-product-p1/ruff.txt": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18"
+  },
+  "author_tests": {
+    "passed": 400,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 3.84,
+    "runner": "scripts/run_tests.sh",
+    "files": [
+      "tests/adapters/sdc/test_sdc_release_contract.py",
+      "tests/adapters/sdc/test_sdc_release_apply_contract.py",
+      "tests/ops/test_sdc_support_signatures.py",
+      "tests/ops/test_sdc_restart_signatures.py"
+    ]
+  },
+  "independent_review": {
+    "first": "9d2829a4cb694f63a22dc5e56bd20941",
+    "fix_accept": "ff79da42f4a54048a0ce535ffca28db3",
+    "reported_tests": 400,
+    "reported_seconds": 6.23,
+    "reported_r5b_differential_cases": 8702,
+    "reported_r5a_differential_cases": 3683,
+    "reported_numeric_literals": 26
+  },
+  "root_verification": {
+    "current_and_reconstructed_15_hashes_equal": true,
+    "fixture_6_bytes_equal": true,
+    "test_receipt_checked": true,
+    "tests_reused_without_rerun": true,
+    "static_gates": "10/10 pass",
+    "mine_gates": "pass",
+    "ruff_5_python_paths": "pass",
+    "generated_drift": "pass",
+    "diff_check": "pass"
+  },
+  "remaining": [
+    "P2 owner/artifact/updater and P3 transport/CLI not implemented",
+    "Whole MCS suite and CodeRabbit are required at P3 integration, not run here",
+    "Central JS rejects malformed values with TypeError in 15 differential cases; separate scope, unchanged",
+    "No authentic bootstrap/device baseline, actual keys, device registration, verified result, customer enable, merge, push or deploy"
+  ],
+  "evidence_limit": "Candidate manifest does not claim a pre-run fixed manifest: hashes were fixed after tests and rechecked against current/reconstructed sources; independent reviewer reran the fixed patch. Historical 389/400 runs are not summed."
+}

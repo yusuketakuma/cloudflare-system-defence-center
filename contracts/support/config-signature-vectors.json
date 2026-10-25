@@ -1,0 +1,664 @@
+{
+  "schema_version": "sdc.support.config-signature-vectors.v1",
+  "description": "Public synthetic fixed PS256 vectors, independently signed and verified with local OpenSSL; no persisted key for signing or deployed material. Expected bindings represent prior local records, never response-derived approval.",
+  "now": 1792663200000,
+  "algorithm": {
+    "name": "RSA-PSS",
+    "bits": 3072,
+    "public_exponent": 65537,
+    "hash": "SHA-256",
+    "salt_bytes": 32,
+    "framing": "SDC-SIGNED-v1 LF purpose LF kid LF CJSON; no final LF"
+  },
+  "expected_fields_by_purpose": {
+    "config-consent-preview": [
+      "audience",
+      "tenant",
+      "installation",
+      "device_id",
+      "environment",
+      "case_id",
+      "claim_id",
+      "key_id",
+      "realm_epoch",
+      "policy_epoch",
+      "device_epoch",
+      "case_epoch",
+      "local_consent_epoch",
+      "config_profile_id",
+      "base_revision",
+      "operation_id"
+    ],
+    "config-operation": [
+      "audience",
+      "tenant",
+      "installation",
+      "device_id",
+      "environment",
+      "case_id",
+      "claim_id",
+      "key_id",
+      "realm_epoch",
+      "policy_epoch",
+      "device_epoch",
+      "case_epoch",
+      "local_consent_epoch",
+      "config_profile_id",
+      "base_revision",
+      "operation_id",
+      "changes",
+      "effect_expires_at",
+      "intent_hash",
+      "approval_hash",
+      "preview_id",
+      "preview_payload_hash",
+      "local_change_receipt_id",
+      "local_change_receipt_hash"
+    ],
+    "config-execution-grant": [
+      "audience",
+      "tenant",
+      "installation",
+      "device_id",
+      "environment",
+      "case_id",
+      "claim_id",
+      "key_id",
+      "realm_epoch",
+      "policy_epoch",
+      "device_epoch",
+      "case_epoch",
+      "local_consent_epoch",
+      "config_profile_id",
+      "base_revision",
+      "operation_id",
+      "changes",
+      "effect_expires_at",
+      "payload_hash",
+      "receipt_id",
+      "admission_id",
+      "owner_generation"
+    ]
+  },
+  "source_sha256": {
+    "fleet/support/config-wire.js": "5348fa226496c410872b2967fe8c01ed8908966faf1c976f68154aaa95f57f64",
+    "contracts/support/config-wire.schema.json": "43fd89265867d093a6e324de151051956518e82e1ed0e92c75014eb77378894b",
+    "contracts/support/config-wire-vectors.json": "83db5bed614a8225fd9d586683dd30e9a8946e00a94c29943166092efaa9e8ad"
+  },
+  "keys": [
+    {
+      "kid": "synthetic-config-gold-v1",
+      "purposes": [
+        "config-consent-preview",
+        "config-operation",
+        "config-execution-grant"
+      ],
+      "spki": "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA08gcL74sfWwAWJ4KpveJmdbmfpXq2484RrpeIwTYAE-RfQxXGVqFdjrF14cYiNp6i-so5NPDfG7GxgxUe9yFQluCzjls2GekGull1v4ENy_P1DEkRkUCLYpR6X010DL_34g0NoVANy24iqWvStVGlk4c2jKKZWR2hCVwznPXedv0TIZexGKPcLtTMJEweGimZDaGlezQtYv8N2KLkwgD-M7MgX7ONIwCpMxw5IIl7K8O1ldjB7p02_6dtBU1U07hIrXvsCbDF-g4JFyFn5B6IvqpPMFEq4l7tzF4QDb8IiDfhyjBjvWA8AEenqBCxYgPzaQuAMTg0isBO0QGor9iGHAHSsNz8_meBASra6jL3z-dtPPYt1RmTamRDsPt9q47wbahxt_zbTkWrQcELcuTXc-9huc1OabMyk6xzygzdBq2pnCVXJNwyEmtuJlU7vHyX11OdzeimhIvpkeXXXInjyyen7clDNeQAYme9I1WHOPF6ptuBrNufd88bTWdMDAJAgMBAAE",
+      "not_before": 1792663140000,
+      "expires_at": 1793268000000
+    }
+  ],
+  "positive": [
+    {
+      "name": "Consent preview",
+      "purpose": "config-consent-preview",
+      "payload": {
+        "schema_version": "sdc.support.config-consent-preview.v1",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 60,
+            "to": 30
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "proposal_id": "00000000-0000-4000-8000-000000000002",
+        "preview_id": "00000000-0000-4000-8000-000000000010",
+        "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+        "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+        "requested_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663500000
+      },
+      "expected": {
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001"
+      },
+      "envelope": {
+        "alg": "PS256",
+        "kid": "synthetic-config-gold-v1",
+        "purpose": "config-consent-preview",
+        "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmVkX2J5IjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImF1ZGllbmNlIjoic2RjOnN5bnRoZXRpYyIsImJhc2VfcmV2aXNpb24iOjcsImNhc2VfZXBvY2giOjEsImNhc2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDQiLCJjaGFuZ2VzIjpbeyJmcm9tIjo2MCwia2V5IjoicG9sbF9pbnRlcnZhbF9zZWNvbmRzIiwidG8iOjMwfV0sImNsYWltX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA1IiwiY29uZmlnX3Byb2ZpbGVfaWQiOiJzdXBwb3J0LXBvbGwiLCJkZXZpY2VfZXBvY2giOjIsImRldmljZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMyIsImVmZmVjdF9leHBpcmVzX2F0IjoxNzkyNjY1MDAwMDAwLCJlbnZpcm9ubWVudCI6InN5bnRoZXRpYyIsImV4cGlyZXNfYXQiOjE3OTI2NjM1MDAwMDAsImluc3RhbGxhdGlvbiI6Imluc3RhbGxhdGlvbi1hIiwiaW50ZW50X2hhc2giOiI0NzU4Y2E5Mjk3MmRiZmUzYTM0N2NhZmIyZDdmZmMwOWQ4Yjc5MDAwMjVmZjZmNGE1OWY0Yzg5MDEyYzg5ZTk0IiwiaXNzdWVkX2F0IjoxNzkyNjYzMjAwMDAwLCJrZXlfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDYiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwb2xpY3lfZXBvY2giOjEsInByZXZpZXdfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTAiLCJwcm9kdWN0IjoiaGVybWVzLW1jcyIsInByb3Bvc2FsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAyIiwicmVhbG1fZXBvY2giOiJzeW50aGV0aWMtcmVhbG0iLCJyZXF1ZXN0ZWRfYnkiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwic2NoZW1hX3ZlcnNpb24iOiJzZGMuc3VwcG9ydC5jb25maWctY29uc2VudC1wcmV2aWV3LnYxIiwidGVuYW50IjoidGVuYW50LWEifQ",
+        "signature": "E2MFFmXVpqA5ubjMtcpnD-0dHqB_nK01PE9zr3FWFWfjZrnijBOWxFZhBbykDW9C7sXazow_GATWh6xJJnY5TpAOWTSgYyrNsBUxFSbSn4vHZHaU7Qt9RvQQsf-fXE4RW2wLlIfZI6hixkCTQ01LvcR1E9R2ecCU9c1-pWK_ToBIHbsm4gk3VMUxKkAQ6Sh2kVeitLFCZ_B6vyXTZj_yx6ivx5fk2PJ2gTBizKSIxfACuKpke0jovTfMdoLrrCt1vQxkn6W0sC-QORa-xJoZIgr3S5xk5q0UYOi5Zrrk-n2Jeu9wxxrB2-8iYNCpR5cUwGf4DAOO7hKDeo-bSlEr31OzGpu-1EFEsBYwa4h176cIaxYVRb9jLt2ptmKGWDcL0cxKdGATOnArATcC1qhwEqwuTKRrBMVzfd5rU6fUmZwZeoucMVVZGyyv4R9zYWyAwUIUff06E5vxYFD0wyBaF6SqCR7bn40bdiOPriCSW-jVFoAMVO7pgvP2dVBH0D4m"
+      }
+    },
+    {
+      "name": "Operation",
+      "purpose": "config-operation",
+      "payload": {
+        "schema_version": "sdc.support.config-operation.v1",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 60,
+            "to": 30
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+        "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+        "approval_id": "00000000-0000-4000-8000-000000000009",
+        "preview_id": "00000000-0000-4000-8000-000000000010",
+        "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+        "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792665000000,
+        "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb"
+      },
+      "expected": {
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 60,
+            "to": 30
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+        "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+        "preview_id": "00000000-0000-4000-8000-000000000010",
+        "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+        "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9"
+      },
+      "envelope": {
+        "alg": "PS256",
+        "kid": "synthetic-config-gold-v1",
+        "purpose": "config-operation",
+        "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmFsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA5IiwiYXVkaWVuY2UiOiJzZGM6c3ludGhldGljIiwiYmFzZV9yZXZpc2lvbiI6NywiY2FzZV9lcG9jaCI6MSwiY2FzZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNCIsImNoYW5nZXMiOlt7ImZyb20iOjYwLCJrZXkiOiJwb2xsX2ludGVydmFsX3NlY29uZHMiLCJ0byI6MzB9XSwiY2xhaW1faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDUiLCJjb25maWdfcHJvZmlsZV9pZCI6InN1cHBvcnQtcG9sbCIsImRldmljZV9lcG9jaCI6MiwiZGV2aWNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAzIiwiZWZmZWN0X2V4cGlyZXNfYXQiOjE3OTI2NjUwMDAwMDAsImVudmlyb25tZW50Ijoic3ludGhldGljIiwiZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiaW5zdGFsbGF0aW9uIjoiaW5zdGFsbGF0aW9uLWEiLCJpbnRlbnRfaGFzaCI6IjQ3NThjYTkyOTcyZGJmZTNhMzQ3Y2FmYjJkN2ZmYzA5ZDhiNzkwMDAyNWZmNmY0YTU5ZjRjODkwMTJjODllOTQiLCJpc3N1ZWRfYXQiOjE3OTI2NjMyMDAwMDAsImtleV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNiIsImxvY2FsX2NoYW5nZV9yZWNlaXB0X2hhc2giOiIwYmJhYzVlYjhkZjljNTNlNDJlZDU0YzEyOTk4ZmZhNmU1NDhhODBlYWEwMWE1ZGE1MDQ0MDM3NDc5MmU0NWY5IiwibG9jYWxfY2hhbmdlX3JlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTEiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwYXlsb2FkX2hhc2giOiI5ZjEyNGRkMDk1YTQ5NDk5YmRhNWFiZTlkYTI3NzBmMmMxMTBlYjBjODBkZThlOTE5OGUzYzg2YjNkZmEzMGZiIiwicG9saWN5X2Vwb2NoIjoxLCJwcmV2aWV3X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDEwIiwicHJldmlld19wYXlsb2FkX2hhc2giOiI1NDAwMjBlZWFlNjI2YmY3YjhiMzBmMzMyMDNjMjUyOTEzMTY1NGY2MTdiYmEyMzg5NmM1NjAyODU4OWE4NGE1IiwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInNjaGVtYV92ZXJzaW9uIjoic2RjLnN1cHBvcnQuY29uZmlnLW9wZXJhdGlvbi52MSIsInRlbmFudCI6InRlbmFudC1hIn0",
+        "signature": "ZeLlXNo-llMoo6hLIkcJowDs99DBh-nwnDumZ-Y7RLz0lNGANBr30m8Udo_3xzT6mGP0XieMfVILNC59fqH7wGRvD5OFccfP0jwq2KVu8ZHdHIn_8RYzFKxKd0qM9ac1eq_w7jLeBQ7yLr78XCglN_Jmigaj_mKLZPeYAimWZlV9ZClJj8CoABfMC3JuOQS4dCnTPtYvRyw21Xu-61h0ia-kOuxz4nH4yu4la_IffvR8q9Qm53t2pUSQmegZhMEq7DLlQDBkWeYyhejzCCQDGhgdNsZ_-oI8qWfVJC-AVIUT-_7HlmOGcahbcD1Sa87YJ0svVAvr0taHkH-w6r9GIkMXyLtsyalMNCm616X70cTeOw8IjDTAEdlB5ukLysMJEm6QnpNEYFOK4jeBX4-rbsFHvF-sO8agie8pqqACvJAteYmhdHdjK8f87cTxmpQmjpdNiSOD1bxqvfnVTMjPzLwShhr2b2WmZl9EvpRtneSGoOjDyWsc5sKOTFikyyi8"
+      }
+    },
+    {
+      "name": "Grant",
+      "purpose": "config-execution-grant",
+      "payload": {
+        "schema_version": "sdc.support.config-execution-grant.v1",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 60,
+            "to": 30
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+        "grant_id": "00000000-0000-4000-8000-000000000012",
+        "grant_request_id": "00000000-0000-4000-8000-000000000013",
+        "receipt_id": "00000000-0000-4000-8000-000000000014",
+        "admission_id": "00000000-0000-4000-8000-000000000015",
+        "owner_generation": "00000000000000000000000000000000",
+        "current_revision": 7,
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792663230000
+      },
+      "expected": {
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 60,
+            "to": 30
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb",
+        "receipt_id": "00000000-0000-4000-8000-000000000014",
+        "admission_id": "00000000-0000-4000-8000-000000000015",
+        "owner_generation": "00000000000000000000000000000000"
+      },
+      "envelope": {
+        "alg": "PS256",
+        "kid": "synthetic-config-gold-v1",
+        "purpose": "config-execution-grant",
+        "payload": "eyJhZG1pc3Npb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTUiLCJhdWRpZW5jZSI6InNkYzpzeW50aGV0aWMiLCJiYXNlX3JldmlzaW9uIjo3LCJjYXNlX2Vwb2NoIjoxLCJjYXNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0IiwiY2hhbmdlcyI6W3siZnJvbSI6NjAsImtleSI6InBvbGxfaW50ZXJ2YWxfc2Vjb25kcyIsInRvIjozMH1dLCJjbGFpbV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNSIsImNvbmZpZ19wcm9maWxlX2lkIjoic3VwcG9ydC1wb2xsIiwiY3VycmVudF9yZXZpc2lvbiI6NywiZGV2aWNlX2Vwb2NoIjoyLCJkZXZpY2VfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDMiLCJlZmZlY3RfZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiZW52aXJvbm1lbnQiOiJzeW50aGV0aWMiLCJleHBpcmVzX2F0IjoxNzkyNjYzMjMwMDAwLCJncmFudF9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAxMiIsImdyYW50X3JlcXVlc3RfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTMiLCJpbnN0YWxsYXRpb24iOiJpbnN0YWxsYXRpb24tYSIsImlzc3VlZF9hdCI6MTc5MjY2MzIwMDAwMCwia2V5X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA2IiwibG9jYWxfY29uc2VudF9lcG9jaCI6MSwibm90X2JlZm9yZSI6MTc5MjY2MzIwMDAwMCwib3BlcmF0aW9uX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwib3duZXJfZ2VuZXJhdGlvbiI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicGF5bG9hZF9oYXNoIjoiOWYxMjRkZDA5NWE0OTQ5OWJkYTVhYmU5ZGEyNzcwZjJjMTEwZWIwYzgwZGU4ZTkxOThlM2M4NmIzZGZhMzBmYiIsInBvbGljeV9lcG9jaCI6MSwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInJlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTQiLCJzY2hlbWFfdmVyc2lvbiI6InNkYy5zdXBwb3J0LmNvbmZpZy1leGVjdXRpb24tZ3JhbnQudjEiLCJ0ZW5hbnQiOiJ0ZW5hbnQtYSJ9",
+        "signature": "ecYd-nLrbBVRsXOaChwgPcxBfzpyT5Px4renvWFiea_unh4EdMxnn46vHL5ib7yRRIuv3EwEnQvRuQoxGT315AW-bJp9BogO6FhNVxm5Dm1wt3WceXob_n6aXXGb5xEwsFJhUQAuBDl93V-sIe_B-z2pTw44Vuy54KTOU5clQ9VjP7DfVQEnijyLZUNdZ69XnPquW5Lp3L0eBCk2LxQDpCjCYBHoVexyuwZaIqCyHanTqWtOsRw93NgwA-LGlqiT2Np3HuXCP8ANHj20zlWcK6dsnUER3WYf1YRLxWqFLqv6b6mKO_OxLdPMMlLVWuK1NnLj8PaM5u2AnjspRPIXbLw6Sot6EdBmVVZv4hShTlm6Yyc5lLrvporEqgqQEjLuGemMpbP3VyFLu8Xy2rBzuubMKgtvh5klr4SU107I8o7DNoF3Hoh90QXR4lgcj9rt8hLtA95NO0k_Kv6TyrLa1vCFQjDhzR3stkgERbl67AoS5MiCU83ojwY9sCrI1YLN"
+      }
+    }
+  ],
+  "negative": [
+    {
+      "name": "Earlier purpose",
+      "purpose": "config-operation",
+      "payload": {
+        "schema_version": "sdc.support.config-operation.v1",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 60,
+            "to": 30
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+        "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+        "approval_id": "00000000-0000-4000-8000-000000000009",
+        "preview_id": "00000000-0000-4000-8000-000000000010",
+        "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+        "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792665000000,
+        "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb"
+      },
+      "expected": {
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 60,
+            "to": 30
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+        "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+        "preview_id": "00000000-0000-4000-8000-000000000010",
+        "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+        "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9"
+      },
+      "envelope": {
+        "alg": "PS256",
+        "kid": "synthetic-config-gold-v1",
+        "purpose": "operation",
+        "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmFsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA5IiwiYXVkaWVuY2UiOiJzZGM6c3ludGhldGljIiwiYmFzZV9yZXZpc2lvbiI6NywiY2FzZV9lcG9jaCI6MSwiY2FzZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNCIsImNoYW5nZXMiOlt7ImZyb20iOjYwLCJrZXkiOiJwb2xsX2ludGVydmFsX3NlY29uZHMiLCJ0byI6MzB9XSwiY2xhaW1faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDUiLCJjb25maWdfcHJvZmlsZV9pZCI6InN1cHBvcnQtcG9sbCIsImRldmljZV9lcG9jaCI6MiwiZGV2aWNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAzIiwiZWZmZWN0X2V4cGlyZXNfYXQiOjE3OTI2NjUwMDAwMDAsImVudmlyb25tZW50Ijoic3ludGhldGljIiwiZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiaW5zdGFsbGF0aW9uIjoiaW5zdGFsbGF0aW9uLWEiLCJpbnRlbnRfaGFzaCI6IjQ3NThjYTkyOTcyZGJmZTNhMzQ3Y2FmYjJkN2ZmYzA5ZDhiNzkwMDAyNWZmNmY0YTU5ZjRjODkwMTJjODllOTQiLCJpc3N1ZWRfYXQiOjE3OTI2NjMyMDAwMDAsImtleV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNiIsImxvY2FsX2NoYW5nZV9yZWNlaXB0X2hhc2giOiIwYmJhYzVlYjhkZjljNTNlNDJlZDU0YzEyOTk4ZmZhNmU1NDhhODBlYWEwMWE1ZGE1MDQ0MDM3NDc5MmU0NWY5IiwibG9jYWxfY2hhbmdlX3JlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTEiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwYXlsb2FkX2hhc2giOiI5ZjEyNGRkMDk1YTQ5NDk5YmRhNWFiZTlkYTI3NzBmMmMxMTBlYjBjODBkZThlOTE5OGUzYzg2YjNkZmEzMGZiIiwicG9saWN5X2Vwb2NoIjoxLCJwcmV2aWV3X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDEwIiwicHJldmlld19wYXlsb2FkX2hhc2giOiI1NDAwMjBlZWFlNjI2YmY3YjhiMzBmMzMyMDNjMjUyOTEzMTY1NGY2MTdiYmEyMzg5NmM1NjAyODU4OWE4NGE1IiwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInNjaGVtYV92ZXJzaW9uIjoic2RjLnN1cHBvcnQuY29uZmlnLW9wZXJhdGlvbi52MSIsInRlbmFudCI6InRlbmFudC1hIn0",
+        "signature": "ZeLlXNo-llMoo6hLIkcJowDs99DBh-nwnDumZ-Y7RLz0lNGANBr30m8Udo_3xzT6mGP0XieMfVILNC59fqH7wGRvD5OFccfP0jwq2KVu8ZHdHIn_8RYzFKxKd0qM9ac1eq_w7jLeBQ7yLr78XCglN_Jmigaj_mKLZPeYAimWZlV9ZClJj8CoABfMC3JuOQS4dCnTPtYvRyw21Xu-61h0ia-kOuxz4nH4yu4la_IffvR8q9Qm53t2pUSQmegZhMEq7DLlQDBkWeYyhejzCCQDGhgdNsZ_-oI8qWfVJC-AVIUT-_7HlmOGcahbcD1Sa87YJ0svVAvr0taHkH-w6r9GIkMXyLtsyalMNCm616X70cTeOw8IjDTAEdlB5ukLysMJEm6QnpNEYFOK4jeBX4-rbsFHvF-sO8agie8pqqACvJAteYmhdHdjK8f87cTxmpQmjpdNiSOD1bxqvfnVTMjPzLwShhr2b2WmZl9EvpRtneSGoOjDyWsc5sKOTFikyyi8"
+      },
+      "expected_error": "SUPPORT_SIGNATURE_INVALID"
+    },
+    {
+      "name": "Wrong retained tenant",
+      "purpose": "config-operation",
+      "payload": {
+        "schema_version": "sdc.support.config-operation.v1",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 60,
+            "to": 30
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+        "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+        "approval_id": "00000000-0000-4000-8000-000000000009",
+        "preview_id": "00000000-0000-4000-8000-000000000010",
+        "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+        "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792665000000,
+        "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb"
+      },
+      "expected": {
+        "audience": "sdc:synthetic",
+        "tenant": "synthetic-other-tenant",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 60,
+            "to": 30
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+        "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+        "preview_id": "00000000-0000-4000-8000-000000000010",
+        "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+        "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9"
+      },
+      "envelope": {
+        "alg": "PS256",
+        "kid": "synthetic-config-gold-v1",
+        "purpose": "config-operation",
+        "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmFsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA5IiwiYXVkaWVuY2UiOiJzZGM6c3ludGhldGljIiwiYmFzZV9yZXZpc2lvbiI6NywiY2FzZV9lcG9jaCI6MSwiY2FzZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNCIsImNoYW5nZXMiOlt7ImZyb20iOjYwLCJrZXkiOiJwb2xsX2ludGVydmFsX3NlY29uZHMiLCJ0byI6MzB9XSwiY2xhaW1faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDUiLCJjb25maWdfcHJvZmlsZV9pZCI6InN1cHBvcnQtcG9sbCIsImRldmljZV9lcG9jaCI6MiwiZGV2aWNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAzIiwiZWZmZWN0X2V4cGlyZXNfYXQiOjE3OTI2NjUwMDAwMDAsImVudmlyb25tZW50Ijoic3ludGhldGljIiwiZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiaW5zdGFsbGF0aW9uIjoiaW5zdGFsbGF0aW9uLWEiLCJpbnRlbnRfaGFzaCI6IjQ3NThjYTkyOTcyZGJmZTNhMzQ3Y2FmYjJkN2ZmYzA5ZDhiNzkwMDAyNWZmNmY0YTU5ZjRjODkwMTJjODllOTQiLCJpc3N1ZWRfYXQiOjE3OTI2NjMyMDAwMDAsImtleV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNiIsImxvY2FsX2NoYW5nZV9yZWNlaXB0X2hhc2giOiIwYmJhYzVlYjhkZjljNTNlNDJlZDU0YzEyOTk4ZmZhNmU1NDhhODBlYWEwMWE1ZGE1MDQ0MDM3NDc5MmU0NWY5IiwibG9jYWxfY2hhbmdlX3JlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTEiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwYXlsb2FkX2hhc2giOiI5ZjEyNGRkMDk1YTQ5NDk5YmRhNWFiZTlkYTI3NzBmMmMxMTBlYjBjODBkZThlOTE5OGUzYzg2YjNkZmEzMGZiIiwicG9saWN5X2Vwb2NoIjoxLCJwcmV2aWV3X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDEwIiwicHJldmlld19wYXlsb2FkX2hhc2giOiI1NDAwMjBlZWFlNjI2YmY3YjhiMzBmMzMyMDNjMjUyOTEzMTY1NGY2MTdiYmEyMzg5NmM1NjAyODU4OWE4NGE1IiwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInNjaGVtYV92ZXJzaW9uIjoic2RjLnN1cHBvcnQuY29uZmlnLW9wZXJhdGlvbi52MSIsInRlbmFudCI6InRlbmFudC1hIn0",
+        "signature": "ZeLlXNo-llMoo6hLIkcJowDs99DBh-nwnDumZ-Y7RLz0lNGANBr30m8Udo_3xzT6mGP0XieMfVILNC59fqH7wGRvD5OFccfP0jwq2KVu8ZHdHIn_8RYzFKxKd0qM9ac1eq_w7jLeBQ7yLr78XCglN_Jmigaj_mKLZPeYAimWZlV9ZClJj8CoABfMC3JuOQS4dCnTPtYvRyw21Xu-61h0ia-kOuxz4nH4yu4la_IffvR8q9Qm53t2pUSQmegZhMEq7DLlQDBkWeYyhejzCCQDGhgdNsZ_-oI8qWfVJC-AVIUT-_7HlmOGcahbcD1Sa87YJ0svVAvr0taHkH-w6r9GIkMXyLtsyalMNCm616X70cTeOw8IjDTAEdlB5ukLysMJEm6QnpNEYFOK4jeBX4-rbsFHvF-sO8agie8pqqACvJAteYmhdHdjK8f87cTxmpQmjpdNiSOD1bxqvfnVTMjPzLwShhr2b2WmZl9EvpRtneSGoOjDyWsc5sKOTFikyyi8"
+      },
+      "expected_error": "SUPPORT_SIGNATURE_SCOPE_DENIED"
+    },
+    {
+      "name": "Altered signed operation",
+      "purpose": "config-operation",
+      "payload": {
+        "schema_version": "sdc.support.config-operation.v1",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 30,
+            "to": 60
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+        "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+        "approval_id": "00000000-0000-4000-8000-000000000009",
+        "preview_id": "00000000-0000-4000-8000-000000000010",
+        "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+        "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792665000000,
+        "payload_hash": "9e714696c3db402505701c1ff80c1ecd939a522a96fe618f45e566091fe1a854"
+      },
+      "expected": {
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 30,
+            "to": 60
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+        "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+        "preview_id": "00000000-0000-4000-8000-000000000010",
+        "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+        "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9"
+      },
+      "envelope": {
+        "alg": "PS256",
+        "kid": "synthetic-config-gold-v1",
+        "purpose": "config-operation",
+        "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmFsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA5IiwiYXVkaWVuY2UiOiJzZGM6c3ludGhldGljIiwiYmFzZV9yZXZpc2lvbiI6NywiY2FzZV9lcG9jaCI6MSwiY2FzZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNCIsImNoYW5nZXMiOlt7ImZyb20iOjMwLCJrZXkiOiJwb2xsX2ludGVydmFsX3NlY29uZHMiLCJ0byI6NjB9XSwiY2xhaW1faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDUiLCJjb25maWdfcHJvZmlsZV9pZCI6InN1cHBvcnQtcG9sbCIsImRldmljZV9lcG9jaCI6MiwiZGV2aWNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAzIiwiZWZmZWN0X2V4cGlyZXNfYXQiOjE3OTI2NjUwMDAwMDAsImVudmlyb25tZW50Ijoic3ludGhldGljIiwiZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiaW5zdGFsbGF0aW9uIjoiaW5zdGFsbGF0aW9uLWEiLCJpbnRlbnRfaGFzaCI6IjQ3NThjYTkyOTcyZGJmZTNhMzQ3Y2FmYjJkN2ZmYzA5ZDhiNzkwMDAyNWZmNmY0YTU5ZjRjODkwMTJjODllOTQiLCJpc3N1ZWRfYXQiOjE3OTI2NjMyMDAwMDAsImtleV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNiIsImxvY2FsX2NoYW5nZV9yZWNlaXB0X2hhc2giOiIwYmJhYzVlYjhkZjljNTNlNDJlZDU0YzEyOTk4ZmZhNmU1NDhhODBlYWEwMWE1ZGE1MDQ0MDM3NDc5MmU0NWY5IiwibG9jYWxfY2hhbmdlX3JlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTEiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwYXlsb2FkX2hhc2giOiI5ZTcxNDY5NmMzZGI0MDI1MDU3MDFjMWZmODBjMWVjZDkzOWE1MjJhOTZmZTYxOGY0NWU1NjYwOTFmZTFhODU0IiwicG9saWN5X2Vwb2NoIjoxLCJwcmV2aWV3X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDEwIiwicHJldmlld19wYXlsb2FkX2hhc2giOiI1NDAwMjBlZWFlNjI2YmY3YjhiMzBmMzMyMDNjMjUyOTEzMTY1NGY2MTdiYmEyMzg5NmM1NjAyODU4OWE4NGE1IiwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInNjaGVtYV92ZXJzaW9uIjoic2RjLnN1cHBvcnQuY29uZmlnLW9wZXJhdGlvbi52MSIsInRlbmFudCI6InRlbmFudC1hIn0",
+        "signature": "ZeLlXNo-llMoo6hLIkcJowDs99DBh-nwnDumZ-Y7RLz0lNGANBr30m8Udo_3xzT6mGP0XieMfVILNC59fqH7wGRvD5OFccfP0jwq2KVu8ZHdHIn_8RYzFKxKd0qM9ac1eq_w7jLeBQ7yLr78XCglN_Jmigaj_mKLZPeYAimWZlV9ZClJj8CoABfMC3JuOQS4dCnTPtYvRyw21Xu-61h0ia-kOuxz4nH4yu4la_IffvR8q9Qm53t2pUSQmegZhMEq7DLlQDBkWeYyhejzCCQDGhgdNsZ_-oI8qWfVJC-AVIUT-_7HlmOGcahbcD1Sa87YJ0svVAvr0taHkH-w6r9GIkMXyLtsyalMNCm616X70cTeOw8IjDTAEdlB5ukLysMJEm6QnpNEYFOK4jeBX4-rbsFHvF-sO8agie8pqqACvJAteYmhdHdjK8f87cTxmpQmjpdNiSOD1bxqvfnVTMjPzLwShhr2b2WmZl9EvpRtneSGoOjDyWsc5sKOTFikyyi8"
+      },
+      "expected_error": "SUPPORT_SIGNATURE_INVALID"
+    },
+    {
+      "name": "Noncanonical trailing LF",
+      "purpose": "config-operation",
+      "payload": {
+        "schema_version": "sdc.support.config-operation.v1",
+        "product": "hermes-mcs",
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 60,
+            "to": 30
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+        "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+        "approval_id": "00000000-0000-4000-8000-000000000009",
+        "preview_id": "00000000-0000-4000-8000-000000000010",
+        "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+        "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9",
+        "issued_at": 1792663200000,
+        "not_before": 1792663200000,
+        "expires_at": 1792665000000,
+        "payload_hash": "9f124dd095a49499bda5abe9da2770f2c110eb0c80de8e9198e3c86b3dfa30fb"
+      },
+      "expected": {
+        "audience": "sdc:synthetic",
+        "tenant": "tenant-a",
+        "installation": "installation-a",
+        "device_id": "00000000-0000-4000-8000-000000000003",
+        "environment": "synthetic",
+        "case_id": "00000000-0000-4000-8000-000000000004",
+        "claim_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "00000000-0000-4000-8000-000000000006",
+        "realm_epoch": "synthetic-realm",
+        "policy_epoch": 1,
+        "device_epoch": 2,
+        "case_epoch": 1,
+        "local_consent_epoch": 1,
+        "config_profile_id": "support-poll",
+        "base_revision": 7,
+        "operation_id": "00000000-0000-4000-8000-000000000001",
+        "changes": [
+          {
+            "key": "poll_interval_seconds",
+            "from": 60,
+            "to": 30
+          }
+        ],
+        "effect_expires_at": 1792665000000,
+        "intent_hash": "4758ca92972dbfe3a347cafb2d7ffc09d8b7900025ff6f4a59f4c89012c89e94",
+        "approval_hash": "bd0655eb86b49e99771baf6f08d4512a7f459b5e8b8b7f79d44689cd2fa2fb29",
+        "preview_id": "00000000-0000-4000-8000-000000000010",
+        "preview_payload_hash": "540020eeae626bf7b8b30f33203c2529131654f617bba23896c56028589a84a5",
+        "local_change_receipt_id": "00000000-0000-4000-8000-000000000011",
+        "local_change_receipt_hash": "0bbac5eb8df9c53e42ed54c12998ffa6e548a80eaa01a5da50440374792e45f9"
+      },
+      "envelope": {
+        "alg": "PS256",
+        "kid": "synthetic-config-gold-v1",
+        "purpose": "config-operation",
+        "payload": "eyJhcHByb3ZhbF9oYXNoIjoiYmQwNjU1ZWI4NmI0OWU5OTc3MWJhZjZmMDhkNDUxMmE3ZjQ1OWI1ZThiOGI3Zjc5ZDQ0Njg5Y2QyZmEyZmIyOSIsImFwcHJvdmFsX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA5IiwiYXVkaWVuY2UiOiJzZGM6c3ludGhldGljIiwiYmFzZV9yZXZpc2lvbiI6NywiY2FzZV9lcG9jaCI6MSwiY2FzZV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNCIsImNoYW5nZXMiOlt7ImZyb20iOjYwLCJrZXkiOiJwb2xsX2ludGVydmFsX3NlY29uZHMiLCJ0byI6MzB9XSwiY2xhaW1faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDUiLCJjb25maWdfcHJvZmlsZV9pZCI6InN1cHBvcnQtcG9sbCIsImRldmljZV9lcG9jaCI6MiwiZGV2aWNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAzIiwiZWZmZWN0X2V4cGlyZXNfYXQiOjE3OTI2NjUwMDAwMDAsImVudmlyb25tZW50Ijoic3ludGhldGljIiwiZXhwaXJlc19hdCI6MTc5MjY2NTAwMDAwMCwiaW5zdGFsbGF0aW9uIjoiaW5zdGFsbGF0aW9uLWEiLCJpbnRlbnRfaGFzaCI6IjQ3NThjYTkyOTcyZGJmZTNhMzQ3Y2FmYjJkN2ZmYzA5ZDhiNzkwMDAyNWZmNmY0YTU5ZjRjODkwMTJjODllOTQiLCJpc3N1ZWRfYXQiOjE3OTI2NjMyMDAwMDAsImtleV9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwNiIsImxvY2FsX2NoYW5nZV9yZWNlaXB0X2hhc2giOiIwYmJhYzVlYjhkZjljNTNlNDJlZDU0YzEyOTk4ZmZhNmU1NDhhODBlYWEwMWE1ZGE1MDQ0MDM3NDc5MmU0NWY5IiwibG9jYWxfY2hhbmdlX3JlY2VpcHRfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMTEiLCJsb2NhbF9jb25zZW50X2Vwb2NoIjoxLCJub3RfYmVmb3JlIjoxNzkyNjYzMjAwMDAwLCJvcGVyYXRpb25faWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwYXlsb2FkX2hhc2giOiI5ZjEyNGRkMDk1YTQ5NDk5YmRhNWFiZTlkYTI3NzBmMmMxMTBlYjBjODBkZThlOTE5OGUzYzg2YjNkZmEzMGZiIiwicG9saWN5X2Vwb2NoIjoxLCJwcmV2aWV3X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDEwIiwicHJldmlld19wYXlsb2FkX2hhc2giOiI1NDAwMjBlZWFlNjI2YmY3YjhiMzBmMzMyMDNjMjUyOTEzMTY1NGY2MTdiYmEyMzg5NmM1NjAyODU4OWE4NGE1IiwicHJvZHVjdCI6Imhlcm1lcy1tY3MiLCJyZWFsbV9lcG9jaCI6InN5bnRoZXRpYy1yZWFsbSIsInNjaGVtYV92ZXJzaW9uIjoic2RjLnN1cHBvcnQuY29uZmlnLW9wZXJhdGlvbi52MSIsInRlbmFudCI6InRlbmFudC1hIn0K",
+        "signature": "ZeLlXNo-llMoo6hLIkcJowDs99DBh-nwnDumZ-Y7RLz0lNGANBr30m8Udo_3xzT6mGP0XieMfVILNC59fqH7wGRvD5OFccfP0jwq2KVu8ZHdHIn_8RYzFKxKd0qM9ac1eq_w7jLeBQ7yLr78XCglN_Jmigaj_mKLZPeYAimWZlV9ZClJj8CoABfMC3JuOQS4dCnTPtYvRyw21Xu-61h0ia-kOuxz4nH4yu4la_IffvR8q9Qm53t2pUSQmegZhMEq7DLlQDBkWeYyhejzCCQDGhgdNsZ_-oI8qWfVJC-AVIUT-_7HlmOGcahbcD1Sa87YJ0svVAvr0taHkH-w6r9GIkMXyLtsyalMNCm616X70cTeOw8IjDTAEdlB5ukLysMJEm6QnpNEYFOK4jeBX4-rbsFHvF-sO8agie8pqqACvJAteYmhdHdjK8f87cTxmpQmjpdNiSOD1bxqvfnVTMjPzLwShhr2b2WmZl9EvpRtneSGoOjDyWsc5sKOTFikyyi8"
+      },
+      "expected_error": "SUPPORT_SIGNATURE_INVALID"
+    }
+  ]
+}

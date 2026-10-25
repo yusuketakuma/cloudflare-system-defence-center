@@ -1,0 +1,92 @@
+{
+  "recorded_at": "2026-10-24T04:50:33.374060+00:00",
+  "task": "CSDC-R4C-CENTRAL-VERIFY-20261024",
+  "scope": "R4c-1 central local implementation; synthetic verification only. No R2 bucket, D1 migration, deployment, key/pin issuance, product registration, customer enablement or cost change.",
+  "decision": "docs/decisions/0013-r4c-local-integration.md",
+  "runbook": "docs/runbooks/r4c-transfer.md",
+  "fixed_source": {
+    "manifest": "test-results/r4c-final-source.json",
+    "file_count": 161,
+    "tree_sha256": "ffd79da4cff6672e08740a77dc6e12c019a58170f2b7380e0fadd1e06e6bdacb",
+    "unchanged_before_after": true,
+    "integrity": "test-results/r4c-final-integrity.json"
+  },
+  "tests": {
+    "command": [
+      "python3",
+      "test/run_sandbox.py"
+    ],
+    "tap": "test-results/r4c-final.tap",
+    "runtime": "test-results/r4c-final-runtime.json",
+    "tests": 763,
+    "passed": 763,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "baseline": 660,
+    "added": 103
+  },
+  "reviews": {
+    "component_review": "Claude on OBJECT: no required finding (Low R1 kept as manual hold)",
+    "central_review": "Claude independent read-only: C1 (definite unsent PUT left unknown) and C4/C6 fixed by root with red7/green7 evidence (test-results/r4c-review-red.tap, r4c-review-green.tap); C2/C3/C7/D1 recorded as manual stop/operational gates; C5 withdrawn (design-only wording, implementation consistent)",
+    "coderabbit": {
+      "rounds": 2,
+      "round1": "26/26 completed, major1 minor3, fixed",
+      "round2": "28/28 completed exit0, major0 minor1, fixed (APPROVAL-RECEIPT-FIX; Claude native delta check of transfers.js and test/support-transfers.test.js only)",
+      "further_rounds": "none (2-round limit)"
+    },
+    "approval_receipt_red": "test-results/r4c-approval-red.tap"
+  },
+  "evidence_separation": {
+    "approval_receipt": "saved approval fact only; returned under current admin authorization even if a following delivery PUT is unknown/reconciling",
+    "transfer_availability": "only the D1 available CAS (state=available) after a stored PUT and full current-authority recheck",
+    "device_receipt": "product-owner save declaration; not application or verification"
+  },
+  "builds": "test-results/r4c-build/results.json (3 Worker local dry-run, npm check, source selection: all exit 0)",
+  "console": {
+    "result": "accepted_synthetic_only",
+    "evidence": "test-results/r4c-visual/results.json",
+    "viewports": [
+      1200,
+      390
+    ],
+    "horizontal_overflow": false,
+    "keyboard_focus_visible": true,
+    "outline_px": 3,
+    "real_data_or_real_profile": false,
+    "local_static_server": "stopped"
+  },
+  "manual_and_operational_gates": [
+    "unknown PUT holds the device slot without timed release; no forced-release helper (C2)",
+    "orphans/foreign prefix are listed and held, never auto-deleted; 24h means cleanup start (C3)",
+    "scheduled stops above 100 installations (C7)",
+    "an unknown PUT in the cron queue/publish raises 503 for that scope until the next run (D1)",
+    "not_sent followed by an object is manual"
+  ],
+  "not_accepted": [
+    "real R2 bucket and its consistency/delete behavior",
+    "real D1 migration 0016",
+    "dedicated SUPPORT_TRANSFER_* keys and authentic device pin distribution (provision v1 has no R4c purpose)",
+    "SUPPORT_TRANSFER_POLICY with owner-registered generator/recipient",
+    "MCS provider, private storage and Connector",
+    "Mac/device acceptance, cost, customer enablement"
+  ],
+  "files_sha256": {
+    "fleet/support/transfers.js": "cd3f3c57059fdb28a98f2f9a1c2e9becf47ecdb61ec5f0cb2b7b67adb21d736f",
+    "fleet/support/transfer-state.js": "bf76b521c4c2aa2b5f9556888a0de65f804cf8c769d382d7d9eea9b44022ef61",
+    "fleet/support/transfer-maintenance.js": "91780db0637b2025093ada9270670c5d81adbc6333ba9ee1c20ab7ea2a6be800",
+    "fleet/support/transfer-wire.js": "7eff8943423fcb43a3b86c15948e4db0fda8372f7f18ddef48e3a6390b8ed6bc",
+    "fleet/support/transfer-signatures.js": "95036f2fa0dc2e4c07cd76e4f8baa936fbf2019734158ed619a17026e2c9932a",
+    "fleet/support/transfer-store.js": "b6ec5252a68eb8a11e6509d1392091da210ce245fb875666afba70ea48cccddb",
+    "fleet/support/transfer-payloads.js": "f80f5200cabb602b4fb131181dc1db7d1e08b05b87a4f81e16577bd318cb5fee",
+    "fleet/migrations/0016_support_transfers.sql": "168d7190f4666bc9d62267cec580f9e3fa0734e5814687ec8c170481a1e96f4a",
+    "fleet/support/broker.js": "77cf6a6244cfa9db554ff06604b9fa60346ffa2c93c0d841bd7a1e7db5a0c5ce",
+    "fleet/console.js": "c37adeb5da754a4dfd9ce6759909356e920057e3df93af0ca108c98e5ec113df",
+    "fleet/retention.js": "8d2e66f5b6a23eef7c3fb240b49cb427104b062622705c4bdd4d1a9b5a3764e2",
+    "test/support.js": "2a6c2c20c71a3a2c2963c84b3cde9b3e4ec2ab1c8b5769bc7e7e9171861212d1",
+    "contracts/support/transfer-api.schema.json": "0f3ea693def8c4e08664249a827079b43958f8e9a405f5adde8e4954b09e3b9c",
+    "contracts/support/transfer-api-vectors.json": "0134fbc13a2bca0ad7e5152cd5d440d9ef96fd237e4b15fa232587f7625a7648",
+    "docs/api/transfer-openapi.yaml": "26a084cc7a6469b5846d373e753aa9fcdf731f48e23c62e46ff8d7a7559592a8",
+    "docs/runbooks/r4c-transfer.md": "b66574adc1fdb74c4d27cf079c642ae9e74dba7561c5092a5133afc9ef4db5e4"
+  }
+}

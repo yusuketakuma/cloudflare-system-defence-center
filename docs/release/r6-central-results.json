@@ -1,0 +1,100 @@
+{
+  "stage": "R6",
+  "scope": "central observation-only receiver, authorized query and payload retention; product outbox and real asset integration incomplete",
+  "recorded_at": "2026-10-23T11:07:49.509000+00:00",
+  "unit_result": {
+    "tests": 46,
+    "pass": 46,
+    "fail": 0,
+    "skipped": 0,
+    "contracts_and_hmac": 16,
+    "central_integration": 30
+  },
+  "combined_suite_result": {
+    "tests": 427,
+    "pass": 427,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "source_sha256": {
+    "fleet/web/contracts.js": "501c902f153d57ffad7ec496eb26f7a5de3db3b8e1153ccbeced199dfedd6174",
+    "fleet/web/crypto.js": "0310150be12449b3216f2fe04731fa507fb7289f7a42085cdfc73eb4f4d6ca58",
+    "fleet/web/observer.js": "6bbfec0124544bfdbc6840063074cd0da3e6053451c787398bf0fa54d13e76bb",
+    "fleet/migrations/0012_web_observer.sql": "c91d762ecfc47bbc089d5dcf88dc25ea5ce71bca45e29e4dcd702658fa9f1244",
+    "contracts/web/observation.schema.json": "17c37079a890a604be66ce2a17ad324b56365c4d3b54981be9f1c6f9bfb0d45f",
+    "contracts/web/hmac-vectors.json": "2bb32a5efe5d2a321ed803e5645709e6acf8dcfa33d5bd5d7c980d9bab5dc63d",
+    "test/web-contracts.test.js": "2a9c52a02d03d42954f6ce4ddb1ec8db104f76f2129252152382088f8b9da060",
+    "test/web-observer.test.js": "4a46ed7c9b913a0b1eb62cd7388db51a14aa4533048fa7c2802d705f82153692",
+    "fleet/wrangler.web.example.jsonc": "6b46e8e61133dd40f040d6e468667b1e3509f2b987cbe0c2ac053ed0c20ac9e5",
+    "package.json": "e61b0adfb1db566ead858e6d5697370c5b71348a6ad7e334f46d0b07e318e812"
+  },
+  "combined_candidate": {
+    "file_count": 102,
+    "tree_sha256": "d3d6cee60390839155c18712facc5bcd72ad862c874e8a9fcfe07ac9e4e5abd5",
+    "tree_hash_algorithm": "SHA-256 of sorted relative path + NUL + hex digest + LF",
+    "source_set_unchanged": true,
+    "source_hashes_unchanged": true
+  },
+  "central_component_implementation_complete": true,
+  "central_component_synthetic_tested": true,
+  "stage_implementation_complete": false,
+  "stage_synthetic_tested": false,
+  "product_outbox_integrated": false,
+  "console_UI_complete": false,
+  "real_environment_accepted": false,
+  "customer_enabled": false,
+  "additional_deployment": false,
+  "existing_AGENTS_unchanged": true,
+  "worker_build": {
+    "tool": "Wrangler 4.151.3",
+    "local_dry_run": true,
+    "exit_code": 0,
+    "upload_performed": false,
+    "evidence": "test-results/r6-worker-build.txt"
+  },
+  "evidence": {
+    "tap": "test-results/web-pregrant-final.tap",
+    "runtime": "test-results/web-pregrant-runtime.json",
+    "syntax": "test-results/web-pregrant-check.txt",
+    "candidate": "test-results/web-pregrant-candidate.json",
+    "decision": "docs/decisions/0007-independent-web-observer.md",
+    "design": "docs/design/r6-web-boundary.md"
+  },
+  "implemented": [
+    "One fixed registered asset; dedicated source HMAC and explicit current web.read grant",
+    "Current realm/tenant/asset/producer/credential epochs and expiry at DB admission commit; all writes share successful commit predicate",
+    "Raw-byte event identity, original receipt and fixed expiry, ACK loss, distinct event/request/viewer budgets",
+    "Application rejection codes separate from Access-edge observations; registered coverage cap is an assertion, not completeness proof",
+    "Retention rejects reads before cleanup; NULL payload and immutable ID/hash/receipt tombstones never resurrect"
+  ],
+  "source_fact_provenance": {
+    "owner_message_id": "e7288297aa094961bbedd8e846da1638",
+    "reported_HEAD": "e21ff42bc0a51aeafd9137b2475ec3144b86a98c",
+    "kind": "product-owner source-only facts; no cloud, real logs, product tests or production reads"
+  },
+  "oracle": {
+    "session": "web-observatio-authorizat-design",
+    "engine": "browser",
+    "model": "gpt-6-pro",
+    "thinking": "Pro",
+    "completed_at": "2026-10-23T10:42:44Z",
+    "scope": "sanitized general design; no private repository files",
+    "evidence": "test-results/r6-oracle-design.md",
+    "is_test_or_independent_security_audit": false
+  },
+  "validation_limits": [
+    "SQLite D1 shim and synthetic Access/JWKS fixtures; real D1 primary/transaction/restore and Cloudflare configuration are unaccepted.",
+    "Closed schema references and shape parity checked, not a complete JSON Schema runtime engine.",
+    "Authenticated source coverage is not proof of real completeness; absent observations are not zero attempts.",
+    "Buffered query has a final DB authorization point; revocation cannot retract bytes already sent.",
+    "Shared D1 physical load/cost isolation and real log retention are not established.",
+    "No deployed asset, producer secret, actual Access policy, product outbox or Console UI was enabled."
+  ],
+  "remaining": [
+    "Current clinical deployment/host/zone/environment and independent tenant/asset binding proof; do not include master/share Workers",
+    "Product-owned durable event/outbox/dispatcher with bounded asynchronous delivery and missing-data evidence",
+    "Approved primary D1 binding/migrations and immutable-key provisioning, Access grant/revocation, restore quarantine acceptance",
+    "Console UI, live interoperability, retention/load/cost and real asset acceptance; R7 WAF remains separately gated"
+  ]
+}

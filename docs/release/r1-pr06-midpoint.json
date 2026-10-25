@@ -1,0 +1,118 @@
+{
+  "recorded_at_jst": "2026-10-23T14:07:40.640853+09:00",
+  "kind": "interim half-day assessment; not final acceptance",
+  "inputs": {
+    "test-results/r1-load-24h.csv": {
+      "bytes_prefix": 3868,
+      "sha256_prefix": "69bf87994f214b4eb77d67879c8a9bfdc1b5b63de4d4a8a9a3dcd4c0191958ae",
+      "samples": 73
+    },
+    "test-results/r1-load-24h-codex.csv": {
+      "bytes_prefix": 5475,
+      "sha256_prefix": "7bcab771ca3fac0368bd04b8710582a12d8a40826fe1ba2230439f7171136ece",
+      "samples": 95
+    }
+  },
+  "statistics": {
+    "first_jst": "2026-10-23 00:13:06",
+    "last_jst": "2026-10-23 14:03:55",
+    "observed_seconds": 49849,
+    "samples": 168,
+    "sequence_first": 5,
+    "sequence_last": 163,
+    "sequence_advances": 158,
+    "sequence_rollbacks": 0,
+    "sequence_jumps_over_one": 0,
+    "nonaccepted_sample_count": 0,
+    "clock_not_ok": 0,
+    "job_not_loaded": 0,
+    "state_read_errors": 0,
+    "dropped_max": 0,
+    "state_bytes_min": 426,
+    "state_bytes_max": 781,
+    "state_bytes_last": 428,
+    "max_observation_gap_s": 301.0,
+    "max_tick_processes_observed": 1
+  },
+  "local_client_latest_observed": {
+    "sequence": 162,
+    "last_result": "SDC_ACCEPTED",
+    "clock": "ok",
+    "failures": 0,
+    "dropped_events": 0,
+    "sending_pending": false,
+    "signed_server_time_checked_utc": "2026-10-23T04:56:10.287637+00:00",
+    "failure_transition_records": 0
+  },
+  "job_observed": {
+    "loaded": true,
+    "runs": 161,
+    "last_exit_code": 0
+  },
+  "public_endpoint_checks": {
+    "ingest_health_status": 200,
+    "ingest_health_code": "ok",
+    "console_unauthenticated_status": 302,
+    "access_redirect_host": "phcs.cloudflareaccess.com"
+  },
+  "central_database_direct_read": {
+    "verified": false,
+    "error_code": 7403
+  },
+  "central_browser_refresh": {
+    "verified": false,
+    "reason": "CDP focus command timed out"
+  },
+  "environment_prerequisites": {
+    "filevault_enabled": false,
+    "human_os_users": 1,
+    "dedicated_os_user_available": false
+  },
+  "runtime_version_change": {
+    "initial_recorded_python": "3.14.8",
+    "current_python": "3.14.9"
+  },
+  "source_change_during_observation": {
+    "current_mcs_head": "e541b697550d0da52fef027094a841c1139aa3a0",
+    "changed_transport_commit": "6d661cf1",
+    "commit_time_jst": "2026-10-23T09:52:50+09:00",
+    "description": "upstream MCS transport wall deadline change; not applied by this assessment",
+    "current_sdc_hashes": {
+      "adapters/sdc/transport.py": "0e5bb4e1ec1712222d7a26e49a9d73b27e5f1ae7d3dbf133754421eb562382ce",
+      "adapters/sdc/connector.py": "902ffb03d3a6282abdfaa5df4249b6b22daed921fae5a277e0354b493259acc7",
+      "mcs/ops/sdc_tick.py": "6876c2f98b3f1a5f0d527b19a90705eae3fe040c8ef8dfcb63af6539eae9035d",
+      "mcs/ops/service_contract.py": "d20c87680a4fee6cedacbecccf6a466bb73a950bfdf82e7d496955c5456a5fa6"
+    },
+    "single_fixed_candidate_for_entire_observation": false
+  },
+  "isolated_connector_tests": {
+    "repository": "/Users/yusuke/workspace/hermes-mcs-sdc",
+    "branch": "csdc/r1-acceptance-20261023",
+    "python": "3.14.9",
+    "pytest": "9.1.1",
+    "passed": 90,
+    "failed": 0,
+    "evidence": "test-results/r1-pr06-current-mcs.txt",
+    "evidence_sha256": "f011610188f5d03b9d84efbac6ffdd0bee3f14c894fe9f71987b259b43b7966a",
+    "isolation": "project runner temporary HOME, env -i, MCS_TEST_SANDBOX=1; cached offline test tools; no live data/credentials"
+  },
+  "missing_acceptance_evidence": [
+    "24-hour observation completion",
+    "tick CPU p95 <= 2s",
+    "RSS <= 64MiB and 24h RSS/FD trend",
+    "actual daily payload bytes <= 5MiB",
+    "comparable business/notification p95 baseline and <=10% degradation",
+    "real offline/central failure isolation, key rotation interruption, revoke race and removal",
+    "formal FileVault/dedicated-user environment",
+    "MFA, edge limit and billing conditions"
+  ],
+  "decision": {
+    "communication_observation": "no abnormality observed in sampled liveness/sequence data",
+    "r1_formally_accepted": false,
+    "advance_to_R2": false,
+    "reason": "required performance, failure and environment evidence is absent; sampled last_result is not an HTTP success-rate measure",
+    "next_phase": "complete R1 acceptance evidence in separate repositories; continue bounded observation to 2026-10-24 00:13:05 JST",
+    "no_acceptance_gate_waived": true
+  },
+  "independent_assessment": "read-only separate agent agreed that sampled communication is healthy and formal R2 gate is not met"
+}

@@ -1,0 +1,387 @@
+{
+  "schema_version": "sdc.release-results.v1",
+  "stage": "R4c-2",
+  "scope": "central local implementation: 0017 schema, config API (7 device + 4 admin routes), state/maintenance, Console read model and dashboard, shared unresolved slot with R4a/R4b",
+  "recorded_at": "2026-10-24T10:44:44.777324+00:00",
+  "task": "CSDC-R4C2-CENTRAL-VERIFY4-20261024 (after VERIFY3; adds public-policy separation and Broker-side transfer signing)",
+  "verifier": "Claude (independent of root backend implementation)",
+  "result": "accepted_synthetic_only",
+  "suite": {
+    "runner": "python3 test/run_sandbox.py",
+    "image": "node:22.16.0-bookworm-slim@sha256:048ed02c5fd52e86fda6fbd2f6a76cf0d4492fd6c6fee9e2c463ed5108da0e34",
+    "network": "none",
+    "isolation_self_check": "SANDBOX_CONTROLS_PASS",
+    "tests": 904,
+    "pass": 904,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "tap": "test-results/r4c2-verify4/final.tap",
+    "runtime": "test-results/r4c2-verify4/final-runtime.json",
+    "source_paths": 184,
+    "tree_sha256": "013ff2f973180f802353215fd43f7428851d7aef526be46f3c27d9b2dd46aaa7",
+    "manifest": "test-results/r4c2-verify4/source-manifest.json",
+    "source_hashes_unchanged_after_suite_builds_and_visual": true,
+    "AGENTS_md_sha256": "489ad7ad8a6a9a00814ddfd90d7bdef77bb3c29b1a081b913d963badcb4ab7e3",
+    "AGENTS_md_unchanged": true,
+    "first_run_passed": true
+  },
+  "package_check": {
+    "command": "npm run check",
+    "added_modules": [
+      "fleet/support/config-state.js",
+      "fleet/support/config-maintenance.js",
+      "fleet/support/config-console.js",
+      "fleet/support/configurations.js",
+      "fleet/console-ui.js"
+    ],
+    "exit_code": 0
+  },
+  "builds": {
+    "evidence": "test-results/r4c2-verify4/builds.json",
+    "wrangler": "4.151.3",
+    "workers": {
+      "console": {
+        "exit_code": 0,
+        "bundle_sha256": {
+          "console.js": "2f0fbea1299a236def158cac8ec9a3e58affd21ae8d1bbef7043917a93bd4766"
+        },
+        "total_upload": "Total Upload: 777.06 KiB / gzip: 169.38 KiB"
+      },
+      "ingest": {
+        "exit_code": 0,
+        "bundle_sha256": {
+          "ingest.js": "958127efee65f46f356eca151a082d1964c8eba7c8a8db8b5b7858b38cb2599d"
+        },
+        "total_upload": "Total Upload: 157.41 KiB / gzip: 38.04 KiB"
+      },
+      "support": {
+        "exit_code": 0,
+        "bundle_sha256": {
+          "broker.js": "9354ee9145c249329579976cbbf219519f06e2653e8fdf63bc5a15eb6ec3ab3f"
+        },
+        "total_upload": "Total Upload: 451.48 KiB / gzip: 94.23 KiB"
+      }
+    },
+    "uploaded": false
+  },
+  "console_visual": {
+    "evidence": "test-results/r4c2-verify4/visual/capture.json",
+    "source": "test-results/r4c2-verify4/visual/source.json",
+    "browser": "Chrome/156.0.8078.47",
+    "real_modules_without_import_stubs": true,
+    "pages": [
+      "overview",
+      "case"
+    ],
+    "viewports": [
+      1200,
+      390
+    ],
+    "prefers_reduced_motion": "reduce",
+    "checks": [
+      {
+        "page": "overview",
+        "width": 1200,
+        "horizontal_overflow": false,
+        "focused_tag": "A",
+        "focus_visible": true,
+        "outline": "3px solid",
+        "running_animations_under_reduced_motion": 0,
+        "inline_style_attributes": 0,
+        "images": 0
+      },
+      {
+        "page": "case",
+        "width": 1200,
+        "horizontal_overflow": false,
+        "focused_tag": "A",
+        "focus_visible": true,
+        "outline": "3px solid",
+        "running_animations_under_reduced_motion": 0,
+        "inline_style_attributes": 0,
+        "images": 0
+      },
+      {
+        "page": "overview",
+        "width": 390,
+        "horizontal_overflow": false,
+        "focused_tag": "A",
+        "focus_visible": true,
+        "outline": "3px solid",
+        "running_animations_under_reduced_motion": 0,
+        "inline_style_attributes": 0,
+        "images": 0
+      },
+      {
+        "page": "case",
+        "width": 390,
+        "horizontal_overflow": false,
+        "focused_tag": "A",
+        "focus_visible": true,
+        "outline": "3px solid",
+        "running_animations_under_reduced_motion": 0,
+        "inline_style_attributes": 0,
+        "images": 0
+      }
+    ],
+    "non_blocking_observation": "at 390px the device table scrolls horizontally inside its region, but its alias column wraps per character and the header row is tall; readability polish for a later UI change",
+    "console_env": "public-only (no FLEET_KEK or support *_PRIVATE_KEY)"
+  },
+  "native_supplements_after_external_review": {
+    "files": [
+      "fleet/console-ui.js",
+      "test/console-ui.test.js",
+      "fleet/support/configurations.js",
+      "test/support-configurations.test.js"
+    ],
+    "evidence": "test-results/r4c2-central-review-20261024/post-review-supplement.json",
+    "independent_review": "test-results/r4c2-central-review-20261024/final-supplement-review-claude.json",
+    "then_d1_bound_fix_files": [
+      "fleet/support/operations.js",
+      "test/support-config-storage.test.js"
+    ]
+  },
+  "reviews": {
+    "central_review2": "test-results/r4c2-central-review-20261024/review2-claude.json",
+    "fix_delta": "test-results/r4c2-central-review-20261024/fix-delta-review-claude.json",
+    "external": {
+      "rounds": 2,
+      "limit": 2,
+      "dispositions": "test-results/r4c2-central-review-20261024/dispositions.json"
+    }
+  },
+  "unchanged": [
+    "R4c-2 pure wire/signature contract files",
+    "earlier R1-R4c-1 wires and signature families",
+    "other repositories",
+    "real D1/R2/Cloudflare/Mac"
+  ],
+  "not_accepted": [
+    "product owner apply/lock/atomic write/witness/conditional restore",
+    "authentic config pins and owner/device registration",
+    "real D1 migration 0004-0017 (live schema read-only: 0001-0003 only)",
+    "rollback compatibility of the previous Console binary with 0004-0017 (unknown)",
+    "Time Travel restore not exercised",
+    "FileVault off on the Mac",
+    "real Mac and customer enablement",
+    "R5 and later"
+  ],
+  "live_preflight_reference": "test-results/console-live-preflight-20261024.json (root, read-only)",
+  "production_ready": false,
+  "deployment_performed": false,
+  "full_v2_0_v2_1_complete": false,
+  "changes_since_verify3": {
+    "public_policy_separation": {
+      "files": [
+        "fleet/support/config-state.js",
+        "fleet/support/transfer-state.js",
+        "test/support-config-state.test.js",
+        "test/support-configurations.test.js",
+        "test/support-transfers.test.js"
+      ],
+      "evidence": "test-results/r4c2-public-policy-source.json",
+      "independent_review": "test-results/r4c2-central-review-20261024/public-policy-review-claude.json",
+      "summary": "Console validates only public pins/kid/policy; only the Broker signing helpers require private keys; policy hashes unchanged"
+    },
+    "transfer_broker_signing": {
+      "files": [
+        "fleet/support/transfers.js",
+        "test/support-transfers.test.js"
+      ],
+      "evidence": "test-results/r4c-transfer-broker-signing/source-manifest.json",
+      "independent_review": "test-results/r4c-transfer-broker-signing/review-claude.json",
+      "summary": "admin approval fixes the typed payload/request_hash/original expiry with envelope NULL; the Broker signs on poll under the current guard with a create-once envelope CAS; TTL not extended"
+    },
+    "external_review": "not re-run (two CodeRabbit rounds already used); these native changes were independently reviewed and verified here"
+  },
+  "history": [
+    {
+      "task": "CSDC-R4C2-CENTRAL-VERIFY3-20261024",
+      "tests": 894,
+      "pass": 894,
+      "source_paths": 184,
+      "tree_sha256": "645a5daa8968fdcbe84d2758b346590b92e5c038d541fc4a65b060656fb9e455",
+      "initial_run": {
+        "tests": 894,
+        "pass": 886,
+        "fail": 8,
+        "skipped": 0,
+        "cancelled": 0,
+        "tap": "test-results/r4c2-verify3/initial-failed.tap",
+        "tree_sha256": "764043fa2741232a0af28205e7086f7ff89dc2cbc1a950996217cc572a67f0d4",
+        "failures": [
+          {
+            "test": "test/support-consent.test.js: R4 support admission batches stay within the D1 bound-parameter ceiling",
+            "cause": "R4a grant commit statement bound 101 parameters (D1 limit 100) after config guards were added",
+            "fix": "fleet/support/operations.js deviceCommit passes the guard through packed() as one bound CJSON parameter (root FINAL-D1-BOUND-FIX)"
+          },
+          {
+            "test": "test/support-config-storage.test.js: close and policy replacement retain {grant_consumed,applying,applied,verified,unknown,restore_pending,restore_unknown} effect (7)",
+            "cause": "Node 22.16 SQLite fires SUPPORT_CONFIG_TERMINAL before the CHECK/STATE trigger; the rejection itself was correct",
+            "fix": "assert accepts only CHECK or SUPPORT_CONFIG_STATE/TERMINAL and the whole row is unchanged"
+          }
+        ],
+        "fix_review": "test-results/r4c2-central-review-20261024/d1-bound-delta-review-claude.json",
+        "failed_subset_rerun": {
+          "pattern": "close and policy replacement retain|D1 bound-parameter ceiling",
+          "tests": 62,
+          "pass": 62,
+          "fail": 0,
+          "tap": "test-results/r4c2-verify3/failed-subset.tap"
+        }
+      },
+      "snapshot": "test-results/r4c2-verify3/result-snapshot.json",
+      "note": "passed on its own fixed source; superseded by later explicit fixes, not carried over"
+    }
+  ],
+  "procedure_deviation": {
+    "type": "shared heavy-job slot not acquired",
+    "detail": "the VERIFY4 full suite (Docker), three local dry-run builds and headless Chrome capture ran without acquiring the Herdr work slot while another tab (MCS regression v110-keychain-lost-reap-regression, held from 2026-10-24T10:34:18Z) held it; runs completed by 10:44:16Z",
+    "technical_validity": "kept separate: isolation self-check SANDBOX_CONTROLS_PASS, exit code 0, 904/904, fixed 184-path tree unchanged before/after; this does not convert the deviation into procedural compliance",
+    "status": "recorded; MCS reports no new timeout/OOM or resource-caused test failure in the overlapping interval; no repeat required",
+    "evidence": {
+      "tree_sha256": "013ff2f973180f802353215fd43f7428851d7aef526be46f3c27d9b2dd46aaa7",
+      "builds": "test-results/r4c2-verify4/builds.json",
+      "visual": "test-results/r4c2-verify4/visual/capture.json",
+      "visual_source_public_only_env": "test-results/r4c2-verify4/visual/source.json"
+    },
+    "MCS_response": {
+      "communication_id": "074e64735af9407a9294a61ccbcd243e",
+      "reported_at": "2026-10-24T11:03:42Z",
+      "observed": "no MCS-started pytest from 10:35:20Z through 10:46:31Z; intentional counterexamples and candidate results outside that interval are separate; no new real-time timeout/OOM/resource-caused failure or uncertainty observed",
+      "not_measured": "host-level resource impact and performance; no guarantee of zero impact",
+      "next_slot": "ac7acfa674b24e69a74865979973604b release confirmed; enabled UI then used its own acquired/released slot"
+    }
+  },
+  "console_visual_enabled": {
+    "task": "CSDC-R4C2-ENABLED-UI-VERIFY-20261024",
+    "recorded_at": "2026-10-24T11:04:56.471036+00:00",
+    "why": "the VERIFY4 capture used SUPPORT_TRANSFER_ENABLED=false and SUPPORT_CONFIG_ENABLED=false, so R4c-2 proposal/approval/restore-wait controls were not rendered; that earlier OFF capture is kept as history",
+    "source": "test-results/r4c2-enabled-ui/config-source.json",
+    "evidence": "test-results/r4c2-enabled-ui/capture.json",
+    "browser": "Chrome/156.0.8078.47",
+    "console_env": "public-only (no FLEET_KEK or support *_PRIVATE_KEY)",
+    "flags": {
+      "SUPPORT_ENABLED": true,
+      "SUPPORT_TRANSFER_ENABLED": true,
+      "SUPPORT_CONFIG_ENABLED": true
+    },
+    "registered_synthetic_policy": true,
+    "fixture": "copied setup of test/support-configurations.test.js; real modules, no import hooks/stubs; same fixed 184-path source (tree unchanged)",
+    "states": {
+      "config-propose": {
+        "propose_form": true,
+        "approve_form": false,
+        "revoke_form": false,
+        "registered_notice_absent": true,
+        "restore_wait_state": false,
+        "slot_held_text": false,
+        "excerpt_base": true
+      },
+      "config-approve": {
+        "propose_form": false,
+        "approve_form": true,
+        "revoke_form": true,
+        "registered_notice_absent": true,
+        "restore_wait_state": false,
+        "slot_held_text": true,
+        "excerpt_base": false
+      },
+      "config-applied": {
+        "propose_form": false,
+        "approve_form": false,
+        "revoke_form": true,
+        "registered_notice_absent": true,
+        "restore_wait_state": true,
+        "slot_held_text": true,
+        "excerpt_base": false
+      }
+    },
+    "checks": [
+      {
+        "page": "propose",
+        "width": 1200,
+        "horizontal_overflow": false,
+        "focused_tag": "A",
+        "focus_visible": true,
+        "outline": "3px solid",
+        "running_animations_under_reduced_motion": 0,
+        "inline_style_attributes": 0,
+        "images": 0
+      },
+      {
+        "page": "approve",
+        "width": 1200,
+        "horizontal_overflow": false,
+        "focused_tag": "A",
+        "focus_visible": true,
+        "outline": "3px solid",
+        "running_animations_under_reduced_motion": 0,
+        "inline_style_attributes": 0,
+        "images": 0
+      },
+      {
+        "page": "applied",
+        "width": 1200,
+        "horizontal_overflow": false,
+        "focused_tag": "A",
+        "focus_visible": true,
+        "outline": "3px solid",
+        "running_animations_under_reduced_motion": 0,
+        "inline_style_attributes": 0,
+        "images": 0
+      },
+      {
+        "page": "propose",
+        "width": 390,
+        "horizontal_overflow": false,
+        "focused_tag": "A",
+        "focus_visible": true,
+        "outline": "3px solid",
+        "running_animations_under_reduced_motion": 0,
+        "inline_style_attributes": 0,
+        "images": 0
+      },
+      {
+        "page": "approve",
+        "width": 390,
+        "horizontal_overflow": false,
+        "focused_tag": "A",
+        "focus_visible": true,
+        "outline": "3px solid",
+        "running_animations_under_reduced_motion": 0,
+        "inline_style_attributes": 0,
+        "images": 0
+      },
+      {
+        "page": "applied",
+        "width": 390,
+        "horizontal_overflow": false,
+        "focused_tag": "A",
+        "focus_visible": true,
+        "outline": "3px solid",
+        "running_animations_under_reduced_motion": 0,
+        "inline_style_attributes": 0,
+        "images": 0
+      }
+    ],
+    "work_slot": "acquired as csdc-r4c2-enabled-ui-capture after the MCS slot was free (11:04Z) and released after capture",
+    "suite_or_build_rerun": false
+  },
+  "root_acceptance": {
+    "recorded_at": "2026-10-24T11:07:44.906698+00:00",
+    "decision": "accepted_synthetic_central_component_only",
+    "source_manifest": "test-results/r4c2-verify4/source-manifest.json",
+    "root_hash_check": "test-results/r4c2-verify4/root-evidence-check.json",
+    "TAP_runtime_build_artifact_hashes_verified": true,
+    "enabled_ui_HTML_hashes_verified": true,
+    "enabled_ui_reviewed_images": [
+      "test-results/r4c2-enabled-ui/1200-propose.png",
+      "test-results/r4c2-enabled-ui/390-applied.png"
+    ],
+    "source_hashes_unchanged": true,
+    "procedure_deviation_retained": true,
+    "all_v2_0_v2_1_or_production_accepted": false
+  }
+}

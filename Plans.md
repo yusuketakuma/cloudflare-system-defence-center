@@ -1,0 +1,235 @@
+# Plans
+
+## 目的と範囲
+
+ユーザー指定の[実装着手仕様 v2.0](docs/specs/implementation-v2.0.md)と[追加仕様 v2.1](docs/specs/remote-support-v2.1.md)を実装する。2026-10-23の明示受入に基づき既存テストを開発継続の合格とし、R2以降へ進む。[ADR-0003](docs/decisions/0003-user-test-acceptance.md)に証拠と有効化境界を記録する。
+
+元ZIP・付属契約は未提供。ユーザーの「あなたが作ってください」に基づき新規実装する。原本と同一・旧11試験再現・旧API互換性は未確認のまま明示し、過去の成功を捏造しない。
+
+## 進行中
+
+2026-10-24の新指示：**全該当阻害を解消してから現在の自社Cloudflare＋自社Mac1台へ本番適用**。条件付き配備承認は受領済み。ドメイン/月額追加費用上限はユーザーが後決めとし、依存しない実装・検証を継続する。[ADR-0010](docs/decisions/0010-conditional-production-acceptance.md)、[本番阻害台帳](docs/release/production-gates.md)を正本にし、未測定や検証時の逸脱を本番合格へ置き換えない。
+
+現在は**R4b中央API・DB・個別変更同意・現在許可CASを接続し、523件の合成成功**を[固定結果](docs/release/r4b-central-results.json)に記録した。R4a製品runner/watchはMCS所有者の固定候補43f624b1で1333件成功との報告を受領済み。次は分離MCSのR4b既存Runtime接続。実HTTP相互接続・実機受入・配備・顧客有効化は未完了。R3の旧結果は履歴として保持する。中央234件・Connector416件が成功（失敗/skip各0）、最終sourceの53path/25path hash一致を[最終結果](docs/release/r3-results.json)に記録した。R3のソフトウェア完了と実運用の受入は別であり、実環境受入・顧客有効化はfalse。
+
+R6 Consoleの独立実装を完了し、追加14件を含め一括537/537（fail/skip 0）、116path固定を[結果票](docs/release/r6-console-results.json)へ保存した。既存共有JSONは不変。CodeRabbit最終3/3指摘0、Chrome合成表示の通常幅/390pxとキー操作を確認。製品outbox・実配置・有効化は未完。
+
+中央API・共通契約・vectorはCSDC/Codexが継続所有する。製品側のConnector・storage・CLI・tests・serviceは同じHerdrのMCS/Codexへ引継ぎ受領済みで、`~/.mcs-wt/v1.1.0` の所有者が実装する。独立clone `/Users/yusuke/workspace/hermes-mcs-sdc` は416件の候補として凍結し、CSDCから並行編集しない。以下のPR06観測・旧候補は履歴として保持する。
+
+2026-10-23: ユーザー指示によりClaudeからCodexへPR06を引継ぎ。専用D1・2 Workers・Access・自社Macの定期送信が稼働中。配備時の変更を独立レビューし、概要のMCS停止検知を修正。89合成pass。24時間の継続観測は独立sessionへ移管し、[最終結果](docs/release/r1-pr06-final-observation.md)を約24時間・290標本で固定。固定項目の異常は観測されず、exit codeは不明・性能は未測定。詳細は [PR06引継ぎ結果](docs/release/r1-pr06-results.md)。
+
+FileVault無効/専用ユーザーなし、workers.dev等はユーザー判断で記録した検証上の逸脱。CPU/RSS/FD・業務p95・実機のoffline/鍵交換/撤去などが未受入。R1正式受入とMVP readyはfalse、R0 enforceもOFF。WAFはユーザー判断で保留。
+
+半日時点の実測: [中間結果](docs/release/r1-pr06-midpoint.md)では13時間50分・168標本、sequence 5→163で通信継続に異常を観測していない。現在版のConnectorは分離した開発cloneで関連90件成功。性能指標はCSVの測定対象外で、測定中にMCS/Pythonの版も変わっている。元の測定結果を保持し、ユーザーの明示判断で後続の開発へ進む。未測定を実測済みへ変えない。
+
+リポジトリ分離: 中央は`/Users/yusuke/workspace/csdc`。R2/R3を開発した独立clone `/Users/yusuke/workspace/hermes-mcs-sdc`（base `e541b697`、branch `csdc/r1-acceptance-20261023`）は最終候補として保持する。[ADR-0002](docs/decisions/0002-repository-separation.md)の分離境界を維持し、製品側の以後の編集は上記MCS所有者へ引き継ぐ。
+
+以下の担当表はPR06より前のローカル段階の完了記録。
+
+R2/R3ではCodexが全体進行・中央integrationを所有し、独立ファイルを内部担当へ分担した。現在の製品側所有はMCS/Codex、中央側はCSDC/Codexであり、同じファイルを並行編集しない。
+
+
+| ID | 担当・所有 | 作業・受入 |
+| --- | --- | --- |
+| CSDC-R1-CLOUD | Codex: `fleet/`、Fleet契約・合成試験 | primary CAS、登録/失効/鍵交換、Access管理4画面。87合成pass、独立レビューとOracle助言反映・差分確認完了 |
+| CSDC-R1-MCS-RECON | Claude: `docs/design/mcs-integration-assessment.md` | 読取り調査完了。MCS HEAD e8851aad、live checkoutは変更しない |
+| CSDC-R1-MCS-IMPLEMENT | Codex: 隔離MCS worktree、`integrations/hermes-mcs/` | stdlib adapter/CLI/既存service接続、無効既定、秘密保護。77関連pass、ruff/10gates/mine/readme/patch check成功 |
+| CSDC-R1-CLOUD-REVIEW / MCS-REVIEW | Claude: 読取り専用 | 固定候補を1回ずつ独立レビュー。実装完了後開始 |
+| CSDC-R1-CLOUD-VERIFY / MCS-VERIFY | Codex: `docs/release/*-results.json` | 必須試験と候補hashを照合。実環境は別承認のまま |
+
+
+## 実装順と必須検証
+
+1. **PR-00相当**: 新規基線を固定。完全合成の互換契約試験と安全回帰6件を作成。外部通信禁止。原ZIP由来の旧11件とは区別する。
+2. **PR-01相当**: R0の主DBによる許可/CAS、送信意図、結果不明、payload衝突、取消競合を実装。
+3. **PR-02相当**: R0の独立解除、ADD/DELETE receipt、ownership/IP/pagination、遅延ADD、migration、停止runbook。全R0試験と作成者以外のレビューで段階gateを判定。enforceはOFF。
+4. **PR-03相当**: R0受入後、Fleet専用schemaと登録/失効/鍵交換・固定DTOの拒否試験。命令APIなし。
+5. **PR-04相当**: stdlib Connector、専用lock/spool/秘密、既存hermes-mcs責務との接続。実checkoutの指示/SECURITYを先に読む。
+6. **PR-05相当**: Access JWT/role管理画面、登録/一覧/詳細/監査、CSRF/XSS/IDOR否定試験。
+7. **PR-06**: 承認済み検証Cloudflareと自社Mac1台での実機受入。実配備/クラウド作成/費用/権限は具体化後の別承認。24時間負荷を合成成功で代替しない。
+8. **R2**: 公開packageだけの実行環境棚卸し、OSV照会とKEVの固定経路、部分取得時のfinding保持、出典・鮮度・影響軸の表示。R1 heartbeat契約は維持する。
+9. **R3**: 動的tenant/role/grant、Keychain、保持・撤去、復元quarantine、共有global quotaと通知をローカル実装・合成検証済み。運用条件は[準備状況](docs/release/readiness.md)で継続追跡する。
+10. **R4a〜R8およびR4c**: [実装台帳](docs/release/implementation-matrix.md)の139要件・51＋18シナリオを維持し、依存順に実装する。R4aは[支援契約設計](docs/design/r4-support-contract.md)から機械可読契約・code・合成試験を作る段階。R4cのartifact/R2全経路分離を先に完了したとは扱わない。
+
+## 完了・証拠
+
+実装、合成試験、独立レビュー、実環境受入、顧客有効化を別に管理する。[出典台帳](docs/release/source-inventory.json)、[準備状況](docs/release/readiness.md)、[受入対応表](docs/release/acceptance-map.md)を参照する。
+
+テストは実装の節目でまとめて実行する。開発途中は構文検査と必要な最小再現に限る。既存・並行変更と `AGENTS.md` は保持する。PR06の専用検証配備は明示承認済み。commit/push/公開や範囲外の配備を追加しない。
+
+### R0 の担当
+
+- CSDC-R0-IMPLEMENT: Codex、`src/`・`migrations/`・`test/`・`contracts/`・package/README/設計/runbook。実装と合成49件成功、内容hash固定。
+- CSDC-R0-REVIEW: Claude、固定候補の読取り専用レビュー。必須、実装作成者から独立。
+- CSDC-R0-VERIFY: Codex、`docs/release/r0-results.json`、同じ候補の成功証拠を再利用し受入項目を照合。
+- CSDC-R0-EVIDENCE: Codex、`evidence/`、出典/原仕様hash/候補hash/実行条件/未受入を保全。
+
+## 段階完了
+
+- R0: 新規基線の安全実装、55合成pass、初回/差分の独立レビュー、証拠照合を完了。`evidence/r0-candidate-2.json` が固定候補。歴史的互換性と実APIは未検証、R0の本番書込は未有効化。
+
+- R1ローカル旧候補: Cloud 87pass + Mac関連77pass、独立レビュー指摘を修正・検証。元ZIPとhashはこの時点の履歴として保持。
+- PR06: Cloud89pass・観測tool4pass・現行Connector関連90passをユーザーが開発継続のために受入。24時間観測と運用条件の未確認は[準備状況](docs/release/readiness.md)で保持し、R2実装を進める。顧客有効化は未実施。
+
+- R2ローカル実装: 公開inventoryのCLI/定期採取・別枠送信、中央分割受信/hash/CAS、OSV/KEV取得・finding照合・Consoleを両repoで実装。中央137件、Connector関連162件成功、ruff/10gates/mine/生成文書検査成功。読取りレビューの中3件とwire/backoffの統合不整合を修正。証拠[結果](docs/release/r2-results.json)は履歴保持し、R3最終結果で公開版suffix拒否と共有quotaの修正も確認した。実feed/追加配備/顧客有効化は未実施。
+- R3ローカル機能: 現tenant/device/environment/grantを同一SELECT/CASで照合。Keychain marker v2のroot/endpoint束縛、破損JSONの副作用前拒否、公開versionの採取/lock/cache/受信/照会/表示/export拒否、保持・停止・解除unknown・復元隔離、通知の6h/max3/未達と受付の区別を実装。[中央234件・Connector416件の結果](docs/release/r3-results.json)、npm check・ruff・10gates・生成/差分検査を固定した。
+- R3の独立確認: MCS nativeレビューのmarker copy/private-versionの2所見を修正し416件成功。CodeRabbit初回minor1修正→再0は後のnative修正より前の候補で、新deltaの独立green receiptは未着。第三者セキュリティ監査の完了とは呼ばない。
+- 残る運用gate: 実D1 migration 0004以降、実Keychain lock/reboot/ユーザー切替/移行、実顧客同意・公開、実通知delivery、独立backup復旧のRPO/RTO、費用・platform log・MFAは未受入。OPS-RECOVERYは[runbook](docs/runbooks/r3-customer-lifecycle.md)記述まで。診断7日保持はR4 table追加時に実装する。R0 enforce OFF・R1正式受入falseを維持する。
+
+## R4aの中央実装区切り
+
+- 案件・顧客同意・担当grant、Broker専有署名、単一grant消費CAS、再送・取消・unknown、診断7日保持を実装。R1 heartbeatは不変。
+- 中央344成功、88path hash一致。Broker/ConsoleのWrangler 4.151.3 dry-run buildも成功。実uploadはなし。
+- 生成時刻generated_atと元観測observed_at(null可)を分離し、source不明を成功へ補わない。登録pending期限をDB正本へ固定。
+- 製品側の後続実装はMCS所有者。R4b/R4c/R5〜R8は未完了で、依存するgateを満たしてから機能を追加する。
+
+初回local consentのtrusted scopeは、専用purposeの閉じた署名previewと保存済みlocal receiptのacceptanceへ固定し、中央344件で検証した。MCS所有者が新digestを受領・製品接続中。旧298件のcore候補は履歴として保持する。
+
+- R4a bootstrap区切り: preview/端末同意receipt登録/個別approval返却/device_epoch必須/本文なしstatusを中央実装。344/344、88path固定、local dry-run2本成功。MCSへ重要連絡cc8909f76ef2469eab0977a8560a3e03で正本8digestと阻害判断を共有。製品runner/interop/実機pin・配備・顧客有効化は未完。既存298 coreは履歴として保存。
+
+- 検証対象の校正: 生成bundleとtool cacheをsandboxから除外し、harness source込み88path tree e1c6f270b2dacdb5db11dd27ed88aacd6635f94a2190483635937f3f7824dd69へ再固定。Node344/344、Python source選択1/1、前後の対象集合/hash一致。公開契約とapplication sourceは不変。旧89path票も履歴保持。
+
+- R4bの契約準備: [接続契約](docs/design/r4b-restart-contract.md)。MCS ownerの静的事実225f8138（packet SHA06147648）を受領し、32桁UUIDv4のruntime世代、秒→ms射影、未来を許さない15秒鮮度、実drain副作用と既存supervisorを整理。対象計画/現在owner観測の純検査14件を[結果](docs/release/r4b-contract-results.json)へ固定。service登録・個別変更同意・owner一回開始/因果receiptは未接続。R4a相互接続・実機・配備のgateを維持。
+
+- R4c-1の契約準備: manifest/transferの独立registration・完全scope・size/7日期限・固定ID/hash/方向・最大4試行・terminal復活拒否を純検査16件で固定。[追加30件＋既存344件の一括374成功](docs/release/r4c-contract-results.json)、失敗/skip0、94path tree a75e9b2e7cd13bbefcf035e83a1f36c56598edfd6966ede783206343b4bb6369 前後一致。本文DTO/認証API/D1/R2/quota/照合削除は未実装。[ADR-0006](docs/decisions/0006-support-contract-preparation.md)に従い、機能接続・受入の順序を変えない。
+
+- MCS側のR4a進捗: 所有者d71c730eがpreview/validator/projection/local state/OS cryptoの対象682合格を報告（親の中央374とは別集計）。専用7POST transport・runtime runner・人の同意CLI・最終独立結果・実機pin/有効化は未完。
+
+## R4a回復・R6中央componentの追加区切り
+
+- MCSのadmit ACK不明後の回復gapに対応し、保存済みadmitと正確なACKを持つ既知pregrantへの本文なしstatusを追加。全15件（追加7件）、現在資格・scope・commit競合を検証。[結果](docs/release/r4a-pregrant-status-results.json)。field/型/署名vectorは不変、control schema/OpenAPI説明digest更新。nullだけでは未開始とせず、local永続未開始証拠と中央canceled/expiredを照合する。
+- ZAITAKU所有者のsource factsに基づき、R6の中央観測専用Worker・登録asset/producer・専用HMAC・明示閲覧grant・quota・保持を実装。[46件の結果](docs/release/r6-central-results.json)、[ADR-0007](docs/decisions/0007-independent-web-observer.md)。製品outbox・実配置・Console UI・実環境受入は未完。製品repoは変更せず、R0/R1/WAFへ接続しない。
+- 上記と既存をまとめて427/427、失敗・skip 0。Node22.16固定offline Docker、102path前後hash一致、既存AGENTS不変、npm checkとWrangler4.151.3のR6 local dry-run成功。追加配備・実資格登録・顧客有効化なし。旧344/374証拠は保持。
+- MCS Wave9はowner報告1033合格・19path・CR1所見0、独立所見修正済み。durable receipt/単一alive owner/runner/provider/report接続中で、実機pin/初期provisionは別gate。CSDCから製品WTを編集しない。
+
+## R4bの新wire component（合成検証済み）
+
+[個別変更wire候補](docs/design/r4b-restart-wire.md)と[ADR-0008](docs/decisions/0008-restart-wire-preparation.md)で、確認したpreview payload hash/個別local receipt hashを非循環に結び、新署名3用途・登録service/revision・因果launch/ready結果を独立実装した。新38件を含む一括465/465が固定offline環境で成功し、失敗・skip 0、109pathの前後hash一致。[結果票](docs/release/r4b-wire-results.json)に初回のassert/fixture修正と最終証拠を保存した。MCSのhotfix試験終了後に通常slotを取得し、終了後返却済み。既存R4a JSON/routes/codecと製品repoは未編集。
+
+v1の最終grantは既存Runtimeの同一生存continuationが取得する。foreground grantのmailbox移譲は含めない。native仕事の実寿命/同期admission・update入口の短いCAS・実終了/因果witnessは製品ownerの未完条件で、ID/構文だけで証明しない。中央API/DB/current-guard/Console/保持と実機・配備は未接続。
+
+
+## R4b中央API・DBの接続区切り
+
+専用8 device POST・self/customer各5 admin POST、migration 0013、登録service、個別変更preview/accept、現在許可CAS、診断と共有する未解決枠、metadata status、結果7日保持を接続した。新規58件（API16・DB13・中央統合29）を既存465件とまとめ、523/523、失敗・skip 0。[固定結果](docs/release/r4b-central-results.json)と[ADR-0009](docs/decisions/0009-restart-central-integration.md)に記録する。
+
+初回26件の拒否は読取り認可SQLの現在時刻展開漏れ。共通処理1行を修正し、失敗26件→最終一括の順で確認した。認可条件・旧共有JSON・既存AGENTSは変更していない。116pathの前後hash一致、syntax、sandbox対象選択、Broker/Console dry-runも成功。テスト枠は返却済み。
+
+MCSのR4a固定受入（43f624b1、1333合成成功、CodeRabbit20/20・指摘0）は所有者報告として別記録。R4bの製品Runtime、native/update admission、SPENTから同一生存継続での一回開始、因果receiptはMCS側の接続対象。実HTTP/実鍵/Mac/D1受入、0013の実適用、配備・有効化はこの区切りに含めない。
+
+## 本番準備の現在作業
+
+- PR06の[約24時間の最終状態観測](docs/release/r1-pr06-final-observation.md)を290標本・原CSV hashで固定。状態異常0、正式性能/障害/復旧受入は残る。observerの新規起動・サービス変更なし。
+- 中央R4bは固定packet97a68f57をMCSが受領済み。既存所有分担でRuntime接続の具体的な阻害を照会、製品repoは並行編集しない。
+- 独立した既存残件WEB-OBSERVEのConsole閲覧画面は[中央537件の合成検証](docs/release/r6-console-results.json)と限定画面確認を完了。専用web.read/current-guard/保持/quotaを再利用し、実asset登録・配備は未実施。
+- 本番阻害台帳は139要件・69シナリオ・24所見を保持。FileVaultは現在もOFF。本番host/費用・本人設定・実施窓が必要な項目とコードの未接続を分け、stage別に受け入れる。
+
+## R4b 初回登録基線の補完
+
+MCSの初回inspectionに必要な真正 `service_revision` の供給を、[独立した追加1 POST](docs/design/r4b-registration-read.md)で具体化した。既知案件・保存済みlocal receipt、現在の鍵/claim/全scope/世代・登録をcommitでも検査し、成功取得60回/device/UTC日の専用枠を使用する。旧R4a/R4b JSON・旧OpenAPI・expected15と通常heartbeat予算は維持する。
+
+[結果票](docs/release/r4b-registration-results.json)に固定候補の検証を記録する。中央source/機械契約はCSDC、製品callerと耐久保存・planning同意・Runtime接続はMCSが所有。登録の取得を実行許可へ昇格せず、真正origin/pin運用配布、実HTTP/D1/Mac、顧客・本番有効化のgateを保持する。当時はERR追加範囲の回答待ちで、実装しなかった。後述の中央ユーザー追加承認で別件として着手した。
+
+中央最終555/555、失敗・skip 0、120path前後hash一致。追加は契約8件・runtime10件。初回は親が追加したfixtureの不正UPDATEが既存DB保護に拒否され1件失敗し、正常APIでの登録期限到達とimmutable改変拒否を分けて修正した。実装・DDLの変更やassert緩和はなく、失敗選択35/35後に最終一括を実施。CodeRabbitは最終9/9・指摘0、syntax・対象選択・Broker dry-runも成功。テスト枠は返却済み。
+
+## 2026-10-24 中央実装全体レビューと本番先の確定
+
+ユーザーの「全体レビューして問題なければ本番適用」に対応し、32実行JS・16migration・31契約JSONと試験等120path、非機密の設定例5pathを固定した。[全体結果](docs/release/full-review-20261024.md)に、self owner降格後commit、R4b poll競合分類、通知競合集計、inventory Schema整合の4件を修正して記録する。旧sourceで失敗を再現し、対象確認後の最終一括は559/559・失敗/skip/cancel 0。125pathの前後hash一致、runtime tree `c8b786302c17fb060d86bbd92f77b3e2a9f2ffc0a6332807d401e314f1ad7d75`。
+
+CodeRabbitは全125/125を2回レビューし、最終exit0/completed。最終サービス後のSchema/test 2fileは別担当が読取り確認し問題なし。raw最終6所見は既知R0制約2、既存R4a契約と衝突する提案1、署名前の期限分類2、修正したSchema1として全件判定した。AGENTS、migration、R1/R4 wire/vector、139要件/69シナリオ/24所見/41章は保持。テスト枠は返却済み。
+
+ユーザーは**既存の自社workers.dev検証環境を本番先に指定**。独自domain選定は今回の前提とせず、未指定の追加費用から新しい課金資源・プラン変更を承認済みとはしない。本人依頼の[Mac設定手順](docs/runbooks/mac-production-preparation.md)を作成したが、FileVaultは読取り確認でOFF、専用ユーザー/製品移行は未完。実D1は0001〜0003のみ、最新候補のuploadは未実施。性能・障害・rotation・撤去・backup/復旧等の正式受入が残り、本番適用は保留する。
+
+MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者報告として受領。初回基線/caller・因果receipt・真正origin/pin/provisionの未完を保持し、中央から製品repoは変更しない。R2 Schema digest変更は限定通知し、真正配布の未実装/所有/採用条件は同じサーバーのMCS担当へ一通で回答した。R4c以降やERR追加範囲を今回のレビューに混ぜて有効化しない。
+
+
+## 2026-10-24 初回provision・ERR追加承認の受入区切り
+
+- 中央ユーザーがERR-01〜07追加実装を明示承認。R1のDTO/予算、旧R4wire、既存139要件を保持して独立機能を統合。製品repoはMCS所有のまま。
+- [provision結果](docs/release/provision-results.json): 認証済Consoleの個別配布、enrollment/root/用途/世代、immutable ACK/失効、現在authorityの支援CAS、flag戻し競合、期限・quota。
+- [ERR結果](docs/release/diagnostics-results.json): 別同意、固定DTO、同ID同bytesreceipt/metadata照合、案件別digest/size承認、閲覧監査・7日/180日保持・停止/承認済削除・quarantine。observerは期限付き注入まで、実sink未設定。
+- 最終660/660、失敗/skip/cancel0。追加はprovision63＋ERR38。152path前後一致、AGENTS不変。CR2巡33/33 completed、初回4minor修正、最終一覧quotaのminorは契約明記・native照合。syntax/source-selectionと3Workerのlocal dry-run成功。
+- 実配布/実鍵/MCS caller/実D1/Mac/復旧/顧客有効化は未受入、配備・課金変更なし。新機能OFFと全該当本番gateを維持し、[初回導入手順](docs/runbooks/initial-provision.md)へ残条件を明記。
+
+## 2026-10-24 R4c-1 中央ローカル実装（進行中・Claudeが一時進行役）
+
+- Codexからの引継ぎにより、Claudeが一時進行役（task.md に記録）。範囲は ADR-0003 の内側の R4c-1 だけで、実R2 bucket・配備・鍵の発行・課金・顧客での有効化・製品repoは含めない。
+- [ADR-0013](docs/decisions/0013-r4c-local-integration.md) で次を固定した：本文の静的登録表、R4c 専用の署名family、本文受信前の宣言hashの認証、再利用しない乱数key（fenceなし）、2軸の状態と operation intent、不明な writer の保持、deleted の確定条件、復元時に閉じたまま扱うこと。Oracle（匿名、files 0）の結論と一致。
+- 分担：DESIGN/PAYLOAD は Claude、OBJECT（transfer-store）は Codex、WIRE/CENTRAL は DESIGN の後に割り当てる。COMPONENT/CENTRAL の独立 review と VERIFY は必須。
+- 基線は 660/660（152path tree `cf7a78f2…`）。新しい部品は節目の一括で検証し、準備の段階を R4c-1 全体の受入とは扱わない。
+
+### R4c-1 中央ローカル実装の区切り（2026-10-24）
+
+- 部品（PAYLOAD/OBJECT/WIRE）と中央（API・D1 0016・R2 store・照合/GC/保持・Console）を接続した。最終一括は 763/763（失敗・skip 0）、161path tree `ffd79da4…` が前後一致。[中央結果](docs/release/r4c-central-results.json)・[部品結果](docs/release/r4c-storage-results.json)。
+- 独立レビュー：OBJECT は Claude、中央は Claude（C1/C4/C6 修正、C5 撤回）、PAYLOAD は Codex。CodeRabbit は2巡で終了。
+- 未完：MCS の provider/保存先と Connector、実R2/D1、専用鍵とpin配布、登録owner、実機、費用、顧客での有効化（PROD-14）。R4c-2、R5〜R8 は未実装。
+
+## 2026-10-24 R4c-2 設定差分（設計を確定）
+
+- [ADR-0014](docs/decisions/0014-r4c-configuration-local-integration.md) と [設計](docs/design/r4c-configuration.md) を、root の必須 DESIGN-REVIEW（CLARIFY・DEADLINE の修正を含む）で受け入れた。[設計の検証結果](docs/release/r4c-configuration-design-results.json)。
+- 次は CONTRACT：WIRE（Claude）と SIGNATURE（root）、それぞれの独立 review、CONTRACT-VERIFY。runtime の API・DDL・配備にはまだ着手しない。MCS の support-poll owner に関する事実の照会は回答待ち。
+
+### R4c-2 契約部品の区切り（2026-10-24）
+
+- config wire（閉じた intent / approval / preview / 端末の同意receipt / 受付ACK / admission / grant / report / terminal writer / outcome、承認chainの照合）と、専用の PS256 署名 family を固定した。最終一括は 793/793（失敗・skip 0、+30）、169path の hash が前後一致。[契約結果](docs/release/r4c-configuration-contract-results.json)。
+- review：root（DESIGN / WIRE）と Claude（WIRE-FIX / SIGNATURE）、CodeRabbit は2巡。次は R4c-2 CENTRAL（0017・API・Console・未解決枠）。MCS の owner に関する事実、登録、pin の配布、製品側の適用・復帰は未受入。
+
+### R4c-2 中央の区切り（2026-10-24）
+
+- 中央 API（端末7経路・管理4経路）、migration 0017、状態管理・保持、Console の読取りモデルとダッシュボード、R4a/R4b と共通の未解決枠を接続した。最終一括は 894/894（失敗・skip・中断 0）、184path tree `645a5daa…` が前後一致、AGENTS 不変。[中央結果](docs/release/r4c-configuration-central-results.json)・[運用手順](docs/runbooks/r4c-configuration.md)。
+- 初回 886/894 は、R4a 実行許可の確定 SQL が D1 上限を超える 101 bind（root が guard を1 bind に束ねて修正）と、Node 22.16 の trigger 順に依存した assert 7件。原因修正・失敗分の確認後に一括を再実行した。3 Worker の local dry-run と、本物のモジュールによる合成画面（1200／390、reduced-motion、focus）も成功。
+- review：Claude（REVIEW2・修正差分・補足・D1 上限差分）、root（UX・読取りモデル・MACHINE-FIX）、CodeRabbit は2巡。新 gate PROD-15 は blocked で、`SUPPORT_CONFIG_ENABLED=false` を維持。
+- VERIFY4（2026-10-24）：実 Console の秘密が `CSRF_SECRET` だけである配備前照合から、Console は公開 pins/kid/policy のみ・署名 private と HMAC KEK は Broker のみへ分離し、R4c-1 転送承認は中身の固定だけにして Broker が poll 時に署名する形へ修正した。最終一括 904/904（初回通過）、184path tree `013ff2f9…` 前後一致、3 build・公開設定だけの Console による合成画面も成功。VERIFY3 の 894 は履歴。
+- 未完：製品 owner の適用・復帰、owner/端末の登録と真正 pin、実 D1（現 0001〜0003）への 0004〜0017 適用と退避・復元、旧 binary 互換（不明）、Time Travel 復元（未試験）、FileVault（OFF）、実機・顧客での有効化。390px の端末表の列の折り返しは後続の UI 改善候補。R5〜R8 は未実装。
+
+- 2026-10-24 R4c-2中央ローカルをroot集約受入：904/904・184path tree `013ff2f9…`、3 Worker dry-run、public-only Consoleで設定提案/承認/適用後復帰待ちの有効化合成UI（1200/390）。[受入票](docs/release/r4c-configuration-central-results.json)。共有枠未取得の手順逸脱は保持し、MCS回答では該当時間帯の新しいtimeout/OOM等は未観測（host無影響保証ではない）。再suiteなし。R5は別文書の設計中・実装前で、製品owner/実D1R2/pin/Mac/本番gateは未受入。
+
+## 2026-10-24 R5a 純契約と署名検証
+
+- 2026-10-25、同タブユーザーの「R5a中央を進めて」により中央読取り配布・耐久anti-rollback/current CASを再開。`CSDC-R5A-CENTRAL-DESIGN-20261025` はClaudeが新 `docs/design/r5a-central-layout.md` を所有し、必須 `CSDC-R5A-CENTRAL-DESIGN-REVIEW-20261025` はCodexの独立レビューとする。設計受入後に実装の正確な所有範囲と必須検証を登録する。R5b・署名API・製品repo・実鍵・D1実適用・配備は範囲外、顧客更新OFFを維持する。
+- 初回設計レビューは修正要（R5C-1〜6）。本文上限、復元とquarantine、commit時鮮度、DBの逐次更新、冪等再送の現在認可、端末stateを作らない中央binding検査の整合を修正する。必須 `CSDC-R5A-CENTRAL-DESIGN-FIX-20261025` と `CSDC-R5A-CENTRAL-DESIGN-FIX-REVIEW-20261025` を登録済み。所見は `test-results/r5a-central-design/review.json`。設計受入前のコード・migration・試験追加は行わない。
+- 修正後の設計 `2ff02fe8…` を独立受入（`test-results/r5a-central-design/acceptance.json`）。最大32段のroot鎖・期限切れ中間版の追上げ・同batchの逐次current CAS・複合FKを保持する。必須の中央IMPL（Claude・11path）、独立IMPL-REVIEW、EXTERNAL（最大2巡）、VERIFYを登録し、実装開始を連絡した。明確化docのclaim前編集は手順逸脱として記録し、技術受入と分ける。実装・試験・実環境はまだ未受入。
+
+- 設計（[R5](docs/design/r5-release-updates.md)）を独立レビュー後に確定し、WIRE（Claude）と検証専用 SIGNATURE（root）を分担。WIRE は独立レビュー6点（回復後のH<F、履歴不明/未観測/導入済み/時間の開始阻害、await前の複製とnow必須、同sequence別IDの409、artifact を `git-bundle-v2` に固定）を修正し、外部レビュー2件（事前確認の鮮度の負例、Planの期限をAttestation/Trustで上限）も修正した。
+- 最終一括 1014/1014（+110）、191path tree `23050f95…` 前後一致、既存184path不変。[結果](docs/release/r5a-contract-results.json)。
+- 2026-10-25 R5a中央をローカル部品に限り受入。実装・独立レビュー・CodeRabbit 2巡を完了し、正式一括の再実行は1028/1028成功（失敗・skip・中断0、58.7秒/上限90秒）、3 Worker dry-run成功、現196pathのhashをrootで照合。[結果](docs/release/r5a-central-results.json)。初回の固定認証source違反は共有readerを完全復帰して解消し、失敗証跡を保持した。再実行前manifestの保存と台帳要約の整合も確認済み。実行直後のhash比較は担当によるプロセス内確認で別ファイルの保存が無い旨を結果票に明記し、rootの現物照合と区別した。追加のsuite・外部レビューは行わない。
+- 2026-10-25 試験の不足補完も受入。専用HTTP拒否試験と使い捨て合成鍵による同epoch版3の試験を追加し、正式一括1030/1030成功（失敗・skip・中断0、74.2秒/上限90秒）。196pathの保存済み前後manifest・比較票・現物hash・tree `91472469…` をrootが照合した。実装不変のため既存3 Worker buildとCR2巡を再利用。証跡は `test-results/r5a-central-gaps-verify/root-evidence-check.json`。maximum_nowのHTTP入口は凍結CSRFの制約により未試験のまま。
+- 現在の未完：製品の bundle 制限検査と既存Git owner接続、実D1（32段batch・guardを含む）、署名秘密隔離の実環境、真正root配布、DB復元後の回復、R5b、実機・配備。顧客更新はOFF、R5全体・本番受入は未完。正式runnerの上限90秒は変更していない。
+
+
+## 2026-10-25 R5b中央のローカル開発
+
+- 同タブでユーザーの着手承認を確認。範囲は機械契約・中央のreceipt/認可、顧客の個別承認、Plan固定、grant CASの設計・ローカル実装・合成検証。まず新 `docs/design/r5b-central-layout.md` の設計と独立レビューを行い、受入前にはコード・migration・試験を追加しない。
+- 実D1 0018はユーザー回答により保留。配備・実鍵・顧客更新の有効化、製品updater接続・実機・canaryは今回の範囲外。顧客更新OFFを維持する。
+- 設計補足の独立レビュー完了（`a08c1fb5750ce1ecce78ba4b54347a310ce19a6ffeeb32bebb841d69fd80fd61`）。初回の完全結果・unsupported成功形のunknown採用・既知fact・遅着履歴の順序、grant時の新stateと製品ownerの消費前照合を固定した。設計のみ受入。CONTRACT 7新path→独立レビュー→CENTRAL 13path→独立レビュー→CodeRabbit最大2巡→固定一括検証→独立証跡確認を必須登録し、Claude主実装で続行する。実D1の旧保留は下記0004〜0018に限り解除、0019は未承認。
+- CONTRACT初回独立レビューはchanges_required。`validateApplyOutcome` が別operation/payloadのadmissionを受理する反例と、開始前失敗でslotを解放した後に遅着した開始factをholdにしない反例を純粋関数で再現した。CONTRACT-FIX（必要な契約・回帰試験・設計追補）と独立FIX-REVIEWを必須登録。CENTRALはこの修正受入まで開始しない。
+- CONTRACT-FIXの独立レビュー完了。admissionのoperation/payload/時刻束縛と、開始前解放を保存する `released_prestart` による後着開始factのholdを、前回の反例で確認した。開始factなしのhistory・同hash duplicateは維持。機械契約のみローカル受入とし、登録済みCENTRAL 13pathの実装へ進行可。0019はローカル試験だけで、実D1適用・顧客更新ONは含まない。
+- CENTRAL初回独立レビューはchanges_required。合成HTTPで、不正Planハッシュの保存（async検証のawait漏れ）、過去sequence衝突の503・hold欠落、同一取消の再送409を再現した。Trust更新に追加するtriggerは不採用とし設計のCAS＋期限処理へ戻す。表の有無による旧DB互換と、旧family grantのDB hold保護は維持。CENTRAL-FIXと独立レビューを必須登録し、provision取消・4family合計20件・停止/破棄/quarantineの未確認必須経路も合成検証する。修正受入までCodeRabbit・最終一括は開始しない。
+- CENTRAL-FIXの独立レビュー完了。Plan検証await、過去sequence衝突のhold、取消の冪等再送を合成HTTPで再確認。provision有効時のsupport発行・ACKから失効後の新規poll/grant拒否・既知report/status継続までの補足試験を確認し、中央のローカル候補を受入。根拠は `test-results/r5b-central-fix-review/root-review.json`。次は登録済みCodeRabbit最大2巡、その後の固定一括検証と独立証跡確認。0019実D1・製品接続・実鍵・配備は未受入、顧客更新OFFを維持。
+- CodeRabbit初回の3指摘を修正し独立レビュー完了。設計のcontrol版名、Console 4routeの401説明を整合。過去reportで導入済みfactがある場合は後続の開始前失敗でも枠を保持し、DB制約も全5factで保護する。対象31/31と静的検査は作者結果を再利用し、Codexは枠保持/全null解放を純関数で確認。次はCodeRabbitの2回目（上限）、固定一括検証、独立証跡確認。
+- 最終独立証跡レビュー完了、R5b中央は `accepted_local_components_only`。正式一括1062/1062、fail/skip/cancel 0、controls PASS、exit 0、72.5秒/上限90秒。207pathの実行前後・現在hashとtree `64bdce8eacb5d23a8b46b135f61bafb78e0b079d6a1815c50a25989874786fad` を独立照合（旧196から新11/既存変更7）。CodeRabbit 2/2完了・各21/21、4所見修正、追加CRなし。設定例F4と3 Worker dry-run/config/bundle hashも確認。根拠は `test-results/r5b-central-verify/root-evidence-check.json`。UIはテストのみでブラウザ目視未確認。製品owner接続・実鍵配布・0019実D1・実HTTP/実機/配備/更新ON・手動hold解除は未受入、R5/MVP全体未完・顧客更新OFFを維持。
+
+## 2026-10-25 既存self-test D1の検証準備
+
+- ユーザーの最新承認により、`sdc-fleet-self-test` の0004〜0018適用と合成の実環境試験について旧保留を解除。まず指定DBの読取りと検証手順を具体化し、独立レビュー後に実書込みへ進む。0018のimmutable表は削除できないため、保護を緩めずrollback検証等を計画する。他DB・既存Worker再配備/停止・route/secret変更は対象外。
+- PREP-FIXの独立レビューでfinal件数・実bind計測・selectionIsを確認。timeout後にも次のbatchをdispatchする残件を検出し、限定TIMEOUT-FIXと独立レビューを必須登録。技術手順の受入までmigration/proxy/writeは開始しない。
+- TIMEOUT-FIXの独立レビュー完了。送信前の期限検査、異常時の後続batch停止、timeoutのinconclusive判定とローカル3ケースの証跡、migration/config/probe関連20hashを照合して準備を受入。承認済みREAL-D1実行と独立結果レビューを必須登録した。実行直前にpendingが0004〜0018だけで0019以降が無いことを再確認する。実D1の結果はまだ未取得。
+- 実D1の初回は0004成功後、0005のSQLITE_AUTHで停止。0005〜0018未適用・probe未実行で、失敗票を保持した。rootの追加読取りでは相関pragmaは通常テーブルで成功し、内部テーブルを除くと全体も成功したため、内部テーブルへの事前検査が原因候補となった。最新の同タブユーザーは0005の互換修正を承認。最小修正→独立レビュー→固定一括試験1回・新manifest→独立証跡レビュー→同DBの0005〜0018再実行/probe→独立結果レビューを必須登録。既存保護・過去票・顧客更新OFFを維持する。
+- 0005互換修正の独立レビュー完了。内部表 `_cf_KV` の完全一致だけを走査から除外し、他の安全検査を維持。新0005 `c08cf1a8…` と回帰試験 `e7c3b3f8…` の差分を逆変換し、旧hashへの一致を確認した。通常/類似名テーブルのCASCADE拒否、authorizerでの旧拒否・新成功、実D1読取りの許可を証跡で確認。正式一括検証へ進行可、実D1の再適用は引き続き検証・独立確認待ち。
+- 互換修正の正式一括と独立証跡確認が完了。1031/1031、fail/skip/cancel 0、controls PASS、exit 0、74.0秒（90秒上限不変）。196pathの実行前後と現在hash、tree `6fb9dd664e0571ca5760a2a2fe4b2209b4c7ec4d3623a2ea7cd0c62f547e9af6` を独立確認した。旧1030候補との差は0005とその回帰試験の2path。旧票は保持し、既存self-test DBの0005〜0018再適用とprobeへ進行可。実環境の結果は未取得、R5b WIP・製品接続・本番の受入ではない。
+- 実D1再試験をSQL/batch層だけ受入。0005〜0018適用成功、全18本適用済み、4probe成功・各post/最終件数0・dispose成功。32段は64write/70文/3,272,907 bytes、最大16bind、selectionIsは最大22bind。rootが20hash・生出力/JSON・適用履歴/metadata・旧失敗票不変を独立照合した（[結果票](docs/release/r5a-real-d1-retry-results.json)、`test-results/r5a-real-d1-retry/root-evidence-check.json`）。結果票保存前の完了報告と後からの補完は手順逸脱として保持。元13表は件数のみ観測、3親表の内容保存はmigration内assertによる。R1 Worker・実HTTP認可/global quota・製品接続・鍵・配備・0019・復元回復は未受入、顧客更新OFFを維持する。
+
+## 2026-10-25 R5b 実D1確認と製品接続の準備
+
+- 同タブユーザーの選択承認（Claude共有a76dabd3）に基づき、既存self-test D1の0019適用・rollback合成確認と、製品updater接続の準備を開始。Consoleのブラウザ確認は今回未選択。
+- 実D1はPREP（計画・read-only preflight・固定probe）→独立受入→適用/試験各1回→独立証跡レビュー。PREP受入前はmigration/proxy upload/行変更を行わない。
+- 製品はMCSへのsource-facts/現所有照会をCodexが担当し、固定コード・owner/lock/journal/結果証拠の意味と編集pathを確定後に実装を割り当てる。実鍵・配備・顧客更新ONは含めない。
+
+- 0019実D1確認は独立レビューまで完了（Claude f9ecdc1e、SQL engineのみ受入）。既存指定DBへ適用1回、schema +11表/+47trigger/+31index、固定7probeは期待停止・全確認行0・proxy破棄成功。初回 `/tmp` 別名起動は本体未実行として別記録、同sourceの実体path起動による実probeは1回。全方向のcross-family・実HTTP/実機・製品接続・有効化/配備は未受入。証跡は `docs/release/r5b-real-d1-results.json` と独立review連絡。
+
+## 2026-10-25 R5b製品P1のローカル受入
+
+- 製品updater接続の承認済み範囲の第1段（純契約/署名）を、R1/R3と同じintegrations patch方式で開発。隔離WTの固定baseは `ff2725232f296f615896d2b3e10b5f3d2b22c64f`。実製品/live/MCS現開発WTへの適用はしていない。
+- 初回独立reviewの4所見（binary64数値、巨大exponent例外、出典ID、tree形式）を修正し、FIX-REVIEW ff79da42で受入。最終対象4fileは作者400/400・3.84s、独立コピー400/400・6.23s。独立比較R5b8702/R5a3683/数値26は受理差0と報告。件数は単純合算しない。
+- VERIFYで現在WT/別patch再構成の15hash、公開fixture6の同一bytes、patch/tree/試験raw/独立受入を照合。現候補の10/10 gates・mine・ruff5path・生成drift・diff検査も成功。テストは同条件の400件を再利用し追加再実行0。結果は `docs/release/r5b-product-p1-results.json`、固定全patchは `integrations/hermes-mcs/r5b-product/p1-fix/p1.patch`。tree `e558e46bf444bf0f2c6f3f02bec73d6bf415dd0f41e8d63b922629396518e13f`。
+- 受入は `accepted_local_pure_contract_signature_components_only`。P2 owner/artifact/updater・P3接続/CLI・統合全suite/CodeRabbit・真正基線/実鍵/端末登録/検証済み成功/顧客ON/merge/push/配備は未受入。中央JSの不正型が固定4xxでなくTypeErrorになる15比較例は別範囲として記録し、中央ソース/過去manifestは変更しない。

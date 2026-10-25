@@ -1,0 +1,3233 @@
+diff --git a/adapters/sdc/connector.py b/adapters/sdc/connector.py
+index 22a4254b2eb9a8505012eabd3cedced126fb7819..fd5dd0550abd2285d4b4c42210aa6548222e4cef 100644
+--- a/adapters/sdc/connector.py
++++ b/adapters/sdc/connector.py
+@@ -6,7 +6,7 @@ import secrets
+ import time
+ import uuid
+ 
+-from .protocol import CONSENT, VERSION, observation, raw_body, sign
++from .protocol import CONSENT, CUSTOMER_CONSENT, VERSION, observation, raw_body, sign
+ from .transport import TransportError
+ 
+ 
+@@ -14,8 +14,11 @@ class Connector:
+     def __init__(self, store, transport, *, clock=time.time):
+         self.store, self.transport, self.clock = store, transport, clock
+         self.config = store.read('endpoint.json')
++        self.consent = CUSTOMER_CONSENT if store.customer else CONSENT
+ 
+     def secret(self, state, credential):
++        if not isinstance(credential, dict):
++            raise ValueError('SDC_CREDENTIAL_REQUIRED')
+         if state.get('key_id') == credential.get('next_key_id'):
+             return credential['next_key']
+         if state.get('key_id') != credential.get('key_id'):
+@@ -30,6 +33,8 @@ class Connector:
+         state = self.store.read('state.json', {})
+         credential = self.store.read('credential', {})
+         if state.get('state') in ('active', 'suspended', 'revoked'):
++            if self.store.customer and state.get('state') == 'active':
++                self.secret(state, credential)
+             return {'state': state['state']}
+         if not credential:
+             credential = {'key': secrets.token_hex(32)}
+@@ -40,7 +45,10 @@ class Connector:
+         if not state.get('device_id'):
+             if token is None:
+                 raise ValueError('SDC_TOKEN_REQUIRED')
+-            result = self.transport.send('/v2/enrollments/claim', raw_body({'claim_id': state['claim_id'], 'token': token, 'key': credential['key'], 'connector_version': VERSION}))
++            body = {'claim_id': state['claim_id'], 'token': token, 'key': credential['key'], 'connector_version': VERSION}
++            if self.store.customer:
++                body['credential_storage'] = 'keychain'
++            result = self.transport.send('/v2/enrollments/claim', raw_body(body))
+             if result.get('claim_id') != state['claim_id'] or result.get('audience') != self.config['audience']:
+                 raise ValueError('SDC_IDENTITY_MISMATCH')
+             for name in ('device_id', 'key_id'):
+@@ -53,15 +61,15 @@ class Connector:
+             self.store.write('state.json', state)
+         result = self.request('/v2/enrollments/status', {'claim_id': state['claim_id']}, state, self.secret(state, credential))
+         fingerprint = hashlib.sha256(bytes.fromhex(credential['key'])).hexdigest()[:16]
+-        if result.get('fingerprint') != fingerprint or result.get('environment') != self.config['environment'] or result.get('consent_revision') != CONSENT or result.get('data_scope') != 'version-process-status-only':
++        if result.get('fingerprint') != fingerprint or result.get('environment') != self.config['environment'] or result.get('consent_revision') != self.consent or result.get('data_scope') != 'version-process-status-only':
+             raise ValueError('SDC_IDENTITY_MISMATCH')
+         return result
+ 
+     def confirm(self):
+         state = self.store.read('state.json')
+         key = self.secret(state, self.store.read('credential'))
+-        result = self.request('/v2/enrollments/confirm', {'claim_id': state['claim_id'], 'consent_revision': CONSENT}, state, key)
+-        if result.get('state') != 'active' or result.get('device_id') != state['device_id']:
++        result = self.request('/v2/enrollments/confirm', {'claim_id': state['claim_id'], 'consent_revision': self.consent}, state, key)
++        if result.get('state') != 'active' or result.get('device_id') != state['device_id'] or self.store.customer and (result.get('consent_revision') != self.consent or result.get('data_scope') != 'version-process-status-only'):
+             raise ValueError('SDC_CONFIRM_UNCERTAIN')
+         state.update(state='active', enabled=True)
+         self.store.write('state.json', state)
+@@ -138,12 +146,13 @@ class Connector:
+ 
+     def disconnect(self):
+         state = self.store.read('state.json', {})
++        credential = self.store.read('credential') if not self.store.customer else None
+         state['enabled'] = False
+         state['state'] = 'suspended'
+         state['disconnected'] = True
+         self.store.write('state.json', state)
+         try:
+-            result = self.request('/v2/device/suspend', {}, state, self.secret(state, self.store.read('credential')))
++            result = self.request('/v2/device/suspend', {}, state, self.secret(state, credential if credential is not None else self.store.read('credential')))
+             confirmed = result.get('code') == 'suspended'
+         except (TransportError, ValueError, KeyError):
+             confirmed = False
+@@ -168,6 +177,8 @@ class Connector:
+         state = self.store.read('state.json', {})
+         if state.get('disconnected') or not state.get('enabled') or state.get('state') != 'active':
+             return 'SDC_DISABLED'
++        credential = self.store.read('credential')
++        self.secret(state, credential)
+         now = self.clock()
+         known_clock = state.get('clock_status', 'unknown') if 0 <= now - state.get('clock_checked_at', -1e10) <= 900 else 'unknown'
+         latest = observation({**facts, 'clock_status': known_clock}, 0, str(uuid.uuid4()), datetime.fromtimestamp(now, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), state.get('dropped_events', 0))
+@@ -185,7 +196,7 @@ class Connector:
+             state['latest'] = None
+         self.store.write('state.json', state)
+         try:
+-            result = self.request('/v2/heartbeats', state['sending'].encode(), state, self.secret(state, self.store.read('credential')))
++            result = self.request('/v2/heartbeats', state['sending'].encode(), state, self.secret(state, credential))
+             if result.get('code') not in ('accepted', 'duplicate'):
+                 raise TransportError()
+             try:
+diff --git a/adapters/sdc/protocol.py b/adapters/sdc/protocol.py
+index 512ad9f12a6dcd355e64754dc59d012e0937bb76..5147e6b73aba26801277b20c893ed55f91937a82 100644
+--- a/adapters/sdc/protocol.py
++++ b/adapters/sdc/protocol.py
+@@ -7,8 +7,9 @@ import re
+ import secrets
+ import time
+ 
+-PATHS = frozenset({'/v2/enrollments/claim', '/v2/enrollments/status', '/v2/enrollments/confirm', '/v2/heartbeats', '/v2/device/suspend', '/v2/keys/prepare', '/v2/keys/commit', '/v2/keys/status'})
++PATHS = frozenset({'/v2/enrollments/claim', '/v2/enrollments/status', '/v2/enrollments/confirm', '/v2/heartbeats', '/v2/device/suspend', '/v2/keys/prepare', '/v2/keys/commit', '/v2/keys/status', '/v2/inventory/pages'})
+ CONSENT = 'sdc-self-monitoring-v1'
++CUSTOMER_CONSENT = 'sdc-customer-monitoring-v1'
+ VERSION = '0.1.0'
+ 
+ 
+diff --git a/adapters/sdc/storage.py b/adapters/sdc/storage.py
+index f045200d451b039f07a615f58be70a117b8995b3..53027d461d16f9f7595ee1c49fd8e36deb981f76 100644
+--- a/adapters/sdc/storage.py
++++ b/adapters/sdc/storage.py
+@@ -4,17 +4,26 @@ import fcntl
+ import json
+ import os
+ from pathlib import Path
++import re
+ import secrets
+ import stat
++import uuid
+ 
+-NAMES = frozenset({'endpoint.json', 'credential', 'state.json', 'tick.lock'})
++from .keychain import KeychainCredentialStore, KeychainError
++
++NAMES = frozenset({'endpoint.json', 'credential', 'credential-store.json', 'state.json', 'tick.lock', 'inventory-policy.json', 'inventory-spool.json', 'inventory-status.json'})
+ MAX_FILE = 8 * 1024 * 1024
+-LIMITS = {'state.json': MAX_FILE, 'credential': 4096, 'endpoint.json': 4096, 'tick.lock': 0}
++_MISSING = object()
++LIMITS = {'state.json': MAX_FILE, 'credential': 4096, 'endpoint.json': 4096, 'tick.lock': 0,
++          'credential-store.json': 1024, 'inventory-policy.json': 1024 * 1024, 'inventory-spool.json': 2 * 1024 * 1024, 'inventory-status.json': 16384}
+ 
+ 
+ class Store:
+-    def __init__(self, root=None, *, create=False):
++    def __init__(self, root=None, *, create=False, keychain_factory=None):
+         self.root = Path(root or Path.home() / '.mcs-security').absolute()
++        self._keychain_factory = keychain_factory or KeychainCredentialStore
++        self._keychain_store = None
++        self._keychain_account = None
+         repo = Path(__file__).resolve().parents[2]
+         if self.root.is_relative_to(repo) or '..' in self.root.parts:
+             raise ValueError('SDC_PRIVATE_ROOT_REQUIRED')
+@@ -63,7 +72,7 @@ class Store:
+             os.close(fd)
+             raise
+ 
+-    def read(self, name, default=None):
++    def _read_file(self, name, default=None):
+         try:
+             fd = self._open(name)
+         except FileNotFoundError:
+@@ -73,10 +82,109 @@ class Store:
+         if len(raw) > LIMITS[name]:
+             raise ValueError('SDC_FILE_TOO_LARGE')
+         from .protocol import strict_json
+-        return strict_json(raw)
++        value = strict_json(raw)
++        if not isinstance(value, dict):
++            raise ValueError('SDC_FILE_INVALID')
++        return value
++
++    def _marker(self):
++        marker = self._read_file('credential-store.json', _MISSING)
++        if marker is _MISSING:
++            state = self._read_file('state.json', {})
++            if self._keychain_account or isinstance(state, dict) and state.get('credential_storage') == 'keychain':
++                raise ValueError('SDC_CREDENTIAL_STORE_REQUIRED')
++            return None
++        if not isinstance(marker, dict) or set(marker) != {'schema_version', 'mode', 'account'} or marker['schema_version'] != 'sdc.credential-store.v1' or marker['mode'] != 'keychain':
++            raise ValueError('SDC_CREDENTIAL_STORE_INVALID')
++        try:
++            account = uuid.UUID(marker['account']) if isinstance(marker['account'], str) else None
++        except ValueError:
++            account = None
++        if account is None or account.version != 4 or str(account) != marker['account'] or self._keychain_account and self._keychain_account != marker['account']:
++            raise ValueError('SDC_CREDENTIAL_STORE_INVALID')
++        self._keychain_account = marker['account']
++        return marker
++
++    @property
++    def customer(self):
++        return self._marker() is not None
++
++    def enable_customer(self):
++        """Select Keychain only in a new private root; never migrate self credentials."""
++        if self._marker() is not None:
++            return
++        try:
++            os.close(self._open('credential'))
++        except FileNotFoundError:
++            pass
++        else:
++            raise ValueError('SDC_NEW_CUSTOMER_ROOT_REQUIRED')
++        if self._read_file('state.json', {}):
++            raise ValueError('SDC_NEW_CUSTOMER_ROOT_REQUIRED')
++        self._write_file('credential-store.json', {'schema_version': 'sdc.credential-store.v1', 'mode': 'keychain', 'account': str(uuid.uuid4())})
++        self._marker()
++
++    def _keychain(self):
++        if self._keychain_store is None:
++            self._keychain_store = self._keychain_factory(self._keychain_account)
++        return self._keychain_store
++
++    @staticmethod
++    def _credential_value(raw):
++        from .protocol import strict_json
++        value = strict_json(raw)
++        fields = {'key', 'key_id', 'next_key', 'next_key_id', 'completed_rotation_id'}
++        if not isinstance(value, dict) or 'key' not in value or not set(value) <= fields:
++            raise KeychainError('SDC_KEYCHAIN_INVALID_VALUE')
++        for name in ('key', 'next_key'):
++            if name in value and (not isinstance(value[name], str) or not re.fullmatch('[0-9a-f]{64}', value[name])):
++                raise KeychainError('SDC_KEYCHAIN_INVALID_VALUE')
++        for name in ('key_id', 'next_key_id', 'completed_rotation_id'):
++            if name in value:
++                try:
++                    identifier = uuid.UUID(value[name]) if isinstance(value[name], str) else None
++                except ValueError:
++                    identifier = None
++                if identifier is None or identifier.version != 4 or str(identifier) != value[name]:
++                    raise KeychainError('SDC_KEYCHAIN_INVALID_VALUE')
++        return value
++
++    def read(self, name, default=None):
++        self._name(name)
++        marker = self._marker()
++        if name == 'credential-store.json':
++            return marker if marker is not None else default
++        if name == 'credential' and marker is not None:
++            try:
++                return self._credential_value(self._keychain().read())
++            except KeychainError as error:
++                if error.code == 'SDC_KEYCHAIN_NOT_FOUND':
++                    return default
++                raise
++        return self._read_file(name, default)
+ 
+     def write(self, name, value):
+         self._name(name)
++        if name == 'credential-store.json':
++            raise ValueError('SDC_CREDENTIAL_STORE_FIXED')
++        marker = self._marker()
++        if name == 'state.json' and marker is not None:
++            if not isinstance(value, dict):
++                raise ValueError('SDC_STATE_INVALID')
++            value = {**value, 'credential_storage': 'keychain'}
++        if name == 'credential' and marker is not None:
++            raw = json.dumps(value, ensure_ascii=True, separators=(',', ':'), allow_nan=False).encode()
++            if len(raw) > LIMITS[name]:
++                raise ValueError('SDC_FILE_TOO_LARGE')
++            self._credential_value(raw)
++            self._keychain().write(raw)
++            return
++        self._write_file(name, value)
++
++    def _write_file(self, name, value):
++        self._name(name)
++        if not isinstance(value, dict):
++            raise ValueError('SDC_FILE_INVALID')
+         try:
+             os.close(self._open(name))
+         except FileNotFoundError:
+@@ -109,6 +217,13 @@ class Store:
+             os.close(fd)
+ 
+     def remove_credential(self):
++        if self._marker() is not None:
++            try:
++                self._keychain().delete()
++            except KeychainError as error:
++                if error.code != 'SDC_KEYCHAIN_NOT_FOUND':
++                    raise
++            return
+         os.close(self._open('credential'))
+         os.unlink('credential', dir_fd=self.fd)
+         os.fsync(self.fd)
+diff --git a/docs/development/DEVELOPMENT.md b/docs/development/DEVELOPMENT.md
+index 9966d947daf6639bcd606706976c1ad3216dfa9b..c473df4c525022bf276ae12264c843c3d949e4a8 100644
+--- a/docs/development/DEVELOPMENT.md
++++ b/docs/development/DEVELOPMENT.md
+@@ -34,7 +34,7 @@
+ 
+ <!-- BEGIN GENERATED:modules -->
+ 
+-190 modules / 793 test files — auto-generated by `scripts/development/update_readme.py`.
++191 modules / 800 test files — auto-generated by `scripts/development/update_readme.py`.
+ 
+ | モジュール | 概要 |
+ |---|---|
+@@ -138,7 +138,7 @@
+ | `mcs/ops/import_drug_master.py` | Convert an explicitly pinned official medicine master offline into a private dictionary. |
+ | `mcs/ops/lifecycle_io.py` | Bound lifecycle subprocesses and safely publish local credentials. |
+ | `mcs/ops/mcs_backup.py` | Authenticated encrypted SQLite snapshots and isolated, held restore drills. |
+-| `mcs/ops/mcs_cli.py` | MCSの導入・更新・初期設定・診断・医薬品マスター確認・状態監視の接続を行います。 |
++| `mcs/ops/mcs_cli.py` | MCSの導入・更新・初期設定・診断・医薬品マスター確認・状態監視と公開構成の接続を行います。 |
+ | `mcs/ops/mcs_drug.py` | 薬剤言及履歴・辞書照会と人承認付きの別名切替を扱う。 |
+ | `mcs/ops/mcs_operations.py` | Bounded, human-confirmed CCO operations for the MCS ledger. |
+ | `mcs/ops/mcs_refstats.py` | Approved reference set statistics workflow (ops tooling). |
+@@ -154,7 +154,8 @@
+ | `mcs/ops/requires_python_admits.py` | Exit 0 when a pyproject's [project] requires-python admits the running interpreter. |
+ | `mcs/ops/restore_evidence.py` | Observe and publish restore evidence and read exact bound human consent. |
+ | `mcs/ops/runtime_inspection.py` | 選択されたPythonと復旧監視の実行環境を、設定変更なしで診断する。 |
+-| `mcs/ops/sdc_cli.py` | 自社Macの状態監視を登録・確認・停止・鍵交換します。 |
++| `mcs/ops/sdc_cli.py` | 自社・顧客Macの状態監視を登録・確認・停止・鍵交換します。 |
++| `mcs/ops/sdc_inventory_cli.py` | 公開依存の構成情報を別の同意で有効化・確認・停止します。 |
+ | `mcs/ops/sdc_tick.py` | 専用の状態監視ジョブを短時間だけ実行します。 |
+ | `mcs/ops/semantic_observe.py` | Read bounded snapshots of processing queues, rates, coverage and interruptions. |
+ | `mcs/ops/service_contract.py` | Plan service ownership, runtime substitutions and cron reconciliation from supplied facts. |
+diff --git a/mcs/ops/mcs_cli.py b/mcs/ops/mcs_cli.py
+index 9126eda22d8cca1814f7afe6eb8fb0a7d7bf2f51..7cdc81e766cb8de37233bb15ae1056a436415739 100644
+--- a/mcs/ops/mcs_cli.py
++++ b/mcs/ops/mcs_cli.py
+@@ -1,4 +1,4 @@
+-"""MCSの導入・更新・初期設定・診断・医薬品マスター確認・状態監視の接続を行います。"""
++"""MCSの導入・更新・初期設定・診断・医薬品マスター確認・状態監視と公開構成の接続を行います。"""
+ from __future__ import annotations
+ 
+ import json
+@@ -22,7 +22,7 @@ from mcs_util import load_config  # noqa: E402
+ def main(argv: list[str] | None = None) -> int:
+     """Route arguments without shells, retaining downstream contracts."""
+     ap = _JapaneseParser(description=__doc__)
+-    ap.add_argument("command", choices=("install", "update", "setup", "doctor", "drug", "recover", "connect", "connection", "disconnect", "rotate-key"), help="install: 導入 / update: 更新 / setup: 初期設定 / doctor: 診断 / drug: 医薬品マスター確認 / recover: 中断した更新の復旧 / connect: 状態監視登録 / connection: 接続状態 / disconnect: 送信停止 / rotate-key: 鍵交換")
++    ap.add_argument("command", choices=("install", "update", "setup", "doctor", "drug", "recover", "connect", "connection", "disconnect", "rotate-key", "inventory"), help="install: 導入 / update: 更新 / setup: 初期設定 / doctor: 診断 / drug: 医薬品マスター確認 / recover: 中断した更新の復旧 / connect: 状態監視登録 / connection: 接続状態 / disconnect: 送信停止 / rotate-key: 鍵交換 / inventory: 公開構成の許可と停止")
+     forwarded = list(sys.argv[1:] if argv is None else argv)
+     args = ap.parse_args(forwarded[:1])
+     rest = forwarded[1:]
+@@ -76,6 +76,9 @@ def main(argv: list[str] | None = None) -> int:
+                                  args.command, *rest])
+ 
+     match args.command:
++        case "inventory":
++            import sdc_inventory_cli
++            return sdc_inventory_cli.main(rest)
+         case "connect" | "connection" | "disconnect" | "rotate-key":
+             import sdc_cli
+             return sdc_cli.main([args.command, *rest])
+diff --git a/mcs/ops/sdc_cli.py b/mcs/ops/sdc_cli.py
+index 3b810107accc30c0df1a057b08308a0bcbdea30a..8c67d56973956fc68ee77e99865125d6b3e35228 100644
+--- a/mcs/ops/sdc_cli.py
++++ b/mcs/ops/sdc_cli.py
+@@ -1,4 +1,4 @@
+-"""自社Macの状態監視を登録・確認・停止・鍵交換します。"""
++"""自社・顧客Macの状態監視を登録・確認・停止・鍵交換します。"""
+ from __future__ import annotations
+ 
+ import getpass
+@@ -25,6 +25,7 @@ if str(REPO) not in sys.path:
+ from adapters.sdc.connector import Connector  # noqa: E402
+ from adapters.sdc.storage import Store  # noqa: E402
+ from adapters.sdc.transport import Transport, TransportError  # noqa: E402
++from adapters.sdc.inventory_sender import InventorySender  # noqa: E402
+ 
+ 
+ def service(enabled, root, *, note=print):
+@@ -32,7 +33,7 @@ def service(enabled, root, *, note=print):
+     if sys.platform != 'darwin':
+         raise ValueError('SDC_MAC_REQUIRED')
+     cfg = lifecycle_io.read_owner_config(mcs_util.CONF_PATH)
+-    cfg['sdc'] = {'enabled': enabled, 'state_root': str(root)}
++    cfg['sdc'] = {**cfg.get('sdc', {}), 'enabled': enabled, 'state_root': str(root)}
+     atomic_write(mcs_util.CONF_PATH, lambda stream: json.dump(cfg, stream, ensure_ascii=False, indent=2), mode=0o600, makedirs=False)
+     paths = service_management.default_paths(root=mcs_util.HOME, checkout=REPO)
+     if not enabled:
+@@ -84,8 +85,21 @@ def tick(root=None):
+             if not state.get('enabled'):
+                 return 0
+             time.sleep(secrets.randbelow(31))
+-            connector = Connector(store, Transport(store.read('endpoint.json')))
+-            connector.tick(facts())
++            transport = Transport(store.read('endpoint.json'))
++            connector = Connector(store, transport)
++            observed = facts()
++            connector.tick(observed)
++            try:
++                inventory_policy = store.read('inventory-policy.json')
++                if inventory_policy and inventory_policy.get('enabled'):
++                    cfg = mcs_util.load_config()
++                    if observed.get('mode') != mcs_runtime.mode(cfg) or os.path.realpath(os.path.dirname(mcs_runtime.python_executable(cfg))) != os.path.realpath(os.path.dirname(sys.executable)):
++                        print('SDC_INVENTORY_RUNTIME_UNKNOWN', file=sys.stderr)
++                        return 0
++                InventorySender(store, transport).tick(observed)
++            except Exception:
++                # Inventory has a separate budget; exit immediately if the tick deadline fired here.
++                print('SDC_INVENTORY_UNAVAILABLE', file=sys.stderr)
+         return 0
+     except BlockingIOError:
+         return 0
+@@ -101,12 +115,28 @@ def main(argv=None):
+     ap = JapaneseArgumentParser(description=__doc__)
+     ap.add_argument('command', choices=('connect', 'connection', 'disconnect', 'rotate-key'))
+     ap.add_argument('--state-root', type=Path, help='導入時に承認した専用私有ディレクトリ')
++    ap.add_argument('--customer', action='store_true', help='新しい私有領域とKeychainで顧客の状態監視を登録する')
+     args = ap.parse_args(argv)
++    if args.customer and args.command != 'connect':
++        ap.error('--customer は connect だけに指定できます')
+     try:
+-        with Store(args.state_root, create=args.command == 'connect') as store:
++        root = args.state_root
++        if args.customer:
++            current = mcs_util.load_config().get('sdc', {})
++            selected = root or Path.home() / '.mcs-security-customer'
++            if current.get('enabled') and current.get('state_root') and Path(current['state_root']).resolve() != selected.resolve():
++                print('接続を完了すると監視ジョブが顧客用へ切り替わり、現在の監視先への heartbeat 送信は停止します。資格情報とファイルは保持します。')
++        if root is None:
++            root = Path.home() / '.mcs-security-customer' if args.customer else mcs_util.load_config().get('sdc', {}).get('state_root')
++        with Store(root, create=args.command == 'connect') as store:
+             if args.command == 'disconnect':
++                store.read('state.json', {})
++                if not store.customer:
++                    store.read('credential')
+                 service(False, store.root)
+             with store.lock():
++                if args.customer:
++                    store.enable_customer()
+                 state = store.read('state.json', {})
+                 if args.command == 'connection':
+                     print(json.dumps({key: state.get(key) for key in ('state', 'enabled', 'last_result', 'clock_status', 'central_suspended')}, ensure_ascii=False))
+@@ -150,7 +180,8 @@ def main(argv=None):
+                     return 0
+                 print('所属: {tenant_name} / 環境: {environment} / 別名: {alias}\n送信範囲: {data_scope}\nfingerprint: {fingerprint}'.format(**status))
+                 if status['state'] != 'admin_approved':
+-                    print('管理画面で同じ表示を確認して承認し、その後 mcs connect を再実行してください。')
++                    command = 'mcs connect --customer' if store.customer else 'mcs connect'
++                    print('管理画面で同じ表示を確認して承認し、その後 ' + command + ' を同じ私有領域の指定で再実行してください。')
+                     return 0
+                 if input('双方の表示が一致し、状態監視への送信に同意しますか？ 1: 同意 / 2: 中止 [2]: ').strip() != '1':
+                     print('登録を完了していません。')
+@@ -160,7 +191,7 @@ def main(argv=None):
+                 print('接続しました。状態監視は5分周期です。')
+                 return 0
+     except BlockingIOError:
+-        print('送信処理が終了待ちです。mcs ' + args.command + ' を再実行してください。停止記録と中央確認の完了は、再実行後の結果で確認してください。', file=sys.stderr)
++        print('送信処理が終了待ちです。同じ指定で mcs ' + args.command + ' を再実行してください。停止記録と中央確認の完了は、再実行後の結果で確認してください。', file=sys.stderr)
+         return 1
+     except (OSError, ValueError, TypeError, KeyError, TransportError):
+         print('接続操作を完了できませんでした。私有ディレクトリ・承認済み送信先・管理画面の状態を確認してください。秘密値を共有しないでください。', file=sys.stderr)
+diff --git a/scripts/mcs b/scripts/mcs
+index fce772613b524e1d6aa4e2e8a12ea48b9a82aa9f..ef734577457b7018f7a2d637bcb77a511ccc4f7a 100755
+--- a/scripts/mcs
++++ b/scripts/mcs
+@@ -5,12 +5,13 @@ REPO="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)"
+ case "${1:-}" in
+     install) shift; exec /bin/sh "$REPO/install.sh" "$@" ;;
+     ""|-h|--help)
+-        printf '%s\n' '使い方: mcs install|update|recover|setup|doctor|drug [オプション]' \
++        printf '%s\n' '使い方: mcs install|update|recover|setup|doctor|drug|connect|connection|disconnect|rotate-key|inventory [オプション]' \
+             '初めて導入するとき: sh scripts/mcs install [オプション]' \
+-            'install: 導入 / update: 更新の案内 / recover: 中断した更新の復旧 / setup: 初期設定 / doctor: 診断 / drug: 医薬品マスターの確認'
++            'install: 導入 / update: 更新の案内 / recover: 中断した更新の復旧 / setup: 初期設定 / doctor: 診断 / drug: 医薬品マスターの確認' \
++            'connect: 状態監視登録 / connection: 接続状態 / disconnect: 送信停止 / rotate-key: 鍵交換 / inventory: 公開構成の許可・停止'
+         exit 0 ;;
+-    update|recover|setup|doctor|drug) ;;
+-    *) printf '%s\n' '操作名が正しくありません。install（導入）、update（更新）、recover（復旧）、setup（設定）、doctor（診断）、drug（医薬品確認）から選んでください。' >&2; exit 2 ;;
++    update|recover|setup|doctor|drug|connect|connection|disconnect|rotate-key|inventory) ;;
++    *) printf '%s\n' '操作名が正しくありません。--helpで操作名を確認してください。' >&2; exit 2 ;;
+ esac
+ unset PYTHONPATH PYTHONHOME
+ for PY in "${MCS_ROOT:-$HOME/.mcs}/venv/bin/python3" \
+diff --git a/tests/adapters/sdc/test_sdc_total_deadline_audit.py b/tests/adapters/sdc/test_sdc_total_deadline_audit.py
+index 20e46581160d668af1c1776c9e3abcb4758aab88..198fe62517c0cd4473cb11474cd7ece8c3507642 100644
+--- a/tests/adapters/sdc/test_sdc_total_deadline_audit.py
++++ b/tests/adapters/sdc/test_sdc_total_deadline_audit.py
+@@ -131,7 +131,7 @@ def test_enclosing_tick_deadline_escapes_connector_retry_path(monkeypatch):
+               'credential': {'key': 'a1' * 32, 'key_id': 'synthetic-key'},
+               'state.json': {'enabled': True, 'state': 'active',
+                              'device_id': 'synthetic-device', 'key_id': 'synthetic-key'}}
+-    store = SimpleNamespace(read=lambda name, default=None: values.get(name, default),
++    store = SimpleNamespace(customer=False, read=lambda name, default=None: values.get(name, default),
+                             write=lambda name, value: saved.append((name, dict(value))))
+     client = module.Transport(CONFIG)
+     client.opener = SimpleNamespace(open=open_request)
+diff --git a/adapters/sdc/inventory.py b/adapters/sdc/inventory.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..43a52284ee1282096a02e99569165525eed856c2
+--- /dev/null
++++ b/adapters/sdc/inventory.py
+@@ -0,0 +1,202 @@
++"""Collect allowlisted public distribution metadata in the selected interpreter."""
++from importlib import metadata
++import hashlib
++import json
++import math
++import platform
++import re
++import time
++import uuid
++
++SCHEMA = 'sdc.inventory.v1'
++PAGE_SCHEMA = 'sdc.inventory.page.v1'
++MAX_PAGE_BYTES = 16384
++MAX_PAGE_ITEMS = 100
++MAX_PAGES = 32
++# shortcut: inventories above 10,000 distributions stay partial; raise only with a tested collection budget.
++MAX_DISTRIBUTIONS = 10000
++_EXCLUSIONS = ('not_public', 'direct_source', 'invalid_metadata', 'metadata_error', 'conflicting_distribution')
++_FIELDS = {'schema_version', 'runtime', 'packages', 'complete', 'coverage', 'fetched_at', 'source_revision',
++           'excluded_counts', 'collection_failed', 'lock_complete', 'lock_discrepancies'}
++
++
++def _name(value):
++    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9._-]{0,198}[A-Za-z0-9])?', value):
++        raise ValueError('SDC_INVALID_PACKAGE_NAME')
++    return re.sub(r'[-_.]+', '-', value).lower()
++
++
++def _version(value):
++    if not isinstance(value, str) or not 1 <= len(value) <= 128 or not re.fullmatch(r'[vV]?[0-9][A-Za-z0-9.!+_-]*', value):
++        raise ValueError('SDC_INVALID_PACKAGE_VERSION')
++    return value
++
++
++def _raw(value):
++    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('ascii')
++
++
++def collect_inventory(*, public_packages, runtime_mode, source_revision, distributions=None,
++                      lock_entries=None, clock=time.time, python_version=None):
++    """Use after mcs_runtime has selected and pinned this process's interpreter.
++
++    public_packages is an explicitly approved set of public PyPI names, never
++    inferred from installed names. lock_entries maps approved names to exact
++    versions; parsing project lock files remains with their existing owner.
++    """
++    if not isinstance(public_packages, (set, frozenset, list, tuple)) or len(public_packages) > MAX_DISTRIBUTIONS:
++        raise ValueError('SDC_INVALID_PUBLIC_ALLOWLIST')
++    try:
++        approved = {_name(value) for value in public_packages}
++    except ValueError:
++        raise ValueError('SDC_INVALID_PUBLIC_ALLOWLIST') from None
++    stamp = clock()
++    if isinstance(stamp, bool) or not isinstance(stamp, (int, float)) or not math.isfinite(stamp) or not 0 <= stamp < 253402300800:
++        raise ValueError('SDC_INVALID_INVENTORY_TIME')
++    mode = runtime_mode if isinstance(runtime_mode, str) and runtime_mode in ('hermes', 'standalone') else 'unknown'
++    python = platform.python_version() if python_version is None else python_version
++    python = python if isinstance(python, str) and re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}', python) else None
++    revision = source_revision if isinstance(source_revision, str) and re.fullmatch('[0-9a-f]{40}', source_revision) else None
++    excluded = dict.fromkeys(_EXCLUSIONS, 0)
++    installed, conflicts = {}, set()
++    failed, seen = False, 0
++    try:
++        for dist in metadata.distributions() if distributions is None else distributions:
++            seen += 1
++            if seen > MAX_DISTRIBUTIONS:
++                failed = True
++                break
++            try:
++                name = _name(dist.metadata.get('Name'))
++                if name not in approved:
++                    excluded['not_public'] += 1
++                    continue
++                # Presence alone excludes VCS/local/editable sources; never expose its content.
++                if dist.read_text('direct_url.json') is not None:
++                    excluded['direct_source'] += 1
++                    continue
++                version = _version(dist.version)
++            except ValueError:
++                excluded['invalid_metadata'] += 1
++                continue
++            except TimeoutError:
++                raise
++            except Exception:
++                excluded['metadata_error'] += 1
++                continue
++            if name in conflicts:
++                excluded['conflicting_distribution'] += 1
++            elif name in installed and installed[name] != version:
++                del installed[name]
++                conflicts.add(name)
++                excluded['conflicting_distribution'] += 2
++            else:
++                installed[name] = version
++    except TimeoutError:
++        raise
++    except Exception:
++        failed = True
++    lock, lock_complete = {}, isinstance(lock_entries, dict)
++    if lock_complete:
++        if len(lock_entries) > MAX_DISTRIBUTIONS:
++            raise ValueError('SDC_INVALID_INVENTORY_LOCK')
++        for key, value in lock_entries.items():
++            try:
++                name, version = _name(key), _version(value)
++                if name not in approved or name in lock and lock[name] != version:
++                    lock_complete = False
++                    continue
++                lock[name] = version
++            except ValueError:
++                lock_complete = False
++    differences = []
++    for name in sorted(set(lock) | set(installed)) if isinstance(lock_entries, dict) else ():
++        actual, expected = installed.get(name), lock.get(name)
++        if actual != expected:
++            differences.append({'ecosystem': 'PyPI', 'name': name, 'installed_version': actual,
++                                'locked_version': expected, 'kind': 'missing' if actual is None else 'unlocked' if expected is None else 'version_mismatch'})
++    complete = bool(seen and installed and not failed and not any(excluded.values()) and mode != 'unknown' and python and revision)
++    snapshot = {'schema_version': SCHEMA, 'runtime': {'mode': mode, 'python_version': python},
++                'packages': [{'ecosystem': 'PyPI', 'name': name, 'version': version, 'public': True} for name, version in sorted(installed.items())],
++                'complete': complete, 'coverage': 'complete' if complete else 'unknown', 'fetched_at': int(stamp * 1000),
++                'source_revision': revision, 'excluded_counts': excluded, 'collection_failed': failed,
++                'lock_complete': lock_complete, 'lock_discrepancies': differences}
++    return {**snapshot, 'hash': hashlib.sha256(_raw(snapshot)).hexdigest()}
++
++
++def _valid_snapshot(snapshot):
++    if not isinstance(snapshot, dict) or set(snapshot) != _FIELDS | {'hash'}:
++        return False
++    runtime = snapshot['runtime']
++    if not isinstance(runtime, dict) or set(runtime) != {'mode', 'python_version'} or runtime['mode'] not in ('hermes', 'standalone', 'unknown'):
++        return False
++    if runtime['python_version'] is not None and (not isinstance(runtime['python_version'], str) or not re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}', runtime['python_version'])):
++        return False
++    if snapshot['schema_version'] != SCHEMA or type(snapshot['fetched_at']) is not int or not 0 <= snapshot['fetched_at'] < 253402300800000:
++        return False
++    if snapshot['source_revision'] is not None and (not isinstance(snapshot['source_revision'], str) or not re.fullmatch('[0-9a-f]{40}', snapshot['source_revision'])):
++        return False
++    if any(type(snapshot[key]) is not bool for key in ('complete', 'collection_failed', 'lock_complete')) or snapshot['coverage'] != ('complete' if snapshot['complete'] else 'unknown'):
++        return False
++    counts = snapshot['excluded_counts']
++    if not isinstance(counts, dict) or set(counts) != set(_EXCLUSIONS) or any(type(value) is not int or not 0 <= value <= MAX_DISTRIBUTIONS for value in counts.values()):
++        return False
++    for field in ('packages', 'lock_discrepancies'):
++        if not isinstance(snapshot[field], list):
++            return False
++        for item in snapshot[field]:
++            fields = {'ecosystem', 'name', 'version', 'public'} if field == 'packages' else {'ecosystem', 'name', 'installed_version', 'locked_version', 'kind'}
++            if not isinstance(item, dict) or set(item) != fields or item['ecosystem'] != 'PyPI':
++                return False
++            try:
++                if _name(item['name']) != item['name']:
++                    return False
++                if field == 'packages':
++                    _version(item['version'])
++                    if item['public'] is not True:
++                        return False
++                else:
++                    for key in ('installed_version', 'locked_version'):
++                        if item[key] is not None:
++                            _version(item[key])
++                    if item['kind'] not in ('missing', 'unlocked', 'version_mismatch'):
++                        return False
++            except ValueError:
++                return False
++    return isinstance(snapshot['hash'], str) and re.fullmatch('[0-9a-f]{64}', snapshot['hash']) is not None
++
++
++def inventory_pages(snapshot, snapshot_id):
++    """Return fixed-schema pages of at most 16KiB and 100 combined entries."""
++    try:
++        valid_id = isinstance(snapshot_id, str) and str(uuid.UUID(snapshot_id)) == snapshot_id
++    except ValueError:
++        valid_id = False
++    if not valid_id or not _valid_snapshot(snapshot):
++        raise ValueError('SDC_INVALID_INVENTORY')
++    source = {key: value for key, value in snapshot.items() if key != 'hash'}
++    if snapshot['hash'] != hashlib.sha256(_raw(source)).hexdigest():
++        raise ValueError('SDC_INVALID_INVENTORY')
++    header = {key: value for key, value in source.items() if key not in ('packages', 'lock_discrepancies', 'schema_version')}
++    pages = []
++    page = {**header, 'schema_version': PAGE_SCHEMA, 'snapshot_id': snapshot_id, 'snapshot_hash': snapshot['hash'], 'page': 1,
++            'page_count': 1, 'packages': [], 'lock_discrepancies': []}
++    # Reserve the largest possible page-number width before splitting.
++    count_bound = len(snapshot['packages']) + len(snapshot['lock_discrepancies']) + 1
++    page['page'] = page['page_count'] = count_bound
++    for field in ('packages', 'lock_discrepancies'):
++        for item in snapshot[field]:
++            target = {**page, field: page[field] + [item]}
++            if len(target['packages']) + len(target['lock_discrepancies']) > MAX_PAGE_ITEMS or len(_raw(target)) > MAX_PAGE_BYTES:
++                if not page['packages'] and not page['lock_discrepancies']:
++                    raise ValueError('SDC_BODY_TOO_LARGE')
++                pages.append(page)
++                page = {**page, 'packages': [], 'lock_discrepancies': []}
++                target = {**page, field: [item]}
++                if len(_raw(target)) > MAX_PAGE_BYTES:
++                    raise ValueError('SDC_BODY_TOO_LARGE')
++            page = target
++    pages.append(page)
++    if len(pages) > MAX_PAGES:
++        raise ValueError('SDC_INVENTORY_PAGE_LIMIT')
++    return [_raw({**item, 'page': index, 'page_count': len(pages)}) for index, item in enumerate(pages, 1)]
+diff --git a/adapters/sdc/inventory_sender.py b/adapters/sdc/inventory_sender.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..e950285d428b5d2b4ca9e1db9ed907c0c48c17d2
+--- /dev/null
++++ b/adapters/sdc/inventory_sender.py
+@@ -0,0 +1,207 @@
++"""Send one immutable inventory page after the existing heartbeat tick."""
++import hashlib
++import json
++import re
++import time
++import uuid
++
++from .connector import Connector
++from .inventory import MAX_PAGE_BYTES, MAX_PAGES, _name, _raw, _valid_snapshot, _version, collect_inventory, inventory_pages
++from .protocol import endpoint, strict_json
++from .transport import TransportError
++
++CONSENT = 'sdc-public-inventory-v1'
++POLICY_SCHEMA = 'sdc.inventory.policy.v1'
++MAX_PUBLIC_PACKAGES = 1000
++INTERVAL = 6 * 3600
++PATH = '/v2/inventory/pages'
++RESULTS = frozenset({'SDC_INVENTORY_DISABLED', 'SDC_INVENTORY_WAITING', 'SDC_INVENTORY_CLOCK_UNTRUSTED',
++                     'SDC_INVENTORY_RUNTIME_UNKNOWN', 'SDC_INVENTORY_BACKOFF', 'SDC_INVENTORY_STORED',
++                     'SDC_INVENTORY_ACCEPTED', 'SDC_INVENTORY_PARTIAL', 'SDC_INVENTORY_RETRY_LATER',
++                     'SDC_INVENTORY_REQUEST_DENIED', 'SDC_INVENTORY_PROTOCOL_ERROR', 'SDC_INVENTORY_UNAVAILABLE'})
++
++
++def validate_policy(policy):
++    fields = {'schema_version', 'enabled', 'consent_revision', 'public_packages', 'lock_entries', 'revision', 'approved_at', 'device_id', 'endpoint_hash'}
++    if not isinstance(policy, dict) or set(policy) != fields or policy['schema_version'] != POLICY_SCHEMA or type(policy['enabled']) is not bool or policy['consent_revision'] != CONSENT:
++        raise ValueError('SDC_INVENTORY_POLICY_INVALID')
++    names, locks = policy['public_packages'], policy['lock_entries']
++    try:
++        if not isinstance(names, list) or not 1 <= len(names) <= MAX_PUBLIC_PACKAGES or any(_name(name) != name for name in names) or len(set(names)) != len(names):
++            raise ValueError
++        if str(uuid.UUID(policy['revision'])) != policy['revision'] or type(policy['approved_at']) is not int or policy['approved_at'] < 0:
++            raise ValueError
++        if str(uuid.UUID(policy['device_id'])) != policy['device_id'] or not isinstance(policy['endpoint_hash'], str) or len(policy['endpoint_hash']) != 64 or any(value not in '0123456789abcdef' for value in policy['endpoint_hash']):
++            raise ValueError
++        if locks is not None:
++            if not isinstance(locks, dict) or len(locks) > MAX_PUBLIC_PACKAGES:
++                raise ValueError
++            for name, value in locks.items():
++                if _name(name) != name or name not in names:
++                    raise ValueError
++                _version(value)
++    except (ValueError, TypeError, AttributeError):
++        raise ValueError('SDC_INVENTORY_POLICY_INVALID') from None
++    return policy
++
++
++def endpoint_hash(config):
++    return hashlib.sha256(json.dumps(endpoint(config), sort_keys=True, separators=(',', ':')).encode()).hexdigest()
++
++
++def _valid_spool(spool, policy):
++    if not isinstance(spool, dict) or set(spool) != {'policy_revision', 'device_id', 'endpoint_hash', 'snapshot_id', 'pages'}:
++        return False
++    pages = spool['pages']
++    if not isinstance(pages, list) or not 1 <= len(pages) <= MAX_PAGES:
++        return False
++    try:
++        if str(uuid.UUID(spool['snapshot_id'])) != spool['snapshot_id']:
++            return False
++        decoded = []
++        for index, text in enumerate(pages, 1):
++            if not isinstance(text, str) or len(text.encode('ascii')) > MAX_PAGE_BYTES:
++                return False
++            page = strict_json(text.encode('ascii'))
++            if not isinstance(page, dict) or page.get('schema_version') != 'sdc.inventory.page.v1' or page.get('snapshot_id') != spool['snapshot_id'] or type(page.get('page')) is not int or page['page'] != index or type(page.get('page_count')) is not int or page['page_count'] != len(pages):
++                return False
++            if not isinstance(page.get('packages'), list) or not isinstance(page.get('lock_discrepancies'), list) or len(page['packages']) + len(page['lock_discrepancies']) > 100:
++                return False
++            decoded.append(page)
++        first = decoded[0]
++        header = {key: value for key, value in first.items() if key not in ('packages', 'lock_discrepancies', 'page')}
++        if any({key: value for key, value in page.items() if key not in ('packages', 'lock_discrepancies', 'page')} != header for page in decoded):
++            return False
++        snapshot = {key: value for key, value in first.items() if key not in ('snapshot_id', 'snapshot_hash', 'page', 'page_count')}
++        snapshot.update(schema_version='sdc.inventory.v1', hash=first['snapshot_hash'],
++                        packages=[item for page in decoded for item in page['packages']],
++                        lock_discrepancies=[item for page in decoded for item in page['lock_discrepancies']])
++        return _valid_snapshot(snapshot) and hashlib.sha256(_raw({key: value for key, value in snapshot.items() if key != 'hash'})).hexdigest() == snapshot['hash'] and all(item['name'] in policy['public_packages'] for field in ('packages', 'lock_discrepancies') for item in snapshot[field])
++    except (ValueError, KeyError, TypeError, AttributeError, UnicodeError):
++        return False
++
++
++def initial_status(revision):
++    return {'policy_revision': revision, 'device_id': None, 'snapshot_id': None, 'next_page': 0,
++            'next_due': 0, 'failures': 0, 'last_result': 'SDC_INVENTORY_WAITING', 'stopped': False,
++            'completed_at': None, 'collected_at': None, 'source_revision': None, 'runtime': None}
++
++
++class InventorySender:
++    def __init__(self, store, transport, *, clock=time.time, collector=collect_inventory):
++        self.store, self.transport, self.clock, self.collector = store, transport, clock, collector
++
++    def _save(self, status, code, *, stopped=False):
++        status.update(last_result=code, stopped=stopped)
++        self.store.write('inventory-status.json', status)
++        return code
++
++    def tick(self, facts):
++        """Caller owns Store.lock; never change heartbeat state or sequence."""
++        policy = self.store.read('inventory-policy.json')
++        if policy is None:
++            return 'SDC_INVENTORY_DISABLED'
++        validate_policy(policy)
++        if not policy['enabled']:
++            return 'SDC_INVENTORY_DISABLED'
++        state = self.store.read('state.json', {})
++        if state.get('state') != 'active' or not state.get('enabled') or state.get('disconnected') or state.get('central_suspended') or state.get('rotation_id'):
++            return 'SDC_INVENTORY_WAITING'
++        now = self.clock()
++        if state.get('clock_status') != 'ok' or not 0 <= now - state.get('clock_checked_at', -1e10) <= 900:
++            return 'SDC_INVENTORY_CLOCK_UNTRUSTED'
++        if facts.get('mode') not in ('hermes', 'standalone'):
++            return 'SDC_INVENTORY_RUNTIME_UNKNOWN'
++        status = self.store.read('inventory-status.json') or initial_status(policy['revision'])
++        if status.get('policy_revision') != policy['revision']:
++            status = initial_status(policy['revision'])
++        if status.get('stopped'):
++            return status['last_result'] if status.get('last_result') in RESULTS else 'SDC_INVENTORY_UNAVAILABLE'
++        previous_runtime = status.get('runtime') or {}
++        revision, python = facts.get('mcs_commit'), facts.get('python_version')
++        changed = status.get('completed_at') is not None and status.get('last_result') in ('SDC_INVENTORY_ACCEPTED', 'SDC_INVENTORY_PARTIAL') and (
++            isinstance(revision, str) and re.fullmatch('[0-9a-f]{40}', revision) and revision != status.get('source_revision')
++            or facts['mode'] != previous_runtime.get('mode')
++            or isinstance(python, str) and re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}', python) and python != previous_runtime.get('python_version'))
++        if status.get('next_due', 0) > now and not changed:
++            return 'SDC_INVENTORY_BACKOFF'
++        target_hash = endpoint_hash(self.store.read('endpoint.json'))
++        if policy['device_id'] != state.get('device_id') or policy['endpoint_hash'] != target_hash:
++            return 'SDC_INVENTORY_WAITING'
++        spool = self.store.read('inventory-spool.json')
++        current = isinstance(spool, dict) and spool.get('policy_revision') == policy['revision'] and spool.get('device_id') == state.get('device_id') and spool.get('endpoint_hash') == target_hash
++        if current and status.get('snapshot_id') != spool.get('snapshot_id'):
++            if not _valid_spool(spool, policy):
++                return self._save(status, 'SDC_INVENTORY_PROTOCOL_ERROR', stopped=True)
++            # A crash between spool and status fsync must reuse the reserved bytes.
++            first = strict_json(spool['pages'][0].encode('ascii'))
++            status = initial_status(policy['revision'])
++            status.update(device_id=state['device_id'], snapshot_id=spool['snapshot_id'], collected_at=now,
++                          source_revision=first['source_revision'], runtime=first['runtime'])
++            self.store.write('inventory-status.json', status)
++        if not current or status.get('completed_at') is not None:
++            try:
++                snapshot = self.collector(public_packages=policy['public_packages'], runtime_mode=facts['mode'],
++                                          source_revision=facts.get('mcs_commit'), lock_entries=policy['lock_entries'], clock=self.clock)
++                snapshot_id = str(uuid.uuid4())
++                pages = inventory_pages(snapshot, snapshot_id)
++            except TimeoutError:
++                raise
++            except Exception:
++                status['next_due'] = now + INTERVAL
++                return self._save(status, 'SDC_INVENTORY_UNAVAILABLE')
++            spool = {'policy_revision': policy['revision'], 'device_id': state['device_id'], 'endpoint_hash': target_hash,
++                     'snapshot_id': snapshot_id, 'pages': [raw.decode('ascii') for raw in pages]}
++            self.store.write('inventory-spool.json', spool)
++            status = initial_status(policy['revision'])
++            status.update(device_id=state['device_id'], snapshot_id=snapshot_id, collected_at=now,
++                          source_revision=snapshot['source_revision'], runtime=snapshot['runtime'])
++            self.store.write('inventory-status.json', status)
++        pages = spool.get('pages')
++        index = status.get('next_page')
++        if not _valid_spool(spool, policy) or type(index) is not int or not 0 <= index < len(pages) or spool.get('snapshot_id') != status.get('snapshot_id'):
++            return self._save(status, 'SDC_INVENTORY_PROTOCOL_ERROR', stopped=True)
++        raw = pages[index].encode('ascii')
++        if len(raw) > MAX_PAGE_BYTES:
++            return self._save(status, 'SDC_INVENTORY_PROTOCOL_ERROR', stopped=True)
++        page = strict_json(raw)
++        if page.get('snapshot_id') != spool['snapshot_id'] or page.get('page') != index + 1 or page.get('page_count') != len(pages):
++            return self._save(status, 'SDC_INVENTORY_PROTOCOL_ERROR', stopped=True)
++        # Recheck current local cancellation after collection and immediately before dispatch.
++        current_policy = self.store.read('inventory-policy.json')
++        current_state = self.store.read('state.json', {})
++        if current_policy != policy or current_state.get('state') != 'active' or not current_state.get('enabled') or current_state.get('central_suspended') or current_state.get('disconnected') or current_state.get('device_id') != policy['device_id'] or current_state.get('rotation_id'):
++            return 'SDC_INVENTORY_WAITING'
++        if current_state.get('clock_status') != 'ok' or not 0 <= self.clock() - current_state.get('clock_checked_at', -1e10) <= 900:
++            return 'SDC_INVENTORY_CLOCK_UNTRUSTED'
++        if endpoint_hash(self.store.read('endpoint.json')) != policy['endpoint_hash']:
++            return 'SDC_INVENTORY_WAITING'
++        try:
++            connector = Connector(self.store, self.transport, clock=self.clock)
++            result = connector.request(PATH, raw, current_state, connector.secret(current_state, self.store.read('credential')))
++        except TransportError as error:
++            if error.status in (429, 503) or error.status >= 500:
++                status['failures'] = min(status.get('failures', 0) + 1, 4)
++                status['next_due'] = now + max(min(error.retry_after, 86400), (300, 600, 1200, 1800)[status['failures'] - 1])
++                return self._save(status, 'SDC_INVENTORY_RETRY_LATER')
++            return self._save(status, 'SDC_INVENTORY_REQUEST_DENIED', stopped=True)
++        try:
++            request_id = result.get('request_id') if isinstance(result, dict) else None
++            valid_request_id = isinstance(request_id, str) and str(uuid.UUID(request_id)) == request_id and uuid.UUID(request_id).version == 4
++        except ValueError:
++            valid_request_id = False
++        if not isinstance(result, dict) or set(result) != {'code', 'snapshot_id', 'state', 'request_id'} or not valid_request_id or result['snapshot_id'] != spool['snapshot_id']:
++            return self._save(status, 'SDC_INVENTORY_PROTOCOL_ERROR', stopped=True)
++        if result['code'] in ('accepted', 'duplicate') and result['state'] in ('complete', 'partial'):
++            if result['state'] != ('complete' if page['complete'] else 'partial'):
++                return self._save(status, 'SDC_INVENTORY_PROTOCOL_ERROR', stopped=True)
++            status.update(next_page=len(pages), next_due=now + INTERVAL, failures=0, completed_at=now)
++            return self._save(status, 'SDC_INVENTORY_ACCEPTED' if result['state'] == 'complete' else 'SDC_INVENTORY_PARTIAL')
++        if result['code'] != 'stored' or result['state'] != 'receiving':
++            return self._save(status, 'SDC_INVENTORY_PROTOCOL_ERROR', stopped=True)
++        status['failures'] = 0
++        if index + 1 == len(pages):
++            status['next_due'] = now + 300
++            return self._save(status, 'SDC_INVENTORY_RETRY_LATER')
++        status.update(next_page=index + 1, next_due=0)
++        return self._save(status, 'SDC_INVENTORY_STORED')
+diff --git a/adapters/sdc/keychain.py b/adapters/sdc/keychain.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..fec77d1005d0ee1f7340231a579f22f7c03ed1d3
+--- /dev/null
++++ b/adapters/sdc/keychain.py
+@@ -0,0 +1,239 @@
++"""Keep customer Connector credentials in one noninteractive macOS Keychain item."""
++from contextlib import contextmanager
++import ctypes
++import sys
++import threading
++import uuid
++
++from .protocol import strict_json
++
++SERVICE = 'local.mcs.sdc.device-credential.v1'
++MAX_BYTES = 4096
++SECURITY_FRAMEWORK = '/System/Library/Frameworks/Security.framework/Security'
++CORE_FOUNDATION_FRAMEWORK = '/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation'
++_UI_LOCK = threading.RLock()
++_DUPLICATE = -25299
++_CODES = frozenset({'SDC_KEYCHAIN_NOT_FOUND', 'SDC_KEYCHAIN_LOCKED', 'SDC_KEYCHAIN_AUTH_FAILED',
++                    'SDC_KEYCHAIN_UNAVAILABLE', 'SDC_KEYCHAIN_INVALID_VALUE', 'SDC_KEYCHAIN_INVALID_ACCOUNT'})
++
++
++class KeychainError(ValueError):
++    def __init__(self, code):
++        self.code = code if code in _CODES else 'SDC_KEYCHAIN_UNAVAILABLE'
++        super().__init__(self.code)
++
++
++def _status(code):
++    if type(code) is not int:
++        raise KeychainError('SDC_KEYCHAIN_UNAVAILABLE')
++    if code == 0:
++        return
++    message = {-25300: 'SDC_KEYCHAIN_NOT_FOUND', -25308: 'SDC_KEYCHAIN_LOCKED', -25315: 'SDC_KEYCHAIN_LOCKED',
++               -25293: 'SDC_KEYCHAIN_AUTH_FAILED', -128: 'SDC_KEYCHAIN_AUTH_FAILED'}.get(code, 'SDC_KEYCHAIN_UNAVAILABLE')
++    raise KeychainError(message)
++
++
++def _blob(raw):
++    if not isinstance(raw, bytes) or not 1 <= len(raw) <= MAX_BYTES:
++        raise KeychainError('SDC_KEYCHAIN_INVALID_VALUE')
++    try:
++        strict_json(raw)
++    except (ValueError, TypeError, RecursionError):
++        raise KeychainError('SDC_KEYCHAIN_INVALID_VALUE') from None
++    return raw
++
++
++class KeychainCredentialStore:
++    """Own only SERVICE plus one locally generated UUIDv4 account.
++
++    native is an injectable provider with copy(account)->(OSStatus, bytes),
++    add(account, bytes), update(account, bytes), and delete(account)->OSStatus.
++    The caller retains credential schema validation and the private root lock.
++    """
++    def __init__(self, account, *, native=None):
++        try:
++            parsed = uuid.UUID(account) if isinstance(account, str) else None
++            valid = parsed is not None and str(parsed) == account and parsed.version == 4
++        except ValueError:
++            valid = False
++        if not valid:
++            raise KeychainError('SDC_KEYCHAIN_INVALID_ACCOUNT')
++        self.account, self.native = account, native
++
++    def _call(self, method, *args):
++        try:
++            if self.native is None:
++                self.native = _MacKeychain()
++            return getattr(self.native, method)(self.account, *args)
++        except (KeychainError, TimeoutError):
++            raise
++        except Exception:
++            raise KeychainError('SDC_KEYCHAIN_UNAVAILABLE') from None
++
++    def read(self):
++        result = self._call('copy')
++        if not isinstance(result, tuple) or len(result) != 2:
++            raise KeychainError('SDC_KEYCHAIN_UNAVAILABLE')
++        status, raw = result
++        _status(status)
++        return _blob(raw)
++
++    def write(self, raw):
++        raw = _blob(raw)
++        status = self._call('add', raw)
++        if status == _DUPLICATE:
++            status = self._call('update', raw)
++        _status(status)
++
++    def delete(self):
++        _status(self._call('delete'))
++
++
++class _KeyCallbacks(ctypes.Structure):
++    _fields_ = [('version', ctypes.c_long), ('retain', ctypes.c_void_p), ('release', ctypes.c_void_p),
++                ('copyDescription', ctypes.c_void_p), ('equal', ctypes.c_void_p), ('hash', ctypes.c_void_p)]
++
++
++class _ValueCallbacks(ctypes.Structure):
++    _fields_ = _KeyCallbacks._fields_[:-1]
++
++
++def _symbol(library, name):
++    if name == 'kCFTypeDictionaryKeyCallBacks':
++        return ctypes.addressof(_KeyCallbacks.in_dll(library, name))
++    if name == 'kCFTypeDictionaryValueCallBacks':
++        return ctypes.addressof(_ValueCallbacks.in_dll(library, name))
++    return ctypes.c_void_p.in_dll(library, name).value
++
++
++class _MacKeychain:
++    """Bind fixed system frameworks lazily; injected libraries never touch macOS."""
++    def __init__(self, *, libraries=None, symbol=_symbol):
++        self._libraries, self._symbol, self._loaded = libraries, symbol, False
++
++    def _load(self):
++        if self._loaded:
++            return
++        if self._libraries is None:
++            if sys.platform != 'darwin':
++                raise KeychainError('SDC_KEYCHAIN_UNAVAILABLE')
++            self._libraries = (ctypes.CDLL(CORE_FOUNDATION_FRAMEWORK), ctypes.CDLL(SECURITY_FRAMEWORK))
++        self.cf, self.sec = self._libraries
++        pointer, index = ctypes.c_void_p, ctypes.c_long
++        bindings = {
++            'CFStringCreateWithCString': ([pointer, ctypes.c_char_p, ctypes.c_uint32], pointer),
++            'CFDataCreate': ([pointer, pointer, index], pointer),
++            'CFDictionaryCreate': ([pointer, ctypes.POINTER(pointer), ctypes.POINTER(pointer), index, pointer, pointer], pointer),
++            'CFRelease': ([pointer], None), 'CFGetTypeID': ([pointer], ctypes.c_ulong),
++            'CFDataGetTypeID': ([], ctypes.c_ulong), 'CFDataGetLength': ([pointer], index),
++            'CFDataGetBytePtr': ([pointer], pointer),
++        }
++        for name, (args, result) in bindings.items():
++            function = getattr(self.cf, name)
++            function.argtypes, function.restype = args, result
++        bindings = {
++            'SecItemCopyMatching': ([pointer, ctypes.POINTER(pointer)], ctypes.c_int32),
++            'SecItemAdd': ([pointer, ctypes.POINTER(pointer)], ctypes.c_int32),
++            'SecItemUpdate': ([pointer, pointer], ctypes.c_int32), 'SecItemDelete': ([pointer], ctypes.c_int32),
++            'SecKeychainGetUserInteractionAllowed': ([ctypes.POINTER(ctypes.c_ubyte)], ctypes.c_int32),
++            'SecKeychainSetUserInteractionAllowed': ([ctypes.c_ubyte], ctypes.c_int32),
++        }
++        for name, (args, result) in bindings.items():
++            function = getattr(self.sec, name)
++            function.argtypes, function.restype = args, result
++        self.constants = {}
++        for name in ('kSecClass', 'kSecClassGenericPassword', 'kSecAttrService', 'kSecAttrAccount',
++                     'kSecValueData', 'kSecMatchLimit', 'kSecMatchLimitOne', 'kSecReturnData',
++                     'kSecUseAuthenticationUI', 'kSecUseAuthenticationUIFail', 'kSecUseDataProtectionKeychain',
++                     'kSecAttrSynchronizable'):
++            self.constants[name] = self._symbol(self.sec, name)
++        for name in ('kCFBooleanTrue', 'kCFBooleanFalse', 'kCFTypeDictionaryKeyCallBacks', 'kCFTypeDictionaryValueCallBacks'):
++            self.constants[name] = self._symbol(self.cf, name)
++        if not all(self.constants.values()):
++            raise KeychainError('SDC_KEYCHAIN_UNAVAILABLE')
++        self._loaded = True
++
++    @contextmanager
++    def _no_ui(self):
++        self._load()
++        with _UI_LOCK:
++            previous = ctypes.c_ubyte()
++            _status(self.sec.SecKeychainGetUserInteractionAllowed(ctypes.byref(previous)))
++            try:
++                _status(self.sec.SecKeychainSetUserInteractionAllowed(0))
++                yield
++            finally:
++                # This process-local UI flag is not a Keychain unlock or ACL change.
++                _status(self.sec.SecKeychainSetUserInteractionAllowed(previous.value))
++
++    @contextmanager
++    def _dictionary(self, pairs):
++        owned, keys, values = [], [], []
++        try:
++            for key, value in pairs.items():
++                keys.append(self.constants[key])
++                if isinstance(value, tuple):
++                    pointer = self.constants[value[0]]
++                elif isinstance(value, bool):
++                    pointer = self.constants['kCFBooleanTrue' if value else 'kCFBooleanFalse']
++                elif isinstance(value, bytes):
++                    buffer = ctypes.create_string_buffer(value)
++                    try:
++                        pointer = self.cf.CFDataCreate(None, ctypes.cast(buffer, ctypes.c_void_p), len(value))
++                    finally:
++                        ctypes.memset(buffer, 0, len(buffer))
++                    owned.append(pointer)
++                else:
++                    pointer = self.cf.CFStringCreateWithCString(None, value.encode('utf-8'), 0x08000100)
++                    owned.append(pointer)
++                if not pointer:
++                    raise KeychainError('SDC_KEYCHAIN_UNAVAILABLE')
++                values.append(pointer)
++            array = ctypes.c_void_p * len(keys)
++            dictionary = self.cf.CFDictionaryCreate(None, array(*keys), array(*values), len(keys),
++                                                    self.constants['kCFTypeDictionaryKeyCallBacks'], self.constants['kCFTypeDictionaryValueCallBacks'])
++            if not dictionary:
++                raise KeychainError('SDC_KEYCHAIN_UNAVAILABLE')
++            owned.append(dictionary)
++            yield dictionary
++        finally:
++            for pointer in reversed(owned):
++                if pointer:
++                    self.cf.CFRelease(pointer)
++
++    def _query(self, account):
++        return {'kSecClass': ('kSecClassGenericPassword',), 'kSecAttrService': SERVICE, 'kSecAttrAccount': account,
++                'kSecUseAuthenticationUI': ('kSecUseAuthenticationUIFail',),
++                'kSecUseDataProtectionKeychain': False, 'kSecAttrSynchronizable': False}
++
++    def copy(self, account):
++        with self._no_ui(), self._dictionary({**self._query(account), 'kSecMatchLimit': ('kSecMatchLimitOne',), 'kSecReturnData': True}) as query:
++            result = ctypes.c_void_p()
++            try:
++                status = self.sec.SecItemCopyMatching(query, ctypes.byref(result))
++                if status:
++                    return status, None
++                if not result.value or self.cf.CFGetTypeID(result) != self.cf.CFDataGetTypeID():
++                    raise KeychainError('SDC_KEYCHAIN_INVALID_VALUE')
++                length = self.cf.CFDataGetLength(result)
++                if not 1 <= length <= MAX_BYTES:
++                    raise KeychainError('SDC_KEYCHAIN_INVALID_VALUE')
++                pointer = self.cf.CFDataGetBytePtr(result)
++                if not pointer:
++                    raise KeychainError('SDC_KEYCHAIN_INVALID_VALUE')
++                return status, ctypes.string_at(pointer, length)
++            finally:
++                if result.value:
++                    self.cf.CFRelease(result)
++
++    def add(self, account, raw):
++        with self._no_ui(), self._dictionary({**self._query(account), 'kSecValueData': raw}) as attributes:
++            return self.sec.SecItemAdd(attributes, None)
++
++    def update(self, account, raw):
++        with self._no_ui(), self._dictionary(self._query(account)) as query, self._dictionary({'kSecValueData': raw}) as attributes:
++            return self.sec.SecItemUpdate(query, attributes)
++
++    def delete(self, account):
++        with self._no_ui(), self._dictionary(self._query(account)) as query:
++            return self.sec.SecItemDelete(query)
+diff --git a/changes/sdc-customer-mode.json b/changes/sdc-customer-mode.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a62a925a123f08896ee1cb24c47c6fb79c136af
+--- /dev/null
++++ b/changes/sdc-customer-mode.json
+@@ -0,0 +1,18 @@
++{
++  "category": "security",
++  "title": "顧客の状態監視をKeychainと別の私有領域で登録できるようにする",
++  "summary": "mcs connect --customer は顧客用の同意版とKeychainに保存した端末鍵を使い、自社検証用の資格情報を移動・削除せず別領域へ登録します。Keychainがロック中または利用不能なら通信を始めず、平文ファイルへ切り替えません。",
++  "upgrade": "顧客登録には承認済みendpoint.jsonを新しい専用私有領域へ配置し、mcs connect --customer を明示してください。既定は ~/.mcs-security-customer です。既存の自社資格情報や状態がある領域は自動移行しません。接続完了時に単独のConnectorジョブが顧客用領域へ切り替わるため、自社監視へのheartbeat送信は停止します。自社の資格情報とファイルは残ります。登録後の確認・停止・鍵交換は既存サービス設定に記録した領域を使います。Keychainのロック・再起動・ユーザー切替・移行の実機受入と顧客同意が済むまで顧客公開の完了とは扱いません。",
++  "details": [
++    "0600の保存方式markerを検証し、顧客領域の鍵の読取り・更新・削除を対象Keychain項目だけへ送る。",
++    "保存方式markerが不正・欠落した顧客状態を平文方式へ戻さない。削除後もmarkerと監査に必要なローカル状態を保持する。",
++    "顧客の登録・状態照会・確認は sdc-customer-monitoring-v1 と version-process-status-only を照合し、既存の自社用wire契約を維持する。",
++    "接続確認・停止・鍵交換は現在のcfg.sdc.state_rootを使用し、既存サービス管理の単独ジョブと選択済みPythonを再利用する。"
++  ],
++  "refs": [
++    "adapters/sdc/storage.py",
++    "adapters/sdc/connector.py",
++    "adapters/sdc/protocol.py",
++    "mcs/ops/sdc_cli.py"
++  ]
++}
+diff --git a/changes/sdc-inventory-transport.json b/changes/sdc-inventory-transport.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c6d7de076e0dca1c1e87e97b119f307f990f690
+--- /dev/null
++++ b/changes/sdc-inventory-transport.json
+@@ -0,0 +1,12 @@
++{
++  "category": "added",
++  "title": "公開構成情報の送信を通常監視とは別の同意で利用可能に",
++  "summary": "mcs inventory enableで公開パッケージ名を明示し、画面で同意した場合だけ、採取した構成情報を防御センターへ送信できます。通常の状態通知を先に送り、構成情報は1回のtickで1ページだけ送るため、未完了の転送で状態監視を止めません。",
++  "upgrade": "既定は無効です。mcs connectの接続後、mcs inventory enable --public-package NAMEで公開名を個別に指定し、表示内容を確認して許可してください。中央側の許可も必要です。確認はmcs inventory status、停止はmcs inventory disableです。既存の状態通知の項目・5分周期・sequenceは変更しません。",
++  "details": [
++    "採取は6時間ごと。コード版・runtime・Python版の既知の変更は未完了転送の終了後に前倒し採取する。1ページ16KiB・最大32ページで、選択済みPythonだけを使い、任意パスやURLを入力しない。",
++    "ACKを確認できない場合は、私有領域に保存した同じsnapshot_idと同じbytesを再送し、内容を作り直さない。拒否・衝突は停止し、混雑・一時障害は専用backoffを使う。",
++    "ローカルの許可は対象deviceと既存接続先に固定し、取消・未接続・時計未確認・中央停止では採取も通信も行わない。"
++  ],
++  "refs": ["adapters/sdc/inventory_sender.py", "mcs/ops/sdc_inventory_cli.py", "mcs/ops/sdc_cli.py"]
++}
+diff --git a/changes/sdc-inventory.json b/changes/sdc-inventory.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..ed30f7ec935d952bf23bc6f0c9a2ad7708864f30
+--- /dev/null
++++ b/changes/sdc-inventory.json
+@@ -0,0 +1,12 @@
++{
++  "category": "added",
++  "title": "公開依存関係だけを採取する防御センター向け構成情報を追加",
++  "summary": "明示的に許可した公開Pythonパッケージの導入版を、実行環境のメタデータから採取できます。私有パッケージ名、直接取得元、ローカルパスは構成情報に含めず、不完全な採取は確認不能として残します。",
++  "upgrade": "この変更だけでは送信や常駐処理は有効になりません。利用には、既存のruntime選択経路で確定したPythonで呼び出し、公開パッケージの許可リストを明示する必要があります。通常の状態通知の項目や周期は変更しません。",
++  "details": [
++    "パッケージをimportせずimportlib.metadataを使い、取得失敗や除外は件数だけを記録する。",
++    "構成の取得時刻、runtime、コード版、完全性、SHA-256を保持し、lockと導入実態の差を別項目で示す。",
++    "転送用JSONは1ページ16KiB以下、公開パッケージとlock差異を合わせて100件以下に分割する。"
++  ],
++  "refs": ["adapters/sdc/inventory.py", "tests/adapters/sdc/test_sdc_inventory.py"]
++}
+diff --git a/changes/sdc-keychain.json b/changes/sdc-keychain.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..bfe049cd6f5d4c0f204bcdeb51696b623d8926bf
+--- /dev/null
++++ b/changes/sdc-keychain.json
+@@ -0,0 +1,12 @@
++{
++  "category": "security",
++  "title": "顧客向け防御センター資格情報のKeychain保存基盤を追加",
++  "summary": "顧客向けConnectorの資格情報を、専用serviceとローカルで生成するランダムIDのKeychain項目だけで読み書きできます。ロック・認証拒否・未登録・利用不可を区別し、平文ファイルや環境変数へ切り替えません。",
++  "upgrade": "この基盤だけでは既存資格情報の移動・削除や顧客接続の有効化は行いません。顧客用の新規私有領域を作る呼出元へ別途接続し、実MacのKeychain受入を完了する必要があります。既存のR1自己検証用ファイル保存は変更しません。",
++  "details": [
++    "標準ライブラリのctypesで固定されたOS標準Security/CoreFoundation frameworksを必要時だけ読み込み、秘密を子プロセスの引数・環境・標準出力へ渡さない。",
++    "汎用Python向けにfile-based Keychainを使う。操作中だけプロセスの認証UI許可を抑止して元へ戻し、unlockやACL変更は行わない。",
++    "JSON blobは4KiB以下。初回追加と同一項目の更新を区別し、他サービスの項目や任意のアカウント名を扱わない。"
++  ],
++  "refs": ["adapters/sdc/keychain.py", "tests/adapters/sdc/test_sdc_keychain.py"]
++}
+diff --git a/mcs/ops/sdc_inventory_cli.py b/mcs/ops/sdc_inventory_cli.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..a11df57c14235fa73fc836ca2e1b077e69284c46
+--- /dev/null
++++ b/mcs/ops/sdc_inventory_cli.py
+@@ -0,0 +1,102 @@
++"""公開依存の構成情報を別の同意で有効化・確認・停止します。"""
++import json
++import os
++from pathlib import Path
++import sys
++import time
++import uuid
++
++import mcs_runtime
++import mcs_util
++from cli_args import JapaneseArgumentParser
++
++REPO = Path(__file__).resolve().parents[2]
++if str(REPO) not in sys.path:
++    sys.path.insert(0, str(REPO))
++from adapters.sdc.inventory import _name, _version  # noqa: E402
++from adapters.sdc.inventory_sender import CONSENT, MAX_PUBLIC_PACKAGES, POLICY_SCHEMA, RESULTS, endpoint_hash, initial_status, validate_policy  # noqa: E402
++from adapters.sdc.storage import Store  # noqa: E402
++
++
++def main(argv=None):
++    ap = JapaneseArgumentParser(prog='mcs inventory', description=__doc__)
++    ap.add_argument('command', choices=('enable', 'status', 'disable'))
++    ap.add_argument('--public-package', action='append', default=[], help='公開であることを確認したPyPIパッケージ名（複数指定可）')
++    ap.add_argument('--lock-package', action='append', default=None, help='許可済みパッケージの固定版 name==version（複数指定可）')
++    args = ap.parse_args(argv)
++    if args.command != 'enable' and (args.public_package or args.lock_package is not None):
++        ap.error('パッケージの指定はenableでのみ使えます')
++    try:
++        cfg = mcs_util.load_config()
++        selected_mode = mcs_runtime.mode(cfg) if args.command == 'enable' else None
++        # Different venvs may symlink to the same base binary; retain their bin-directory identity.
++        if args.command == 'enable' and os.path.realpath(os.path.dirname(mcs_runtime.python_executable(cfg))) != os.path.realpath(os.path.dirname(sys.executable)):
++            raise ValueError('SDC_INVENTORY_RUNTIME_UNKNOWN')
++        root = cfg.get('sdc', {}).get('state_root')
++        with Store(root) as store, store.lock():
++            existing = store.read('inventory-policy.json')
++            if args.command == 'status':
++                status = store.read('inventory-status.json', {})
++                enabled = bool(existing and validate_policy(existing)['enabled'])
++                print(json.dumps({'enabled': enabled, 'public_package_count': len(existing['public_packages']) if existing else 0,
++                                  'lock_status': 'configured' if existing and existing['lock_entries'] is not None else 'unknown',
++                                  'last_result': status.get('last_result') if status.get('last_result') in RESULTS else 'SDC_INVENTORY_DISABLED'}, ensure_ascii=False))
++                return 0
++            if args.command == 'disable':
++                if existing is not None:
++                    validate_policy(existing)
++                    existing['enabled'] = False
++                    store.write('inventory-policy.json', existing)
++                print('構成情報の新規採取と送信を停止しました。通常の状態監視は継続します。')
++                return 0
++            state = store.read('state.json', {})
++            if state.get('state') != 'active' or not state.get('enabled') or state.get('disconnected') or state.get('central_suspended'):
++                raise ValueError('SDC_INVENTORY_CONNECTION_REQUIRED')
++            if not args.public_package or len(args.public_package) > MAX_PUBLIC_PACKAGES:
++                raise ValueError('SDC_INVENTORY_ALLOWLIST_REQUIRED')
++            names = sorted({_name(name) for name in args.public_package})
++            locks = None if args.lock_package is None else {}
++            for value in args.lock_package or ():
++                if value.count('==') != 1:
++                    raise ValueError('SDC_INVENTORY_LOCK_INVALID')
++                name, version = value.split('==')
++                name, version = _name(name), _version(version)
++                if name not in names or name in locks and locks[name] != version:
++                    raise ValueError('SDC_INVENTORY_LOCK_INVALID')
++                locks[name] = version
++            policy = {'schema_version': POLICY_SCHEMA, 'enabled': True, 'consent_revision': CONSENT, 'public_packages': names,
++                      'lock_entries': locks, 'revision': str(uuid.uuid4()), 'approved_at': int(time.time() * 1000),
++                      'device_id': state['device_id'], 'endpoint_hash': endpoint_hash(store.read('endpoint.json'))}
++            validate_policy(policy)
++            print(f'このMacの選択済み実行環境（{selected_mode}）にある、許可した公開パッケージ{len(names)}件の構成情報を送信します。')
++            print('送信項目: 公開パッケージ名と導入版、実行環境、コード版、取得時刻、hash、除外件数、lockとの差異。')
++            print('患者情報・秘密値・私有パッケージ名・取得元URL・ローカルパスは含めません。通常の状態監視とは別の許可です。')
++            print('公開パッケージの一覧: ' + ', '.join(names))
++            print('1: 許可する / 2: 中止する（既定）')
++            try:
++                answer = input('番号を入力してください [2]: ').strip()
++            except (EOFError, KeyboardInterrupt):
++                answer = '2'
++            if answer != '1':
++                print('変更せず終了しました。')
++                return 0
++            store.write('inventory-policy.json', policy)
++            store.write('inventory-status.json', initial_status(policy['revision']))
++            print('構成情報の採取と送信を許可しました。中央側でも同じ公開名の許可が必要です。停止: mcs inventory disable')
++            return 0
++    except FileNotFoundError:
++        if args.command in ('status', 'disable'):
++            print('構成情報の送信は有効になっていません。')
++            return 0
++        print('状態監視の接続を先に完了してください。', file=sys.stderr)
++        return 1
++    except BlockingIOError:
++        print('状態監視の処理中です。少し待って再実行してください。', file=sys.stderr)
++        return 1
++    except (OSError, ValueError, TypeError, KeyError, AttributeError):
++        print('SDC_INVENTORY_UNAVAILABLE: 許可設定・接続・実行環境を確認してください。', file=sys.stderr)
++        return 1
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())
+diff --git a/tests/adapters/sdc/fixtures/inventory-vector.json b/tests/adapters/sdc/fixtures/inventory-vector.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..0656ab7b02dbb1c3c35c2f40dcd4d3299534f900
+--- /dev/null
++++ b/tests/adapters/sdc/fixtures/inventory-vector.json
+@@ -0,0 +1,34 @@
++{
++  "provenance": "Synthetic Python standard-library canonical JSON vector; no host metadata",
++  "snapshot": {
++    "schema_version": "sdc.inventory.v1",
++    "runtime": {
++      "mode": "hermes",
++      "python_version": "3.14.0"
++    },
++    "packages": [
++      {
++        "ecosystem": "PyPI",
++        "name": "synthetic-public",
++        "version": "1.0.0",
++        "public": true
++      }
++    ],
++    "complete": true,
++    "coverage": "complete",
++    "fetched_at": 1792663200000,
++    "source_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++    "excluded_counts": {
++      "not_public": 0,
++      "direct_source": 0,
++      "invalid_metadata": 0,
++      "metadata_error": 0,
++      "conflicting_distribution": 0
++    },
++    "collection_failed": false,
++    "lock_complete": false,
++    "lock_discrepancies": []
++  },
++  "canonical": "{\"collection_failed\":false,\"complete\":true,\"coverage\":\"complete\",\"excluded_counts\":{\"conflicting_distribution\":0,\"direct_source\":0,\"invalid_metadata\":0,\"metadata_error\":0,\"not_public\":0},\"fetched_at\":1792663200000,\"lock_complete\":false,\"lock_discrepancies\":[],\"packages\":[{\"ecosystem\":\"PyPI\",\"name\":\"synthetic-public\",\"public\":true,\"version\":\"1.0.0\"}],\"runtime\":{\"mode\":\"hermes\",\"python_version\":\"3.14.0\"},\"schema_version\":\"sdc.inventory.v1\",\"source_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
++  "hash": "5ea88a98ddf2690025f2ab4a0f56d46b42bedf87538dd4c4a6b21f0c6185bd25"
++}
+diff --git a/tests/adapters/sdc/test_sdc_customer.py b/tests/adapters/sdc/test_sdc_customer.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..d61720976ae33d27b9a2c3b97ea91c2b4a8a7c6e
+--- /dev/null
++++ b/tests/adapters/sdc/test_sdc_customer.py
+@@ -0,0 +1,394 @@
++"""Exercise customer enrollment with synthetic private files and fake Keychain calls."""
++from datetime import datetime, timezone
++import hashlib
++import json
++import uuid
++
++import pytest
++
++from adapters.sdc.connector import Connector
++from adapters.sdc.keychain import KeychainCredentialStore, KeychainError
++from adapters.sdc.protocol import CONSENT, CUSTOMER_CONSENT, sign, strict_json
++from adapters.sdc.storage import Store
++
++NOW = 1792663200
++KEY = 'a1' * 32
++CONFIG = {'origin': 'https://ingest.invalid', 'audience': 'sdc:synthetic', 'environment': 'synthetic'}
++DEVICE = '11111111-1111-4111-8111-111111111111'
++KEY_ID = '22222222-2222-4222-8222-222222222222'
++NEXT_ID = '33333333-3333-4333-8333-333333333333'
++FACTS = {'mode': 'standalone', 'mcs_process': 'running', 'python_version': '3.14.0', 'macos_version': '26.0'}
++
++
++class Native:
++    def __init__(self):
++        self.items = {}
++        self.calls = []
++        self.read_status = 0
++        self.write_status = 0
++
++    def copy(self, account):
++        self.calls.append(('copy', account))
++        if self.read_status:
++            return self.read_status, b''
++        return (0, self.items[account]) if account in self.items else (-25300, b'')
++
++    def add(self, account, raw):
++        self.calls.append(('add', account))
++        if self.write_status:
++            return self.write_status
++        if account in self.items:
++            return -25299
++        self.items[account] = raw
++        return 0
++
++    def update(self, account, raw):
++        self.calls.append(('update', account))
++        if self.write_status:
++            return self.write_status
++        self.items[account] = raw
++        return 0
++
++    def delete(self, account):
++        self.calls.append(('delete', account))
++        if account not in self.items:
++            return -25300
++        del self.items[account]
++        return 0
++
++
++class Remote:
++    def __init__(self, store, native, *, customer=True):
++        self.store, self.native, self.customer = store, native, customer
++        self.calls, self.keys = [], {}
++        self.consent = CUSTOMER_CONSENT if customer else CONSENT
++        self.scope = 'version-process-status-only'
++        self.claim_id, self.pending_key = None, None
++        self.state, self.rotation = 'admin_approved', 'missing'
++        self.confirm_fields = {}
++
++    def send(self, path, raw, headers=None):
++        self.calls.append((path, raw, headers))
++        body = strict_json(raw)
++        if path.endswith('/claim'):
++            assert set(body) == {'claim_id', 'token', 'key', 'connector_version'} | ({'credential_storage'} if self.customer else set())
++            if self.customer:
++                assert body['credential_storage'] == 'keychain'
++                account = self.store.read('credential-store.json')['account']
++                assert strict_json(self.native.items[account])['key'] == body['key']
++                assert not (self.store.root / 'credential').exists()
++            self.claim_id, self.pending_key = body['claim_id'], body['key']
++            self.keys[KEY_ID] = body['key']
++            return {'claim_id': self.claim_id, 'device_id': DEVICE, 'key_id': KEY_ID, 'audience': CONFIG['audience'], 'state': 'claimed'}
++        expected = sign(CONFIG, path, raw, {'device_id': DEVICE, 'key_id': headers['X-SDC-Key-ID']}, self.keys[headers['X-SDC-Key-ID']], now=int(headers['X-SDC-Time']), nonce=headers['X-SDC-Nonce'])
++        assert expected['X-SDC-Signature'] == headers['X-SDC-Signature']
++        if path.endswith('/status') and path.startswith('/v2/enrollments/'):
++            return {'state': self.state, 'tenant_name': 'Synthetic customer', 'environment': CONFIG['environment'], 'alias': 'Synthetic device', 'data_scope': self.scope, 'fingerprint': hashlib.sha256(bytes.fromhex(self.pending_key)).hexdigest()[:16], 'consent_revision': self.consent}
++        if path.endswith('/confirm'):
++            assert body['consent_revision'] == (CUSTOMER_CONSENT if self.customer else CONSENT)
++            self.state = 'active'
++            result = {'state': 'active', 'device_id': DEVICE}
++            if self.customer:
++                result.update(consent_revision=self.consent, data_scope=self.scope)
++            return {**result, **self.confirm_fields}
++        if path == '/v2/heartbeats':
++            return {'code': 'accepted', 'server_time': datetime.fromtimestamp(NOW, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}
++        if path == '/v2/device/suspend':
++            return {'code': 'suspended'}
++        if path.endswith('/prepare'):
++            self.keys[NEXT_ID] = body['key']
++            self.rotation = 'prepared'
++        if path.endswith('/commit'):
++            self.rotation = 'active'
++        return {'rotation_id': body['rotation_id'], 'key_id': None if self.rotation == 'missing' else NEXT_ID, 'state': self.rotation}
++
++
++@pytest.fixture
++def world(tmp_path):
++    native = Native()
++    with Store(tmp_path / 'customer', create=True, keychain_factory=lambda account: KeychainCredentialStore(account, native=native)) as store:
++        store.write('endpoint.json', CONFIG)
++        with store.lock():
++            store.enable_customer()
++        remote = Remote(store, native)
++        connector = Connector(store, remote, clock=lambda: NOW)
++        yield store, native, remote, connector
++
++
++def activate(world):
++    store, native, remote, connector = world
++    connector.connect('SYNTHETIC_CUSTOMER_TOKEN')
++    connector.confirm()
++    return store, native, remote, connector
++
++
++def test_customer_stores_keychain_before_claim_and_binds_customer_consent(world):
++    store, native, remote, connector = activate(world)
++    marker = store.read('credential-store.json')
++    assert marker['schema_version'] == 'sdc.credential-store.v1'
++    assert marker['mode'] == 'keychain'
++    assert uuid.UUID(marker['account']).version == 4
++    assert (store.root / 'credential-store.json').stat().st_mode & 0o777 == 0o600
++    assert store.read('state.json')['credential_storage'] == 'keychain'
++    assert store.read('state.json')['enabled'] is True
++    assert not (store.root / 'credential').exists()
++    assert connector.tick(FACTS) == 'SDC_ACCEPTED'
++    assert [call[0] for call in remote.calls] == ['/v2/enrollments/claim', '/v2/enrollments/status', '/v2/enrollments/confirm', '/v2/heartbeats']
++    assert native.items
++
++
++def test_legacy_self_enrollment_keeps_original_wire_and_file_storage(tmp_path):
++    with Store(tmp_path / 'self', create=True, keychain_factory=lambda _: pytest.fail('self must not use Keychain')) as store:
++        store.write('endpoint.json', CONFIG)
++        remote = Remote(store, None, customer=False)
++        connector = Connector(store, remote, clock=lambda: NOW)
++        connector.connect('SYNTHETIC_SELF_TOKEN')
++        connector.confirm()
++        assert connector.consent == CONSENT
++        assert (store.root / 'credential').exists()
++        assert not (store.root / 'credential-store.json').exists()
++        assert 'credential_storage' not in store.read('state.json')
++        assert strict_json(remote.calls[2][1])['consent_revision'] == CONSENT
++
++
++@pytest.mark.parametrize('status', [-25308, -25293, -1])
++def test_locked_or_unavailable_customer_tick_never_sends_or_advances_state(world, status):
++    store, native, remote, connector = activate(world)
++    before = (store.root / 'state.json').read_bytes()
++    calls, writes = len(remote.calls), len([x for x in native.calls if x[0] in ('add', 'update')])
++    native.read_status = status
++    with pytest.raises(KeychainError):
++        connector.tick(FACTS)
++    assert len(remote.calls) == calls
++    assert len([x for x in native.calls if x[0] in ('add', 'update')]) == writes
++    assert (store.root / 'state.json').read_bytes() == before
++    assert not (store.root / 'credential').exists()
++
++
++@pytest.mark.parametrize('failure', ['read', 'write'])
++def test_first_keychain_failure_prevents_claim_and_plaintext_fallback(world, failure):
++    store, native, remote, connector = world
++    if failure == 'read':
++        native.read_status = -25308
++    else:
++        native.write_status = -25308
++    with pytest.raises(KeychainError):
++        connector.connect('SYNTHETIC_CUSTOMER_TOKEN')
++    assert remote.calls == []
++    assert native.items == {}
++    assert not (store.root / 'credential').exists()
++    assert not (store.root / 'state.json').exists()
++    assert store.customer
++
++
++@pytest.mark.parametrize('raw', [b'null', b'{}', b'[]', b'{"mode":"keychain","mode":"file"}',
++    b'{"schema_version":"sdc.credential-store.v1","mode":"file","account":"11111111-1111-4111-8111-111111111111"}',
++    b'{"schema_version":"sdc.credential-store.v1","mode":"keychain","account":"not-a-uuid"}'])
++def test_invalid_marker_rejects_every_access_without_reading_legacy_credential(tmp_path, raw):
++    with Store(tmp_path / 'invalid', create=True, keychain_factory=lambda _: pytest.fail('invalid marker must not call Keychain')) as store:
++        store.write('credential', {'key': KEY})
++        credential = (store.root / 'credential').read_bytes()
++        marker = store.root / 'credential-store.json'
++        marker.write_bytes(raw)
++        marker.chmod(0o600)
++        for operation in (lambda: store.read('credential', {}), lambda: store.write('credential', {'key': 'b2' * 32}), store.remove_credential, lambda: store.read('state.json', {})):
++            with pytest.raises(ValueError):
++                operation()
++        assert (store.root / 'credential').read_bytes() == credential
++
++
++@pytest.mark.parametrize('unsafe', ['mode', 'symlink'])
++def test_unsafe_marker_never_falls_back_to_plaintext(world, tmp_path, unsafe):
++    store, native, *_ = world
++    marker = store.root / 'credential-store.json'
++    if unsafe == 'mode':
++        marker.chmod(0o644)
++    else:
++        target = tmp_path / 'marker-target'
++        target.write_bytes(marker.read_bytes())
++        marker.unlink()
++        marker.symlink_to(target)
++    with pytest.raises((OSError, ValueError)):
++        store.read('credential', {})
++    assert native.calls == []
++    assert not (store.root / 'credential').exists()
++
++
++def test_customer_state_refuses_missing_marker_even_after_store_reopens(world):
++    store, native, remote, connector = world
++    connector.connect('SYNTHETIC_CUSTOMER_TOKEN')
++    (store.root / 'credential-store.json').unlink()
++    with Store(store.root, keychain_factory=lambda _: pytest.fail('missing marker must not read Keychain')) as reopened:
++        with pytest.raises(ValueError, match='SDC_CREDENTIAL_STORE_REQUIRED'):
++            reopened.read('credential', {})
++    assert len(remote.calls) == 2
++    assert native.items
++    assert not (store.root / 'credential').exists()
++
++
++@pytest.mark.parametrize('existing', ['credential', 'active-state'])
++def test_customer_mode_refuses_to_migrate_an_existing_self_root(tmp_path, existing):
++    with Store(tmp_path / 'self', create=True, keychain_factory=lambda _: pytest.fail('must not call Keychain')) as store:
++        name, value = ('credential', {'key': KEY}) if existing == 'credential' else ('state.json', {'state': 'active', 'enabled': True})
++        store.write(name, value)
++        before = (store.root / name).read_bytes()
++        with pytest.raises(ValueError, match='SDC_NEW_CUSTOMER_ROOT_REQUIRED'):
++            store.enable_customer()
++        assert (store.root / name).read_bytes() == before
++        assert not (store.root / 'credential-store.json').exists()
++
++
++@pytest.mark.parametrize('mismatch', ['consent', 'scope'])
++def test_customer_status_rejects_legacy_token_or_expanded_scope(world, mismatch):
++    store, _, remote, connector = world
++    if mismatch == 'consent':
++        remote.consent = CONSENT
++    else:
++        remote.scope = 'arbitrary-file-transfer'
++    with pytest.raises(ValueError, match='SDC_IDENTITY_MISMATCH'):
++        connector.connect('SYNTHETIC_SELF_TOKEN')
++    assert store.read('state.json')['enabled'] is False
++    assert all(not call[0].endswith('/confirm') for call in remote.calls)
++
++
++@pytest.mark.parametrize('fields', [{'consent_revision': CONSENT}, {'data_scope': 'arbitrary-file-transfer'}, {'consent_revision': None, 'data_scope': None}])
++def test_customer_confirm_revalidates_consent_and_data_scope(world, fields):
++    store, _, remote, connector = world
++    connector.connect('SYNTHETIC_CUSTOMER_TOKEN')
++    remote.confirm_fields = fields
++    with pytest.raises(ValueError, match='SDC_CONFIRM_UNCERTAIN'):
++        connector.confirm()
++    assert store.read('state.json')['enabled'] is False
++
++
++def test_customer_rotation_and_delete_touch_only_the_selected_keychain_item(world):
++    store, native, remote, connector = activate(world)
++    other_account = '44444444-4444-4444-8444-444444444444'
++    native.items[other_account] = b'{"key":"synthetic-other-application-value"}'
++    marker = (store.root / 'credential-store.json').read_bytes()
++    assert connector.rotate()
++    assert store.read('credential')['key_id'] == NEXT_ID
++    assert store.read('state.json')['key_id'] == NEXT_ID
++    assert not (store.root / 'credential').exists()
++    state = (store.root / 'state.json').read_bytes()
++    store.remove_credential()
++    assert native.items == {other_account: b'{"key":"synthetic-other-application-value"}'}
++    assert (store.root / 'credential-store.json').read_bytes() == marker
++    assert (store.root / 'state.json').read_bytes() == state
++    assert store.read('credential') is None
++    with pytest.raises(ValueError, match='SDC_CREDENTIAL'):
++        connector.connect()
++    assert all(call[1] != other_account for call in native.calls)
++
++
++def test_valid_customer_marker_ignores_any_legacy_file_and_never_deletes_it(world):
++    store, native, _, _ = world
++    legacy = store.root / 'credential'
++    legacy.write_text(json.dumps({'key': KEY}))
++    legacy.chmod(0o600)
++    assert store.read('credential') is None
++    store.write('credential', {'key': 'b2' * 32})
++    assert store.read('credential')['key'] == 'b2' * 32
++    store.remove_credential()
++    assert json.loads(legacy.read_text()) == {'key': KEY}
++    assert native.items == {}
++
++
++@pytest.mark.parametrize('value', [None, [], {}, {'key': 'invalid'}, {'key': KEY, 'key_id': 'invalid'}, {'key': KEY, 'unexpected': KEY}])
++def test_customer_credential_schema_rejects_malformed_records_before_send_or_write(world, value):
++    store, native, remote, connector = world
++    account = store.read('credential-store.json')['account']
++    native.items[account] = json.dumps(value).encode()
++    with pytest.raises(KeychainError, match='SDC_KEYCHAIN_INVALID_VALUE'):
++        connector.connect('SYNTHETIC_CUSTOMER_TOKEN')
++    with pytest.raises(KeychainError, match='SDC_KEYCHAIN_INVALID_VALUE'):
++        store.write('credential', value)
++    assert remote.calls == []
++    assert all(call[0] not in ('add', 'update') for call in native.calls)
++    assert not (store.root / 'credential').exists()
++
++
++@pytest.mark.parametrize('raw', [b'[]', b'["SYNTHETIC_PRIVATE"]', b'1', b'true', b'null'])
++@pytest.mark.parametrize('name', ['state.json', 'credential', 'endpoint.json', 'inventory-policy.json', 'inventory-spool.json', 'inventory-status.json'])
++def test_self_json_files_require_objects_and_preserve_invalid_source_bytes(tmp_path, name, raw):
++    with Store(tmp_path / 'self', create=True, keychain_factory=lambda _: pytest.fail('self must not use Keychain')) as store:
++        path = store.root / name
++        path.write_bytes(raw)
++        path.chmod(0o600)
++        with pytest.raises(ValueError, match='^SDC_FILE_INVALID$') as caught:
++            store.read(name)
++        assert path.read_bytes() == raw
++        assert 'SYNTHETIC_PRIVATE' not in str(caught.value)
++
++
++@pytest.mark.parametrize('value', [[], ['SYNTHETIC_PRIVATE'], 1, True, None])
++@pytest.mark.parametrize('name', ['state.json', 'credential', 'endpoint.json', 'inventory-policy.json', 'inventory-spool.json', 'inventory-status.json'])
++def test_self_json_writes_reject_nonobjects_before_replacing_the_original(tmp_path, name, value):
++    with Store(tmp_path / 'self', create=True) as store:
++        store.write(name, {'synthetic_existing': True})
++        original = (store.root / name).read_bytes()
++        with pytest.raises(ValueError, match='^SDC_FILE_INVALID$'):
++            store.write(name, value)
++        assert (store.root / name).read_bytes() == original
++
++
++def test_missing_json_file_preserves_the_callers_existing_default(tmp_path):
++    with Store(tmp_path / 'self', create=True) as store:
++        sentinel = []
++        assert store.read('credential') is None
++        assert store.read('inventory-policy.json', sentinel) is sentinel
++
++
++@pytest.mark.parametrize('raw', [b'[]', b'["SYNTHETIC_PRIVATE"]', b'1', b'true', b'null'])
++@pytest.mark.parametrize('name', ['state.json', 'credential'])
++@pytest.mark.parametrize('next_due', [0, NOW + 300])
++def test_self_tick_rejects_nonobject_state_or_credential_before_any_spool_progress(tmp_path, raw, name, next_due):
++    with Store(tmp_path / 'self', create=True, keychain_factory=lambda _: pytest.fail('self must not use Keychain')) as store:
++        store.write('endpoint.json', CONFIG)
++        store.write('credential', {'key': KEY, 'key_id': KEY_ID})
++        store.write('state.json', {'state': 'active', 'enabled': True, 'device_id': DEVICE, 'key_id': KEY_ID,
++                                   'sequence': 7, 'next_due': next_due, 'sending': None, 'latest': None})
++        remote = Remote(store, None, customer=False)
++        connector = Connector(store, remote, clock=lambda: NOW)
++        path = store.root / name
++        path.write_bytes(raw)
++        original = {path.name: path.read_bytes() for path in store.root.iterdir()}
++        with pytest.raises(ValueError, match='^SDC_FILE_INVALID$'):
++            connector.tick(FACTS)
++        assert remote.calls == []
++        assert {path.name: path.read_bytes() for path in store.root.iterdir()} == original
++
++
++@pytest.mark.parametrize('raw', [b'[]', b'["SYNTHETIC_PRIVATE"]', b'1', b'true', b'null'])
++def test_self_disconnect_rejects_malformed_file_credential_before_disabling_state(tmp_path, raw):
++    with Store(tmp_path / 'self', create=True) as store:
++        store.write('endpoint.json', CONFIG)
++        store.write('credential', {'key': KEY, 'key_id': KEY_ID})
++        store.write('state.json', {'state': 'active', 'enabled': True, 'device_id': DEVICE, 'key_id': KEY_ID})
++        remote = Remote(store, None, customer=False)
++        connector = Connector(store, remote, clock=lambda: NOW)
++        (store.root / 'credential').write_bytes(raw)
++        before = (store.root / 'state.json').read_bytes()
++        with pytest.raises(ValueError, match='^SDC_FILE_INVALID$'):
++            connector.disconnect()
++        assert (store.root / 'credential').read_bytes() == raw
++        assert (store.root / 'state.json').read_bytes() == before
++        assert remote.calls == []
++
++
++@pytest.mark.parametrize('raw', [b'[]', b'["SYNTHETIC_PRIVATE"]', b'1', b'true', b'null'])
++@pytest.mark.parametrize('name', ['state.json', 'credential'])
++def test_customer_tick_keeps_state_and_keychain_blob_unchanged_for_nonobjects(world, name, raw):
++    store, native, remote, connector = activate(world)
++    account = store.read('credential-store.json')['account']
++    if name == 'state.json':
++        (store.root / name).write_bytes(raw)
++    else:
++        native.items[account] = raw
++    state, credential, calls = (store.root / 'state.json').read_bytes(), native.items[account], len(remote.calls)
++    with pytest.raises(ValueError) as caught:
++        connector.tick(FACTS)
++    assert str(caught.value) in ('SDC_FILE_INVALID', 'SDC_KEYCHAIN_INVALID_VALUE')
++    assert (store.root / 'state.json').read_bytes() == state
++    assert native.items[account] == credential
++    assert len(remote.calls) == calls
+diff --git a/tests/adapters/sdc/test_sdc_inventory.py b/tests/adapters/sdc/test_sdc_inventory.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..b01f8fa841f47db97ad51342f04613d64e7630df
+--- /dev/null
++++ b/tests/adapters/sdc/test_sdc_inventory.py
+@@ -0,0 +1,213 @@
++"""Exercise inventory privacy and completeness using synthetic metadata only."""
++from importlib import metadata
++import hashlib
++import json
++import sys
++
++import pytest
++
++from adapters.sdc.inventory import collect_inventory, inventory_pages
++from adapters.sdc import inventory
++
++NOW = 1792713600
++REVISION = 'b' * 40
++SNAPSHOT_ID = '12345678-1234-4234-8234-123456789abc'
++
++
++class Distribution:
++    def __init__(self, name, version='1.2.3', direct_url=None, error=None):
++        self.metadata = {'Name': name, 'Summary': 'SYNTHETIC_PRIVATE_DESCRIPTION'}
++        self.version = version
++        self.direct_url = direct_url
++        self.error = error
++        self.reads = []
++
++    def read_text(self, name):
++        self.reads.append(name)
++        if self.error:
++            raise self.error
++        assert name == 'direct_url.json'
++        return self.direct_url
++
++
++def collect(distributions, *, names=('synthetic-public',), **kwargs):
++    return collect_inventory(public_packages=names, runtime_mode='standalone', source_revision=REVISION,
++                             distributions=distributions, clock=lambda: NOW, python_version='3.14.0', **kwargs)
++
++
++def rehash(snapshot):
++    snapshot['hash'] = hashlib.sha256(json.dumps({key: value for key, value in snapshot.items() if key != 'hash'},
++                                               ensure_ascii=True, sort_keys=True, separators=(',', ':')).encode('ascii')).hexdigest()
++
++
++def test_collects_exact_metadata_and_hash_without_extra_distribution_fields():
++    dist = Distribution('Synthetic_Public', '1!2.3.0rc1+build.1')
++    result = collect([dist], lock_entries={'synthetic-public': '1!2.3.0rc1+build.1'})
++    assert result['packages'] == [{'ecosystem': 'PyPI', 'name': 'synthetic-public', 'version': '1!2.3.0rc1+build.1', 'public': True}]
++    assert result['complete'] is True
++    assert result['coverage'] == 'complete'
++    assert result['fetched_at'] == NOW * 1000
++    assert result['runtime'] == {'mode': 'standalone', 'python_version': '3.14.0'}
++    assert result['source_revision'] == REVISION
++    assert result['lock_complete'] is True
++    assert result['lock_discrepancies'] == []
++    assert dist.reads == ['direct_url.json']
++    assert 'SYNTHETIC_PRIVATE' not in json.dumps(result)
++    before = result['hash']
++    rehash(result)
++    assert result['hash'] == before
++
++
++def test_metadata_reader_never_imports_the_installed_package(tmp_path, monkeypatch):
++    info = tmp_path / 'synthetic_public-1.2.3.dist-info'
++    info.mkdir()
++    (info / 'METADATA').write_text('Metadata-Version: 2.1\nName: synthetic-public\nVersion: 1.2.3\n', encoding='utf-8')
++    (tmp_path / 'synthetic_public.py').write_text('raise RuntimeError("MUST_NOT_IMPORT")\n', encoding='utf-8')
++    monkeypatch.syspath_prepend(str(tmp_path))
++    monkeypatch.setattr(metadata, 'distributions', lambda: metadata.Distribution.discover(path=[str(tmp_path)]))
++    result = collect_inventory(public_packages={'synthetic-public'}, runtime_mode='hermes', source_revision=REVISION,
++                               clock=lambda: NOW, python_version='3.14.0')
++    assert result['packages'][0]['version'] == '1.2.3'
++    assert 'synthetic_public' not in sys.modules
++
++
++def test_unapproved_names_never_leave_the_device_or_trigger_origin_reads():
++    secret = Distribution('synthetic-private-name')
++    result = collect([Distribution('synthetic-public'), secret])
++    assert result['complete'] is False
++    assert result['coverage'] == 'unknown'
++    assert result['excluded_counts']['not_public'] == 1
++    assert secret.reads == []
++    assert 'synthetic-private-name' not in json.dumps(result)
++
++
++@pytest.mark.parametrize('origin', ['{"url":"file:///SYNTHETIC_PRIVATE_PATH"}', '{"url":"https://user:SYNTHETIC_SECRET@example.invalid/repo"}', ''])
++def test_direct_sources_are_excluded_even_when_the_name_is_approved(origin):
++    result = collect([Distribution('synthetic-public', direct_url=origin)])
++    assert result['packages'] == []
++    assert result['excluded_counts']['direct_source'] == 1
++    assert result['complete'] is False
++    assert 'SYNTHETIC_PRIVATE' not in json.dumps(result)
++    assert 'SYNTHETIC_SECRET' not in json.dumps(result)
++
++
++def test_metadata_and_enumeration_failures_remain_partial_without_exception_text():
++    def broken():
++        yield Distribution('synthetic-public')
++        yield Distribution('synthetic-public', error=OSError('SYNTHETIC_PRIVATE_PATH'))
++        raise OSError('SYNTHETIC_SECRET')
++    result = collect(broken())
++    assert result['packages'][0]['name'] == 'synthetic-public'
++    assert result['collection_failed'] is True
++    assert result['excluded_counts']['metadata_error'] == 1
++    assert result['complete'] is False
++    assert 'SYNTHETIC_' not in json.dumps(result)
++
++
++def test_empty_or_conflicting_inventory_cannot_claim_complete():
++    assert collect([])['complete'] is False
++    result = collect([Distribution('synthetic-public', '1.0'), Distribution('synthetic-public', '2.0'), Distribution('synthetic-public', '3.0')])
++    assert result['packages'] == []
++    assert result['excluded_counts']['conflicting_distribution'] == 3
++    assert result['complete'] is False
++
++
++def test_collection_cap_is_partial_instead_of_silently_truncating(monkeypatch):
++    monkeypatch.setattr(inventory, 'MAX_DISTRIBUTIONS', 3)
++    result = collect(Distribution('synthetic-public') for _ in range(4))
++    assert result['collection_failed'] is True
++    assert result['complete'] is False
++
++
++def test_collection_preserves_the_owners_deadline():
++    def expired():
++        yield from ()
++        raise TimeoutError('synthetic tick deadline')
++    with pytest.raises(TimeoutError):
++        collect(expired())
++
++
++def test_lock_differences_are_separate_from_exact_installed_packages():
++    names = ('synthetic-public', 'synthetic-missing', 'synthetic-unlocked')
++    result = collect([Distribution('synthetic-public', '2.0'), Distribution('synthetic-unlocked', '3.0')], names=names,
++                     lock_entries={'synthetic-public': '1.0', 'synthetic-missing': '4.0', 'synthetic-private': '9.0'})
++    assert result['lock_complete'] is False
++    assert [item['version'] for item in result['packages']] == ['2.0', '3.0']
++    assert result['lock_discrepancies'] == [
++        {'ecosystem': 'PyPI', 'name': 'synthetic-missing', 'installed_version': None, 'locked_version': '4.0', 'kind': 'missing'},
++        {'ecosystem': 'PyPI', 'name': 'synthetic-public', 'installed_version': '2.0', 'locked_version': '1.0', 'kind': 'version_mismatch'},
++        {'ecosystem': 'PyPI', 'name': 'synthetic-unlocked', 'installed_version': '3.0', 'locked_version': None, 'kind': 'unlocked'}]
++    assert 'synthetic-private' not in json.dumps(result)
++
++
++def test_unknown_runtime_and_invalid_metadata_are_reduced_to_fixed_states():
++    result = collect_inventory(public_packages={'synthetic-public'}, runtime_mode='/SYNTHETIC_PRIVATE_PATH',
++                               source_revision='SYNTHETIC_SECRET', python_version='SYNTHETIC_SECRET', clock=lambda: NOW,
++                               distributions=[Distribution('synthetic-public', 'file:///SYNTHETIC_PRIVATE_PATH')])
++    assert result['runtime'] == {'mode': 'unknown', 'python_version': None}
++    assert result['source_revision'] is None
++    assert result['excluded_counts']['invalid_metadata'] == 1
++    assert result['complete'] is False
++    assert 'SYNTHETIC_' not in json.dumps(result)
++
++
++def test_allowlist_is_required_and_invalid_values_fail_without_echoing_them():
++    with pytest.raises(ValueError, match='^SDC_INVALID_PUBLIC_ALLOWLIST$'):
++        collect([], names={'https://SYNTHETIC_SECRET@example.invalid'})
++    result = collect([Distribution('synthetic-public')], names=())
++    assert result['packages'] == []
++    assert result['complete'] is False
++
++
++def test_pages_bound_actual_bytes_and_entry_count_and_reconstruct_the_hash():
++    names = [f'synthetic-public-{index:04d}-' + 'x' * 165 for index in range(220)]
++    result = collect([Distribution(name, '1.' + '2' * 120) for name in names], names=names,
++                     lock_entries={name: '1.0' for name in names})
++    raw_pages = inventory_pages(result, SNAPSHOT_ID)
++    assert len(raw_pages) > 2
++    pages = [json.loads(raw) for raw in raw_pages]
++    assert all(len(raw) <= 16384 for raw in raw_pages)
++    assert all(len(page['packages']) + len(page['lock_discrepancies']) <= 100 for page in pages)
++    assert [page['page'] for page in pages] == list(range(1, len(pages) + 1))
++    assert all(page['snapshot_id'] == SNAPSHOT_ID and page['snapshot_hash'] == result['hash'] and page['page_count'] == len(pages) for page in pages)
++    assert [item for page in pages for item in page['packages']] == result['packages']
++    assert [item for page in pages for item in page['lock_discrepancies']] == result['lock_discrepancies']
++    reconstructed = {key: value for key, value in pages[0].items() if key not in {'snapshot_id', 'snapshot_hash', 'page', 'page_count'}}
++    reconstructed.update(schema_version='sdc.inventory.v1', packages=[item for page in pages for item in page['packages']],
++                         lock_discrepancies=[item for page in pages for item in page['lock_discrepancies']])
++    assert hashlib.sha256(json.dumps(reconstructed, ensure_ascii=True, sort_keys=True, separators=(',', ':')).encode('ascii')).hexdigest() == result['hash']
++
++
++def test_empty_incomplete_snapshot_has_one_page():
++    pages = inventory_pages(collect([]), SNAPSHOT_ID)
++    assert len(pages) == 1
++    assert json.loads(pages[0])['complete'] is False
++
++
++def test_page_count_limit_fails_without_truncating(monkeypatch):
++    monkeypatch.setattr(inventory, 'MAX_PAGES', 1)
++    names = [f'synthetic-public-{index:03d}' for index in range(101)]
++    snapshot = collect([Distribution(name) for name in names], names=names)
++    with pytest.raises(ValueError, match='^SDC_INVENTORY_PAGE_LIMIT$'):
++        inventory_pages(snapshot, SNAPSHOT_ID)
++
++
++def test_paging_rejects_hash_changes_and_nested_extra_data_before_serializing():
++    result = collect([Distribution('synthetic-public')])
++    result['packages'][0]['version'] = '2.0'
++    with pytest.raises(ValueError, match='^SDC_INVALID_INVENTORY$'):
++        inventory_pages(result, SNAPSHOT_ID)
++    rehash(result)
++    result['runtime']['path'] = 'SYNTHETIC_PRIVATE_PATH'
++    rehash(result)
++    with pytest.raises(ValueError, match='^SDC_INVALID_INVENTORY$'):
++        inventory_pages(result, SNAPSHOT_ID)
++    with pytest.raises(ValueError, match='^SDC_INVALID_INVENTORY$'):
++        inventory_pages(collect([]), '/SYNTHETIC_PRIVATE_PATH')
++
++
++@pytest.mark.parametrize('stamp', [True, float('nan'), float('inf'), -1])
++def test_invalid_time_is_not_emitted(stamp):
++    with pytest.raises(ValueError, match='^SDC_INVALID_INVENTORY_TIME$'):
++        collect_inventory(public_packages=set(), runtime_mode='hermes', source_revision=REVISION,
++                          distributions=[], clock=lambda: stamp, python_version='3.14.0')
+diff --git a/tests/adapters/sdc/test_sdc_inventory_contract.py b/tests/adapters/sdc/test_sdc_inventory_contract.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..f04a31b8d1d50b8fa27bccf01fea0d9cbe75de8c
+--- /dev/null
++++ b/tests/adapters/sdc/test_sdc_inventory_contract.py
+@@ -0,0 +1,31 @@
++"""Check the shared synthetic wire vector against the selected-runtime collector."""
++import json
++from pathlib import Path
++
++from adapters.sdc.inventory import collect_inventory, inventory_pages
++
++
++def test_shared_central_inventory_vector_matches_collector_and_page_contract():
++    vector = json.loads((Path(__file__).parent / 'fixtures/inventory-vector.json').read_text())
++
++    class PublicDistribution:
++        metadata = {'Name': 'synthetic-public'}
++        version = '1.0.0'
++
++        def read_text(self, name):
++            assert name == 'direct_url.json'
++            return None
++
++    expected = vector['snapshot']
++    snapshot = collect_inventory(
++        public_packages=['synthetic-public'], runtime_mode=expected['runtime']['mode'],
++        python_version=expected['runtime']['python_version'], source_revision=expected['source_revision'],
++        distributions=[PublicDistribution()], clock=lambda: expected['fetched_at'] / 1000,
++    )
++    assert snapshot == {**expected, 'hash': vector['hash']}
++    raw = inventory_pages(snapshot, '11111111-1111-4111-8111-111111111111')[0]
++    page = json.loads(raw)
++    assert page['snapshot_hash'] == vector['hash']
++    assert page['schema_version'] == 'sdc.inventory.page.v1'
++    assert page['page'] == page['page_count'] == 1
++    assert len(raw) <= 16384
+diff --git a/tests/adapters/sdc/test_sdc_inventory_sender.py b/tests/adapters/sdc/test_sdc_inventory_sender.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..562ee9781fe286917b6983fe2a4d2c43bb6aaa7e
+--- /dev/null
++++ b/tests/adapters/sdc/test_sdc_inventory_sender.py
+@@ -0,0 +1,336 @@
++"""Use synthetic private state and a fake HTTPS peer for inventory delivery."""
++import copy
++import json
++
++import pytest
++
++from adapters.sdc.inventory import collect_inventory
++from adapters.sdc.inventory_sender import CONSENT, POLICY_SCHEMA, InventorySender, endpoint_hash, initial_status
++from adapters.sdc.protocol import sign, strict_json
++from adapters.sdc.storage import Store
++from adapters.sdc.transport import TransportError
++
++NOW = 1792713600
++CONFIG = {'origin': 'https://ingest.invalid', 'audience': 'sdc:synthetic', 'environment': 'synthetic'}
++DEVICE = '11111111-1111-4111-8111-111111111111'
++KEY_ID = '22222222-2222-4222-8222-222222222222'
++REVISION = '33333333-3333-4333-8333-333333333333'
++REQUEST_ID = '44444444-4444-4444-8444-444444444444'
++KEY = 'a1' * 32
++FACTS = {'mode': 'standalone', 'mcs_commit': 'b' * 40, 'python_version': '3.14.0'}
++
++
++class Distribution:
++    def __init__(self, name):
++        self.metadata, self.version = {'Name': name}, '1.2.3'
++
++    def read_text(self, _):
++        return None
++
++
++class Peer:
++    def __init__(self):
++        self.calls, self.error, self.reply = [], None, None
++
++    def send(self, path, raw, headers):
++        self.calls.append((path, raw, headers))
++        expected = sign(CONFIG, path, raw, {'device_id': DEVICE, 'key_id': KEY_ID}, KEY,
++                        now=int(headers['X-SDC-Time']), nonce=headers['X-SDC-Nonce'])
++        assert headers == expected
++        if self.error:
++            raise self.error
++        page = strict_json(raw)
++        reply = {'code': 'accepted' if page['page'] == page['page_count'] else 'stored', 'request_id': REQUEST_ID,
++                 'snapshot_id': page['snapshot_id'], 'state': ('complete' if page['complete'] else 'partial') if page['page'] == page['page_count'] else 'receiving'}
++        return self.reply(reply) if callable(self.reply) else self.reply or reply
++
++
++@pytest.fixture
++def world(tmp_path):
++    with Store(tmp_path / 'private', create=True) as store:
++        store.write('endpoint.json', CONFIG)
++        store.write('credential', {'key': KEY, 'key_id': KEY_ID})
++        store.write('state.json', {'state': 'active', 'enabled': True, 'device_id': DEVICE, 'key_id': KEY_ID,
++                                   'clock_status': 'ok', 'clock_checked_at': NOW, 'sequence': 7})
++        names = [f'synthetic-public-{index:03d}' for index in range(110)]
++        policy = {'schema_version': POLICY_SCHEMA, 'enabled': True, 'consent_revision': CONSENT,
++                  'public_packages': names, 'lock_entries': None, 'revision': REVISION, 'approved_at': NOW * 1000,
++                  'device_id': DEVICE, 'endpoint_hash': endpoint_hash(CONFIG)}
++        store.write('inventory-policy.json', policy)
++        store.write('inventory-status.json', initial_status(REVISION))
++        peer, clock, collections = Peer(), [NOW], []
++        def collector(**kwargs):
++            collections.append(kwargs)
++            return collect_inventory(**kwargs, python_version='3.14.0', distributions=[Distribution(name) for name in names])
++        sender = InventorySender(store, peer, clock=lambda: clock[0], collector=collector)
++        yield store, peer, clock, collections, sender
++
++
++def advance(store, clock, seconds):
++    clock[0] += seconds
++    state = store.read('state.json')
++    state['clock_checked_at'] = clock[0]
++    store.write('state.json', state)
++
++
++def test_sends_one_page_per_tick_and_recollects_only_after_six_hours(world):
++    store, peer, clock, collections, sender = world
++    before = store.read('state.json')
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_STORED'
++    assert len(peer.calls) == len(collections) == 1
++    assert strict_json(peer.calls[0][1])['page'] == 1
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_ACCEPTED'
++    assert len(peer.calls) == 2 and len(collections) == 1
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_BACKOFF'
++    assert len(peer.calls) == 2
++    assert store.read('state.json') == before
++    advance(store, clock, 6 * 3600)
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_STORED'
++    assert len(peer.calls) == 3 and len(collections) == 2
++
++
++def test_ack_loss_reuses_exact_bytes_and_id_with_fresh_hmac_nonce(world):
++    store, peer, clock, collections, sender = world
++    peer.error = TransportError()
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_RETRY_LATER'
++    original = peer.calls[0]
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_BACKOFF'
++    peer.error = None
++    advance(store, clock, 300)
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_STORED'
++    assert peer.calls[1][1] == original[1]
++    assert peer.calls[1][2]['X-SDC-Nonce'] != original[2]['X-SDC-Nonce']
++    assert len(collections) == 1
++
++
++def test_incomplete_snapshot_remains_partial_after_terminal_receipt(world):
++    store, _, _, _, sender = world
++    facts = {**FACTS, 'mcs_commit': None}
++    assert sender.tick(facts) == 'SDC_INVENTORY_STORED'
++    assert sender.tick(facts) == 'SDC_INVENTORY_PARTIAL'
++    assert store.read('inventory-status.json')['last_result'] == 'SDC_INVENTORY_PARTIAL'
++
++
++def test_known_configuration_change_waits_for_pending_pages_then_refreshes_next_tick(world):
++    _, peer, _, collections, sender = world
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_STORED'
++    changed = {**FACTS, 'mcs_commit': 'c' * 40}
++    assert sender.tick(changed) == 'SDC_INVENTORY_ACCEPTED'
++    assert len(collections) == 1
++    assert sender.tick(changed) == 'SDC_INVENTORY_STORED'
++    assert len(collections) == 2
++    assert strict_json(peer.calls[0][1])['snapshot_id'] != strict_json(peer.calls[2][1])['snapshot_id']
++    assert strict_json(peer.calls[2][1])['source_revision'] == 'c' * 40
++
++
++def test_unknown_configuration_does_not_trigger_every_tick_collection(world):
++    _, peer, _, collections, sender = world
++    sender.tick(FACTS)
++    sender.tick(FACTS)
++    assert sender.tick({**FACTS, 'mcs_commit': None, 'python_version': None}) == 'SDC_INVENTORY_BACKOFF'
++    assert len(collections) == 1 and len(peer.calls) == 2
++
++
++@pytest.mark.parametrize('previous_runtime', [{'mode': 'hermes', 'python_version': '3.14.0'}, {'mode': 'standalone', 'python_version': '3.13.0'}])
++def test_known_runtime_or_python_change_refreshes_before_six_hours(world, previous_runtime):
++    store, _, _, collections, sender = world
++    sender.tick(FACTS)
++    sender.tick(FACTS)
++    status = store.read('inventory-status.json')
++    status['runtime'] = previous_runtime
++    store.write('inventory-status.json', status)
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_STORED'
++    assert len(collections) == 2
++
++
++def test_failed_change_refresh_keeps_its_backoff_instead_of_recollecting_each_tick(world):
++    store, peer, _, collections, sender = world
++    sender.tick(FACTS)
++    sender.tick(FACTS)
++    attempts = []
++    def failed(**_):
++        attempts.append(1)
++        raise ValueError('synthetic inventory failure')
++    sender.collector = failed
++    changed = {**FACTS, 'mcs_commit': 'c' * 40}
++    assert sender.tick(changed) == 'SDC_INVENTORY_UNAVAILABLE'
++    assert store.read('inventory-status.json')['next_due'] == NOW + 6 * 3600
++    assert sender.tick(changed) == 'SDC_INVENTORY_BACKOFF'
++    assert attempts == [1]
++    assert len(collections) == 1 and len(peer.calls) == 2
++
++
++@pytest.mark.parametrize('changes', [{'enabled': False}, {'state': 'suspended'}, {'central_suspended': True}, {'clock_status': 'unknown'}, {'clock_checked_at': NOW - 901}, {'rotation_id': REVISION}])
++def test_untrusted_or_inactive_device_performs_no_collection_or_fetch(world, changes):
++    store, peer, _, collections, sender = world
++    store.write('state.json', {**store.read('state.json'), **changes})
++    sender.tick(FACTS)
++    assert collections == peer.calls == []
++
++
++def test_disabled_policy_unknown_runtime_and_changed_target_perform_no_fetch(world):
++    store, peer, _, collections, sender = world
++    policy = store.read('inventory-policy.json')
++    store.write('inventory-policy.json', {**policy, 'enabled': False})
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_DISABLED'
++    store.write('inventory-policy.json', policy)
++    assert sender.tick({**FACTS, 'mode': 'unknown'}) == 'SDC_INVENTORY_RUNTIME_UNKNOWN'
++    store.write('endpoint.json', {**CONFIG, 'audience': 'sdc:another'})
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_WAITING'
++    assert collections == peer.calls == []
++
++
++@pytest.mark.parametrize('status', [403, 409])
++def test_permanent_denial_stops_only_inventory(world, status):
++    store, peer, clock, _, sender = world
++    before = copy.deepcopy(store.read('state.json'))
++    peer.error = TransportError(status, 'SYNTHETIC_PRIVATE_ERROR')
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_REQUEST_DENIED'
++    advance(store, clock, 3600)
++    sender.tick(FACTS)
++    assert len(peer.calls) == 1
++    assert store.read('state.json')['enabled'] is before['enabled'] is True
++    assert 'SYNTHETIC_PRIVATE' not in json.dumps(store.read('inventory-status.json'))
++
++
++def test_429_honors_bounded_separate_retry_budget(world):
++    store, peer, clock, _, sender = world
++    peer.error = TransportError(429, retry_after=600)
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_RETRY_LATER'
++    assert store.read('inventory-status.json')['next_due'] == NOW + 600
++    advance(store, clock, 300)
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_BACKOFF'
++    assert len(peer.calls) == 1
++
++
++def test_cancellation_and_clock_expiry_after_collection_prevent_dispatch(world):
++    store, peer, clock, _, sender = world
++    collect = sender.collector
++    def canceled(**kwargs):
++        result = collect(**kwargs)
++        policy = store.read('inventory-policy.json')
++        policy['enabled'] = False
++        store.write('inventory-policy.json', policy)
++        return result
++    sender.collector = canceled
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_WAITING'
++    assert peer.calls == []
++    policy = store.read('inventory-policy.json')
++    policy['enabled'] = True
++    store.write('inventory-policy.json', policy)
++    clock[0] += 901
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_CLOCK_UNTRUSTED'
++    assert peer.calls == []
++
++
++@pytest.mark.parametrize('reply', [{'code': 'stored', 'snapshot_id': DEVICE, 'state': 'receiving', 'request_id': REQUEST_ID}, {'code': 'accepted', 'snapshot_id': DEVICE, 'state': 'applied', 'request_id': REQUEST_ID}])
++def test_mismatched_or_invalid_receipt_never_advances_the_page(world, reply):
++    store, peer, _, _, sender = world
++    peer.reply = reply
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_PROTOCOL_ERROR'
++    assert store.read('inventory-status.json')['next_page'] == 0
++    assert store.read('inventory-status.json')['stopped'] is True
++
++
++@pytest.mark.parametrize('mutate', [lambda reply: {**reply, 'request_id': 'not-a-uuid'},
++                                   lambda reply: {**reply, 'request_id': '44444444-4444-1444-8444-444444444444'},
++                                   lambda reply: {key: value for key, value in reply.items() if key != 'request_id'},
++                                   lambda reply: {**reply, 'unexpected': 'SYNTHETIC_PRIVATE_ERROR'}])
++def test_success_receipt_requires_uuid4_request_id_and_rejects_unknown_fields(world, mutate):
++    store, peer, _, _, sender = world
++    peer.reply = mutate
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_PROTOCOL_ERROR'
++    assert store.read('inventory-status.json')['next_page'] == 0
++    assert 'SYNTHETIC_PRIVATE' not in json.dumps(store.read('inventory-status.json'))
++
++
++def test_corrupted_spool_is_never_transmitted(world):
++    store, peer, clock, _, sender = world
++    peer.error = TransportError()
++    sender.tick(FACTS)
++    spool = store.read('inventory-spool.json')
++    page = json.loads(spool['pages'][0])
++    page['runtime']['private_path'] = 'SYNTHETIC_PRIVATE_PATH'
++    spool['pages'][0] = json.dumps(page)
++    store.write('inventory-spool.json', spool)
++    advance(store, clock, 300)
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_PROTOCOL_ERROR'
++    assert len(peer.calls) == 1
++
++
++def test_crash_between_spool_and_status_fsync_recovers_reserved_bytes(world, monkeypatch):
++    store, peer, _, collections, sender = world
++    write = store.write
++    fail = [True]
++    def interrupted(name, value):
++        if name == 'inventory-status.json' and fail[0]:
++            fail[0] = False
++            raise OSError('synthetic fsync failure')
++        write(name, value)
++    monkeypatch.setattr(store, 'write', interrupted)
++    with pytest.raises(OSError):
++        sender.tick(FACTS)
++    reserved = store.read('inventory-spool.json')['pages'][0].encode()
++    assert peer.calls == []
++    assert sender.tick(FACTS) == 'SDC_INVENTORY_STORED'
++    assert peer.calls[0][1] == reserved
++    assert len(collections) == 1
++
++
++def test_deadline_is_not_converted_to_a_retry_or_new_collection(world):
++    _, peer, _, _, sender = world
++    def expired(**_):
++        raise TimeoutError('SYNTHETIC_PRIVATE_DEADLINE')
++    sender.collector = expired
++    with pytest.raises(TimeoutError):
++        sender.tick(FACTS)
++    assert peer.calls == []
++
++
++def test_inventory_exception_cannot_turn_a_successful_heartbeat_into_failure(world, monkeypatch, capsys):
++    import sdc_cli
++    import sys
++    store, _, _, _, _ = world
++    order = []
++    class Heartbeat:
++        def __init__(self, *_):
++            pass
++        def tick(self, _):
++            order.append('heartbeat')
++    class Inventory:
++        def __init__(self, *_):
++            pass
++        def tick(self, _):
++            order.append('inventory')
++            raise TimeoutError('SYNTHETIC_PRIVATE_ERROR')
++    monkeypatch.setattr(sdc_cli, 'Connector', Heartbeat)
++    monkeypatch.setattr(sdc_cli, 'InventorySender', Inventory)
++    monkeypatch.setattr(sdc_cli, 'Transport', lambda _: object())
++    monkeypatch.setattr(sdc_cli, 'facts', lambda: FACTS)
++    monkeypatch.setattr(sdc_cli.mcs_util, 'load_config', lambda: {'runtime_mode': 'standalone'})
++    monkeypatch.setattr(sdc_cli.mcs_runtime, 'python_executable', lambda _: sys.executable)
++    monkeypatch.setattr(sdc_cli.time, 'sleep', lambda _: None)
++    assert sdc_cli.tick(store.root) == 0
++    assert order == ['heartbeat', 'inventory']
++    assert capsys.readouterr().err == 'SDC_INVENTORY_UNAVAILABLE\n'
++
++
++def test_stale_launchd_interpreter_cannot_collect_after_successful_heartbeat(world, monkeypatch, capsys):
++    import sdc_cli
++    store, _, _, _, _ = world
++    order = []
++    class Heartbeat:
++        def __init__(self, *_):
++            pass
++        def tick(self, _):
++            order.append('heartbeat')
++    monkeypatch.setattr(sdc_cli, 'Connector', Heartbeat)
++    monkeypatch.setattr(sdc_cli, 'InventorySender', lambda *_: pytest.fail('mismatched runtime must not collect'))
++    monkeypatch.setattr(sdc_cli, 'Transport', lambda _: object())
++    monkeypatch.setattr(sdc_cli, 'facts', lambda: FACTS)
++    monkeypatch.setattr(sdc_cli.mcs_util, 'load_config', lambda: {'runtime_mode': 'standalone'})
++    monkeypatch.setattr(sdc_cli.mcs_runtime, 'python_executable', lambda _: '/synthetic/other-venv/bin/python')
++    monkeypatch.setattr(sdc_cli.time, 'sleep', lambda _: None)
++    assert sdc_cli.tick(store.root) == 0
++    assert order == ['heartbeat']
++    assert capsys.readouterr().err == 'SDC_INVENTORY_RUNTIME_UNKNOWN\n'
+diff --git a/tests/adapters/sdc/test_sdc_keychain.py b/tests/adapters/sdc/test_sdc_keychain.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b1291eaa76a08a94f9afc4ba5a0813eca2649d3
+--- /dev/null
++++ b/tests/adapters/sdc/test_sdc_keychain.py
+@@ -0,0 +1,351 @@
++"""Exercise only fake providers and fake framework functions, never Keychain."""
++import ctypes
++
++import pytest
++
++from adapters.sdc import keychain
++from adapters.sdc.keychain import KeychainCredentialStore, KeychainError, SERVICE
++
++ACCOUNT = '11111111-1111-4111-8111-111111111111'
++OTHER_ACCOUNT = '22222222-2222-4222-8222-222222222222'
++FIRST = b'{"key":"SYNTHETIC_FIRST_SECRET"}'
++SECOND = b'{"key":"SYNTHETIC_SECOND_SECRET"}'
++
++
++class FakeNative:
++    def __init__(self):
++        self.items, self.calls, self.errors = {}, [], {}
++
++    def copy(self, account):
++        self.calls.append(('copy', account))
++        return self.errors.get('copy', 0 if (SERVICE, account) in self.items else -25300), self.items.get((SERVICE, account))
++
++    def add(self, account, raw):
++        self.calls.append(('add', account))
++        status = self.errors.get('add', -25299 if (SERVICE, account) in self.items else 0)
++        if status == 0:
++            self.items[SERVICE, account] = raw
++        return status
++
++    def update(self, account, raw):
++        self.calls.append(('update', account))
++        status = self.errors.get('update', 0 if (SERVICE, account) in self.items else -25300)
++        if status == 0:
++            self.items[SERVICE, account] = raw
++        return status
++
++    def delete(self, account):
++        self.calls.append(('delete', account))
++        status = self.errors.get('delete', 0 if (SERVICE, account) in self.items else -25300)
++        if status == 0:
++            del self.items[SERVICE, account]
++        return status
++
++
++def test_new_item_update_and_delete_are_limited_to_the_same_service_and_account():
++    native = FakeNative()
++    native.items['unrelated.service', ACCOUNT] = FIRST
++    native.items[SERVICE, OTHER_ACCOUNT] = FIRST
++    store = KeychainCredentialStore(ACCOUNT, native=native)
++    store.write(FIRST)
++    assert store.read() == FIRST
++    store.write(SECOND)
++    assert store.read() == SECOND
++    assert native.calls == [('add', ACCOUNT), ('copy', ACCOUNT), ('add', ACCOUNT), ('update', ACCOUNT), ('copy', ACCOUNT)]
++    store.delete()
++    assert native.items == {('unrelated.service', ACCOUNT): FIRST, (SERVICE, OTHER_ACCOUNT): FIRST}
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_NOT_FOUND$'):
++        store.read()
++
++
++@pytest.mark.parametrize('status,code', [(-25300, 'NOT_FOUND'), (-25308, 'LOCKED'), (-25315, 'LOCKED'),
++                                       (-25293, 'AUTH_FAILED'), (-128, 'AUTH_FAILED'), (-25291, 'UNAVAILABLE'),
++                                       (-34018, 'UNAVAILABLE'), (-99999, 'UNAVAILABLE')])
++def test_native_statuses_are_fixed_and_never_trigger_plaintext_fallback(status, code, capsys):
++    native = FakeNative()
++    native.errors['copy'] = status
++    store = KeychainCredentialStore(ACCOUNT, native=native)
++    with pytest.raises(KeychainError) as error:
++        store.read()
++    assert error.value.code == 'SDC_KEYCHAIN_' + code
++    assert str(error.value) == error.value.code
++    assert isinstance(error.value, ValueError)
++    assert native.calls == [('copy', ACCOUNT)]
++    assert capsys.readouterr() == ('', '')
++
++
++def test_locked_update_preserves_existing_item_and_does_not_delete_or_readd():
++    native = FakeNative()
++    native.items[SERVICE, ACCOUNT] = FIRST
++    native.errors['update'] = -25308
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_LOCKED$'):
++        KeychainCredentialStore(ACCOUNT, native=native).write(SECOND)
++    assert native.items[SERVICE, ACCOUNT] == FIRST
++    assert native.calls == [('add', ACCOUNT), ('update', ACCOUNT)]
++
++
++@pytest.mark.parametrize('account', ['mcs-adapter', 'SYNTHETIC_PRIVATE_ACCOUNT', '../credential', None,
++                                    '11111111-1111-1111-8111-111111111111', ACCOUNT.upper().replace('1', 'A')])
++def test_only_canonical_local_uuid4_accounts_are_accepted(account):
++    native = FakeNative()
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_INVALID_ACCOUNT$'):
++        KeychainCredentialStore(account, native=native)
++    assert native.calls == []
++
++
++@pytest.mark.parametrize('raw', [b'', b'x' * 4097, b'\xff', b'{"secret":"SYNTHETIC_SECRET",',
++                                b'{"a":1,"a":2}', b'{"a":NaN}', b'[[[[[[[[[[0]]]]]]]]]]', 'SYNTHETIC_SECRET'])
++def test_invalid_or_oversized_json_never_reaches_native_or_error_output(raw):
++    native = FakeNative()
++    with pytest.raises(KeychainError) as error:
++        KeychainCredentialStore(ACCOUNT, native=native).write(raw)
++    assert error.value.code == 'SDC_KEYCHAIN_INVALID_VALUE'
++    assert 'SYNTHETIC_SECRET' not in str(error.value)
++    assert native.calls == []
++
++
++def test_four_kib_boundary_and_caller_owned_schema_validation():
++    native = FakeNative()
++    store = KeychainCredentialStore(ACCOUNT, native=native)
++    raw = b'{"s":"' + b'x' * 4088 + b'"}'
++    assert len(raw) == 4096
++    store.write(raw)
++    assert store.read() == raw
++    store.write(b'null')
++    assert store.read() == b'null'
++
++
++def test_invalid_native_data_is_rejected_without_exposing_content():
++    native = FakeNative()
++    native.items[SERVICE, ACCOUNT] = b'SYNTHETIC_SECRET'
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_INVALID_VALUE$'):
++        KeychainCredentialStore(ACCOUNT, native=native).read()
++
++
++def test_construction_does_not_load_frameworks_and_non_mac_operations_fail_closed(monkeypatch):
++    monkeypatch.setattr(keychain.ctypes, 'CDLL', lambda *_: pytest.fail('no framework may load'))
++    store = KeychainCredentialStore(ACCOUNT)
++    assert store.native is None
++    monkeypatch.setattr(keychain.sys, 'platform', 'linux')
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_UNAVAILABLE$'):
++        store.read()
++
++
++def test_native_loader_failure_is_fixed_and_never_uses_security_subprocess(monkeypatch, capsys):
++    calls = []
++    def unavailable(path):
++        calls.append(path)
++        raise OSError('SYNTHETIC_SECRET')
++    monkeypatch.setattr(keychain.sys, 'platform', 'darwin')
++    monkeypatch.setattr(keychain.ctypes, 'CDLL', unavailable)
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_UNAVAILABLE$'):
++        KeychainCredentialStore(ACCOUNT).read()
++    assert calls == [keychain.CORE_FOUNDATION_FRAMEWORK]
++    assert capsys.readouterr() == ('', '')
++
++
++def test_native_exception_text_is_not_propagated_but_deadlines_are_preserved():
++    class Broken:
++        def copy(self, _):
++            raise RuntimeError('SYNTHETIC_SECRET')
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_UNAVAILABLE$'):
++        KeychainCredentialStore(ACCOUNT, native=Broken()).read()
++    class Expired:
++        def copy(self, _):
++            raise TimeoutError('synthetic caller deadline')
++    with pytest.raises(TimeoutError):
++        KeychainCredentialStore(ACCOUNT, native=Expired()).read()
++
++
++class Function:
++    def __init__(self, call):
++        self.call = call
++
++    def __call__(self, *args):
++        return self.call(*args)
++
++
++def pointer(value):
++    return value.value if isinstance(value, ctypes.c_void_p) else value
++
++
++class FakeFrameworks:
++    """Model CF ownership and Security calls without loading any real library."""
++    def __init__(self):
++        self.objects, self.constants, self.released, self.buffers = {}, {}, [], []
++        self.items, self.queries, self.ui_changes = {}, [], []
++        self.ui, self.fail_restore, self.fail_disable, self.get_error, self.operation_error, self.wrong_type = 1, False, False, 0, 0, False
++        self.cf, self.sec = type('CF', (), {})(), type('Security', (), {})()
++        methods = {
++            'CFStringCreateWithCString': lambda _, raw, encoding: self.new(raw.decode('utf-8')),
++            'CFDataCreate': lambda _, raw, size: self.new(ctypes.string_at(raw, size)),
++            'CFDictionaryCreate': lambda _, keys, values, count, kc, vc: self.new({self.objects[keys[i]]: self.objects[values[i]] for i in range(count)}),
++            'CFRelease': lambda value: self.released.append(pointer(value)),
++            'CFGetTypeID': lambda _: 99 if self.wrong_type else 7,
++            'CFDataGetTypeID': lambda: 7,
++            'CFDataGetLength': lambda value: len(self.objects[pointer(value)]),
++            'CFDataGetBytePtr': self.data_pointer,
++        }
++        for name, function in methods.items():
++            setattr(self.cf, name, Function(function))
++        methods = {'SecKeychainGetUserInteractionAllowed': self.get_ui, 'SecKeychainSetUserInteractionAllowed': self.set_ui,
++                   'SecItemAdd': self.add, 'SecItemCopyMatching': self.copy, 'SecItemUpdate': self.update, 'SecItemDelete': self.delete}
++        for name, function in methods.items():
++            setattr(self.sec, name, Function(function))
++
++    def new(self, value):
++        handle = len(self.objects) + 1
++        self.objects[handle] = value
++        return handle
++
++    def symbol(self, _, name):
++        if name not in self.constants:
++            value = True if name == 'kCFBooleanTrue' else False if name == 'kCFBooleanFalse' else name
++            self.constants[name] = self.new(value)
++        return self.constants[name]
++
++    def data_pointer(self, value):
++        buffer = ctypes.create_string_buffer(self.objects[pointer(value)])
++        self.buffers.append(buffer)
++        return ctypes.addressof(buffer)
++
++    def get_ui(self, result):
++        if self.get_error:
++            return self.get_error
++        ctypes.cast(result, ctypes.POINTER(ctypes.c_ubyte))[0] = self.ui
++        return 0
++
++    def set_ui(self, value):
++        self.ui_changes.append(value)
++        if value == 0 and self.fail_disable:
++            return -25291
++        if value == 1 and self.fail_restore:
++            return -25291
++        self.ui = value
++        return 0
++
++    def query(self, handle):
++        assert self.ui == 0
++        query = self.objects[pointer(handle)]
++        self.queries.append(dict(query))
++        assert query['kSecClass'] == 'kSecClassGenericPassword'
++        assert query['kSecAttrService'] == SERVICE
++        assert query['kSecAttrAccount'] == ACCOUNT
++        assert query['kSecUseAuthenticationUI'] == 'kSecUseAuthenticationUIFail'
++        assert query['kSecUseDataProtectionKeychain'] is False
++        assert query['kSecAttrSynchronizable'] is False
++        return query
++
++    def add(self, handle, _):
++        query = self.query(handle)
++        if self.operation_error:
++            return self.operation_error
++        account = query['kSecAttrAccount']
++        if account in self.items:
++            return -25299
++        self.items[account] = query['kSecValueData']
++        return 0
++
++    def copy(self, handle, result):
++        query = self.query(handle)
++        assert query['kSecMatchLimit'] == 'kSecMatchLimitOne'
++        assert query['kSecReturnData'] is True
++        if self.operation_error:
++            return self.operation_error
++        if query['kSecAttrAccount'] not in self.items:
++            return -25300
++        ctypes.cast(result, ctypes.POINTER(ctypes.c_void_p))[0] = self.new(self.items[query['kSecAttrAccount']])
++        return 0
++
++    def update(self, query_handle, attributes):
++        query = self.query(query_handle)
++        if self.operation_error:
++            return self.operation_error
++        changes = self.objects[pointer(attributes)]
++        assert set(changes) == {'kSecValueData'}
++        self.items[query['kSecAttrAccount']] = changes['kSecValueData']
++        return 0
++
++    def delete(self, handle):
++        query = self.query(handle)
++        if self.operation_error:
++            return self.operation_error
++        if query['kSecAttrAccount'] not in self.items:
++            return -25300
++        del self.items[query['kSecAttrAccount']]
++        return 0
++
++    def native(self):
++        return keychain._MacKeychain(libraries=(self.cf, self.sec), symbol=self.symbol)
++
++
++def test_native_cf_bridge_scopes_queries_uses_no_ui_and_releases_all_owned_refs():
++    frameworks = FakeFrameworks()
++    store = KeychainCredentialStore(ACCOUNT, native=frameworks.native())
++    assert frameworks.constants == {}
++    store.write(FIRST)
++    assert store.read() == FIRST
++    store.write(SECOND)
++    assert store.read() == SECOND
++    store.delete()
++    assert frameworks.ui == 1
++    assert frameworks.ui_changes == [0, 1] * 6
++    constants = set(frameworks.constants.values())
++    assert set(frameworks.released) == set(frameworks.objects) - constants
++    assert len(frameworks.released) == len(set(frameworks.released))
++    assert frameworks.sec.SecItemCopyMatching.restype is ctypes.c_int32
++    assert frameworks.cf.CFDataGetLength.restype is ctypes.c_long
++
++
++def test_native_failures_and_invalid_data_restore_the_original_ui_state():
++    frameworks = FakeFrameworks()
++    frameworks.operation_error = -25308
++    store = KeychainCredentialStore(ACCOUNT, native=frameworks.native())
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_LOCKED$'):
++        store.read()
++    assert frameworks.ui == 1 and frameworks.ui_changes == [0, 1]
++    frameworks.operation_error = 0
++    frameworks.items[ACCOUNT] = FIRST
++    frameworks.wrong_type = True
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_INVALID_VALUE$'):
++        store.read()
++    assert frameworks.ui == 1
++    assert set(frameworks.released) == set(frameworks.objects) - set(frameworks.constants.values())
++
++
++def test_preexisting_no_ui_mode_is_never_changed_to_allow():
++    frameworks = FakeFrameworks()
++    frameworks.ui = 0
++    KeychainCredentialStore(ACCOUNT, native=frameworks.native()).write(FIRST)
++    assert frameworks.ui == 0
++    assert frameworks.ui_changes == [0, 0]
++
++
++def test_ui_restoration_failure_is_unavailable_instead_of_success():
++    frameworks = FakeFrameworks()
++    frameworks.fail_restore = True
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_UNAVAILABLE$'):
++        KeychainCredentialStore(ACCOUNT, native=frameworks.native()).write(FIRST)
++    assert frameworks.items[ACCOUNT] == FIRST
++
++
++@pytest.mark.parametrize('failure', ['get', 'disable'])
++def test_missing_no_ui_guarantee_prevents_every_item_operation(failure):
++    frameworks = FakeFrameworks()
++    frameworks.get_error = -25291 if failure == 'get' else 0
++    frameworks.fail_disable = failure == 'disable'
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_UNAVAILABLE$'):
++        KeychainCredentialStore(ACCOUNT, native=frameworks.native()).write(FIRST)
++    assert frameworks.queries == []
++    assert frameworks.items == {}
++    assert frameworks.ui == 1
++
++
++def test_native_oversized_blob_is_rejected_before_copying_its_bytes(monkeypatch):
++    frameworks = FakeFrameworks()
++    frameworks.items[ACCOUNT] = b'x' * 4097
++    native = frameworks.native()
++    frameworks.cf.CFDataGetBytePtr = Function(lambda _: pytest.fail('oversized data must not be copied'))
++    with pytest.raises(KeychainError, match='^SDC_KEYCHAIN_INVALID_VALUE$'):
++        KeychainCredentialStore(ACCOUNT, native=native).read()
++    assert frameworks.ui == 1
+diff --git a/tests/ops/test_sdc_customer_cli.py b/tests/ops/test_sdc_customer_cli.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..51cd559cc77ebfeadf25bc028b6b9ed6c98a7df9
+--- /dev/null
++++ b/tests/ops/test_sdc_customer_cli.py
+@@ -0,0 +1,307 @@
++"""Route customer commands through temporary configuration and fake Keychain only."""
++import hashlib
++import io
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++
++import sdc_cli
++import service_contract
++from adapters.sdc import storage
++from adapters.sdc.keychain import KeychainCredentialStore
++from adapters.sdc.protocol import CUSTOMER_CONSENT, strict_json
++from adapters.sdc.storage import Store
++
++CONFIG = {'origin': 'https://ingest.invalid', 'audience': 'sdc:synthetic', 'environment': 'synthetic'}
++DEVICE = '11111111-1111-4111-8111-111111111111'
++KEY_ID = '22222222-2222-4222-8222-222222222222'
++NEXT_ID = '33333333-3333-4333-8333-333333333333'
++KEY = 'a1' * 32
++
++
++class Native:
++    def __init__(self):
++        self.items, self.calls, self.status = {}, [], 0
++
++    def copy(self, account):
++        self.calls.append(('copy', account))
++        if self.status:
++            return self.status, b''
++        return (0, self.items[account]) if account in self.items else (-25300, b'')
++
++    def add(self, account, raw):
++        self.calls.append(('add', account))
++        if account in self.items:
++            return -25299
++        self.items[account] = raw
++        return 0
++
++    def update(self, account, raw):
++        self.calls.append(('update', account))
++        self.items[account] = raw
++        return 0
++
++    def delete(self, account):
++        self.calls.append(('delete', account))
++        del self.items[account]
++        return 0
++
++
++@pytest.fixture
++def world(tmp_path, monkeypatch):
++    cfg = {'sdc': {}, 'runtime_mode': 'standalone'}
++    native, calls, jobs = Native(), [], []
++    monkeypatch.setattr(Path, 'home', classmethod(lambda _: tmp_path))
++    monkeypatch.setattr(storage, 'KeychainCredentialStore', lambda account: KeychainCredentialStore(account, native=native))
++    monkeypatch.setattr(sdc_cli.mcs_util, 'load_config', lambda: cfg)
++    monkeypatch.setattr(sdc_cli.getpass, 'getpass', lambda _: 'SYNTHETIC_CUSTOMER_TOKEN')
++    monkeypatch.setattr('builtins.input', lambda _: '1')
++
++    class Transport:
++        def __init__(self, _):
++            self.key, self.rotation = None, 'missing'
++
++        def send(self, path, raw, headers=None):
++            calls.append((path, strict_json(raw), headers))
++            body = strict_json(raw)
++            if path.endswith('/claim'):
++                assert body['credential_storage'] == 'keychain'
++                self.key = body['key']
++                return {'claim_id': body['claim_id'], 'device_id': DEVICE, 'key_id': KEY_ID, 'audience': CONFIG['audience']}
++            if path == '/v2/enrollments/status':
++                return {'state': 'admin_approved', 'tenant_name': 'Synthetic customer', 'environment': CONFIG['environment'], 'alias': 'Synthetic device', 'data_scope': 'version-process-status-only', 'fingerprint': hashlib.sha256(bytes.fromhex(self.key)).hexdigest()[:16], 'consent_revision': CUSTOMER_CONSENT}
++            if path.endswith('/confirm'):
++                return {'state': 'active', 'device_id': DEVICE, 'consent_revision': CUSTOMER_CONSENT, 'data_scope': 'version-process-status-only'}
++            if path == '/v2/device/suspend':
++                assert jobs and jobs[-1][0] is False
++                return {'code': 'suspended'}
++            if path.endswith('/prepare'):
++                self.rotation = 'prepared'
++            if path.endswith('/commit'):
++                self.rotation = 'active'
++            return {'state': self.rotation, 'key_id': None if self.rotation == 'missing' else NEXT_ID}
++
++    def service(enabled, root):
++        jobs.append((enabled, Path(root)))
++        cfg['sdc'] = {**cfg['sdc'], 'enabled': enabled, 'state_root': str(root)}
++
++    monkeypatch.setattr(sdc_cli, 'Transport', Transport)
++    monkeypatch.setattr(sdc_cli, 'service', service)
++    return tmp_path, cfg, native, calls, jobs
++
++
++def seed(root, *, customer=False, active=False):
++    with Store(root, create=True) as store:
++        store.write('endpoint.json', CONFIG)
++        if customer:
++            store.enable_customer()
++        if active:
++            store.write('credential', {'key': KEY, 'key_id': KEY_ID})
++            store.write('state.json', {'state': 'active', 'enabled': True, 'sequence': 0, 'device_id': DEVICE, 'key_id': KEY_ID, **({'credential_storage': 'keychain'} if customer else {})})
++
++
++def test_customer_connect_uses_a_separate_default_root_and_preserves_self(world, capsys):
++    home, cfg, native, calls, jobs = world
++    self_root, customer_root = home / '.mcs-security', home / '.mcs-security-customer'
++    seed(self_root, active=True)
++    seed(customer_root)
++    before = {p.name: p.read_bytes() for p in self_root.iterdir()}
++    cfg['sdc'] = {'enabled': True, 'state_root': str(self_root)}
++    assert sdc_cli.main(['connect', '--customer']) == 0
++    assert jobs == [(True, customer_root)]
++    assert cfg['sdc']['state_root'] == str(customer_root)
++    assert {p.name: p.read_bytes() for p in self_root.iterdir()} == before
++    assert calls[0][1]['credential_storage'] == 'keychain'
++    assert native.items and not (customer_root / 'credential').exists()
++    text = capsys.readouterr()
++    assert '現在の監視先への heartbeat 送信は停止します' in text.out
++    assert 'SYNTHETIC_CUSTOMER_TOKEN' not in text.out + text.err
++    assert str(customer_root) not in text.out + text.err
++
++
++def test_pending_customer_keeps_the_customer_option_in_the_next_step(world, monkeypatch, capsys):
++    home, cfg, _, _, jobs = world
++    root = home / '.mcs-security-customer'
++    seed(root)
++    original = sdc_cli.Transport
++
++    class Pending(original):
++        def send(self, path, raw, headers=None):
++            result = super().send(path, raw, headers)
++            if path == '/v2/enrollments/status':
++                result['state'] = 'claimed'
++            return result
++
++    monkeypatch.setattr(sdc_cli, 'Transport', Pending)
++    assert sdc_cli.main(['connect', '--customer']) == 0
++    assert jobs == [] and cfg['sdc'] == {}
++    text = capsys.readouterr()
++    assert 'mcs connect --customer' in text.out
++    assert str(root) not in text.out + text.err
++
++
++@pytest.mark.parametrize('command', ['connection', 'disconnect', 'rotate-key'])
++def test_existing_commands_follow_current_configured_customer_root(world, command):
++    home, cfg, native, calls, jobs = world
++    root = home / 'selected-customer'
++    seed(root, customer=True, active=True)
++    cfg['sdc']['state_root'] = str(root)
++    assert sdc_cli.main([command]) == 0
++    assert not (home / '.mcs-security').exists()
++    if command == 'connection':
++        assert calls == [] and jobs == []
++    elif command == 'disconnect':
++        assert jobs == [(False, root)]
++        assert native.items == {}
++        with Store(root) as store:
++            assert store.read('state.json')['enabled'] is False
++            assert store.customer
++    else:
++        with Store(root) as store:
++            assert store.read('credential')['key_id'] == NEXT_ID
++        assert native.items and not (root / 'credential').exists()
++
++
++def test_explicit_state_root_overrides_config_without_implicit_migration(world):
++    home, cfg, _, calls, jobs = world
++    selected, explicit = home / 'customer', home / 'explicit-self'
++    seed(selected, customer=True, active=True)
++    seed(explicit)
++    cfg['sdc']['state_root'] = str(selected)
++    assert sdc_cli.main(['connection', '--state-root', str(explicit)]) == 0
++    assert not (explicit / 'credential-store.json').exists()
++    assert calls == [] and jobs == []
++
++
++def test_customer_flag_refuses_self_root_without_changing_credentials(world, capsys):
++    home, _, _, calls, jobs = world
++    root = home / 'self'
++    seed(root, active=True)
++    before = {p.name: p.read_bytes() for p in root.iterdir()}
++    assert sdc_cli.main(['connect', '--customer', '--state-root', str(root)]) == 1
++    assert calls == [] and jobs == []
++    assert not (root / 'credential-store.json').exists()
++    assert all((root / name).read_bytes() == raw for name, raw in before.items())
++    text = capsys.readouterr()
++    assert KEY not in text.out + text.err and str(root) not in text.out + text.err
++
++
++def test_locked_customer_reconnect_makes_no_request_or_keychain_write(world, capsys):
++    home, cfg, native, calls, jobs = world
++    root = home / 'customer'
++    seed(root, customer=True, active=True)
++    cfg['sdc']['state_root'] = str(root)
++    before = (root / 'state.json').read_bytes()
++    writes = [x for x in native.calls if x[0] in ('add', 'update')]
++    native.status = -25308
++    assert sdc_cli.main(['connect']) == 1
++    assert calls == [] and jobs == []
++    assert [x for x in native.calls if x[0] in ('add', 'update')] == writes
++    assert (root / 'state.json').read_bytes() == before
++    assert not (root / 'credential').exists()
++    text = capsys.readouterr()
++    assert KEY not in text.out + text.err
++
++
++@pytest.mark.parametrize('command', ['connection', 'disconnect', 'rotate-key'])
++def test_customer_flag_is_only_an_explicit_new_enrollment_option(world, command):
++    _, _, native, calls, jobs = world
++    with pytest.raises(SystemExit) as caught:
++        sdc_cli.main([command, '--customer'])
++    assert caught.value.code == 2
++    assert native.calls == [] and calls == [] and jobs == []
++
++
++def test_real_service_owner_persists_customer_root_and_keeps_other_sdc_settings(tmp_path, monkeypatch):
++    cfg = {'sdc': {'retained_setting': 'synthetic'}}
++    saved, reconciled = [], []
++    monkeypatch.setattr(sdc_cli.sys, 'platform', 'darwin')
++    monkeypatch.setattr(sdc_cli.lifecycle_io, 'read_owner_config', lambda _: cfg)
++    monkeypatch.setattr(sdc_cli, 'atomic_write', lambda path, writer, **kwargs: saved.append(writer(io.StringIO())))
++    monkeypatch.setattr(sdc_cli.service_management, 'default_paths', lambda **_: SimpleNamespace(agents_dir=tmp_path / 'agents'))
++    monkeypatch.setattr(sdc_cli.service_management, 'service_substitutions', lambda config, **_: {'SDC_ROOT': config['sdc']['state_root']})
++    monkeypatch.setattr(sdc_cli.service_management, 'desired_agents', lambda values, *a, **kw: {service_contract.SDC_LABEL: values['SDC_ROOT']})
++    monkeypatch.setattr(sdc_cli.service_management, 'write_service_file', lambda dst, body: reconciled.append((dst, body)))
++    monkeypatch.setattr(sdc_cli.service_management, 'agent_reconcile', lambda *a, **kw: True)
++    root = tmp_path / 'customer'
++    sdc_cli.service(True, root, note=lambda _: None)
++    assert cfg['sdc'] == {'retained_setting': 'synthetic', 'enabled': True, 'state_root': str(root)}
++    assert saved == [None]
++    assert reconciled[0][1] == str(root)
++
++
++@pytest.mark.parametrize('raw', [b'[]', b'["SYNTHETIC_PRIVATE"]', b'1', b'true', b'null'])
++@pytest.mark.parametrize('name', ['state.json', 'credential'])
++@pytest.mark.parametrize('command', ['connect', 'disconnect', 'rotate-key'])
++def test_self_malformed_state_or_credential_prevents_every_service_and_network_action(world, capsys, raw, name, command):
++    home, cfg, native, calls, jobs = world
++    root = home / 'self-corrupted'
++    seed(root, active=True)
++    cfg['sdc']['state_root'] = str(root)
++    (root / name).write_bytes(raw)
++    before = {path.name: path.read_bytes() for path in root.iterdir()}
++    assert sdc_cli.main([command]) == 1
++    assert calls == [] and jobs == [] and native.calls == []
++    assert all((root / filename).read_bytes() == content for filename, content in before.items())
++    text = capsys.readouterr()
++    assert text.out == ''
++    assert '接続操作を完了できませんでした' in text.err
++    assert 'SYNTHETIC_PRIVATE' not in text.err and str(root) not in text.err and KEY not in text.err
++
++
++@pytest.mark.parametrize('raw', [b'[]', b'["SYNTHETIC_PRIVATE"]', b'1', b'true', b'null'])
++@pytest.mark.parametrize('customer', [False, True])
++def test_connection_rejects_nonobject_state_without_reading_credentials_or_changing_service(world, capsys, raw, customer):
++    home, cfg, native, calls, jobs = world
++    root = home / 'corrupted-state'
++    seed(root, customer=customer, active=True)
++    cfg['sdc']['state_root'] = str(root)
++    native.calls.clear()
++    (root / 'state.json').write_bytes(raw)
++    assert sdc_cli.main(['connection']) == 1
++    assert (root / 'state.json').read_bytes() == raw
++    assert calls == [] and jobs == [] and native.calls == []
++    assert 'SYNTHETIC_PRIVATE' not in capsys.readouterr().err
++
++
++@pytest.mark.parametrize('raw', [b'[]', b'["SYNTHETIC_PRIVATE"]', b'1', b'true', b'null'])
++def test_connection_remains_a_state_only_read_when_self_credential_is_malformed(world, capsys, raw):
++    home, cfg, native, calls, jobs = world
++    root = home / 'self-credential-corrupted'
++    seed(root, active=True)
++    cfg['sdc']['state_root'] = str(root)
++    (root / 'credential').write_bytes(raw)
++    before = (root / 'state.json').read_bytes()
++    assert sdc_cli.main(['connection']) == 0
++    assert (root / 'credential').read_bytes() == raw
++    assert (root / 'state.json').read_bytes() == before
++    assert calls == [] and jobs == [] and native.calls == []
++    assert 'SYNTHETIC_PRIVATE' not in capsys.readouterr().out
++
++
++def test_locked_keychain_still_allows_local_disconnect_without_plaintext_fallback(world, monkeypatch, capsys):
++    home, cfg, native, calls, jobs = world
++    root = home / 'locked-customer'
++    seed(root, customer=True, active=True)
++    cfg['sdc']['state_root'] = str(root)
++    native.status = -25308
++    original_items = dict(native.items)
++    original_copy = native.copy
++    def locked_copy(account):
++        assert jobs == [(False, root)]
++        assert strict_json((root / 'state.json').read_bytes())['enabled'] is False
++        return original_copy(account)
++    monkeypatch.setattr(native, 'copy', locked_copy)
++    monkeypatch.setattr('builtins.input', lambda _: '2')
++    assert sdc_cli.main(['disconnect']) == 0
++    assert jobs == [(False, root)] and calls == []
++    with Store(root) as store:
++        state = store.read('state.json')
++    assert state['enabled'] is False and state['disconnected'] is True
++    assert state['central_suspended'] is False
++    assert native.items == original_items
++    assert not (root / 'credential').exists()
++    text = capsys.readouterr()
++    assert '未確認' in text.out
++    assert KEY not in text.out + text.err
+diff --git a/tests/ops/test_sdc_inventory_cli.py b/tests/ops/test_sdc_inventory_cli.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..615bba3d563819831724c7a2bbad821caa9cae97
+--- /dev/null
++++ b/tests/ops/test_sdc_inventory_cli.py
+@@ -0,0 +1,190 @@
++"""Exercise opt-in consent and real bootstrap routing with synthetic files."""
++import json
++import os
++from pathlib import Path
++import subprocess
++import sys
++
++import pytest
++
++import mcs_cli
++import sdc_inventory_cli
++from adapters.sdc.inventory_sender import CONSENT, POLICY_SCHEMA, endpoint_hash, initial_status
++from adapters.sdc.storage import Store
++
++CONFIG = {'origin': 'https://ingest.invalid', 'audience': 'sdc:synthetic', 'environment': 'synthetic'}
++DEVICE = '11111111-1111-4111-8111-111111111111'
++REVISION = '33333333-3333-4333-8333-333333333333'
++ROOT = Path(__file__).resolve().parents[2]
++
++
++@pytest.fixture
++def world(tmp_path, monkeypatch):
++    root = tmp_path / 'private'
++    cfg = {'runtime_mode': 'standalone', 'sdc': {'state_root': str(root)}, 'patient_body': 'SYNTHETIC_PRIVATE'}
++    monkeypatch.setattr(sdc_inventory_cli.mcs_util, 'load_config', lambda: cfg)
++    monkeypatch.setattr(sdc_inventory_cli.mcs_runtime, 'python_executable', lambda _: sys.executable)
++    with Store(root, create=True) as store:
++        store.write('endpoint.json', CONFIG)
++        store.write('state.json', {'state': 'active', 'enabled': True, 'device_id': DEVICE})
++    return root, cfg
++
++
++def test_enable_requires_numbered_consent_and_persists_only_typed_public_policy(world, monkeypatch, capsys):
++    root, _ = world
++    monkeypatch.setattr('builtins.input', lambda _: '1')
++    assert sdc_inventory_cli.main(['enable', '--public-package', 'Synthetic_Public', '--lock-package', 'synthetic-public==1.2.3']) == 0
++    with Store(root) as store:
++        policy = store.read('inventory-policy.json')
++        assert policy['schema_version'] == POLICY_SCHEMA
++        assert policy['consent_revision'] == CONSENT
++        assert policy['public_packages'] == ['synthetic-public']
++        assert policy['lock_entries'] == {'synthetic-public': '1.2.3'}
++        assert policy['device_id'] == DEVICE
++        assert policy['endpoint_hash'] == endpoint_hash(CONFIG)
++        assert store.read('inventory-status.json')['next_due'] == 0
++    text = capsys.readouterr().out
++    assert '1: 許可する / 2: 中止する（既定）' in text
++    assert 'SYNTHETIC_PRIVATE' not in text + json.dumps(policy)
++
++
++@pytest.mark.parametrize('answer', ['', '2', 'yes'])
++def test_nonapproval_never_enables_or_changes_policy(world, monkeypatch, answer):
++    root, _ = world
++    monkeypatch.setattr('builtins.input', lambda _: answer)
++    assert sdc_inventory_cli.main(['enable', '--public-package', 'synthetic-public']) == 0
++    with Store(root) as store:
++        assert store.read('inventory-policy.json') is None
++
++
++def test_enable_without_lock_records_unknown_not_empty_complete_lock(world, monkeypatch):
++    root, _ = world
++    monkeypatch.setattr('builtins.input', lambda _: '1')
++    assert sdc_inventory_cli.main(['enable', '--public-package', 'synthetic-public']) == 0
++    with Store(root) as store:
++        assert store.read('inventory-policy.json')['lock_entries'] is None
++
++
++@pytest.mark.parametrize('options', [[], ['--public-package', 'file:///SYNTHETIC_PRIVATE'],
++                                   ['--public-package', 'synthetic-public', '--lock-package', 'private-package==1.0'],
++                                   ['--public-package', 'synthetic-public', '--lock-package', 'synthetic-public==https://SYNTHETIC_PRIVATE']])
++def test_missing_or_unsafe_package_inputs_do_not_echo_values(world, options, capsys):
++    root, _ = world
++    assert sdc_inventory_cli.main(['enable', *options]) == 1
++    with Store(root) as store:
++        assert store.read('inventory-policy.json') is None
++    text = capsys.readouterr()
++    assert 'SYNTHETIC_PRIVATE' not in text.out + text.err
++
++
++def test_invalid_runtime_mode_cannot_enable_inventory(world, monkeypatch, capsys):
++    root, cfg = world
++    cfg['runtime_mode'] = 'SYNTHETIC_PRIVATE_INVALID_MODE'
++    monkeypatch.setattr('builtins.input', lambda _: pytest.fail('consent must not open'))
++    assert sdc_inventory_cli.main(['enable', '--public-package', 'synthetic-public']) == 1
++    with Store(root) as store:
++        assert store.read('inventory-policy.json') is None
++    assert 'SYNTHETIC_PRIVATE' not in capsys.readouterr().err
++
++
++def test_wrong_selected_interpreter_cannot_enable_inventory(world, monkeypatch):
++    root, _ = world
++    monkeypatch.setattr(sdc_inventory_cli.mcs_runtime, 'python_executable', lambda _: '/synthetic/other/python')
++    monkeypatch.setattr('builtins.input', lambda _: pytest.fail('consent must not open'))
++    assert sdc_inventory_cli.main(['enable', '--public-package', 'synthetic-public']) == 1
++    with Store(root) as store:
++        assert store.read('inventory-policy.json') is None
++
++
++def test_same_venv_alias_is_allowed_but_other_venv_with_same_base_binary_is_rejected(world, tmp_path, monkeypatch):
++    root, _ = world
++    base = tmp_path / 'synthetic-base-python'
++    base.write_text('synthetic binary identity')
++    active, other = tmp_path / 'active-venv/bin', tmp_path / 'other-venv/bin'
++    active.mkdir(parents=True)
++    other.mkdir(parents=True)
++    for target in (active / 'python', active / 'python3', other / 'python'):
++        target.symlink_to(base)
++    monkeypatch.setattr(sdc_inventory_cli.sys, 'executable', str(active / 'python3'))
++    monkeypatch.setattr(sdc_inventory_cli.mcs_runtime, 'python_executable', lambda _: str(active / 'python'))
++    monkeypatch.setattr('builtins.input', lambda _: '1')
++    assert sdc_inventory_cli.main(['enable', '--public-package', 'synthetic-public']) == 0
++    with Store(root) as store:
++        revision = store.read('inventory-policy.json')['revision']
++    monkeypatch.setattr(sdc_inventory_cli.mcs_runtime, 'python_executable', lambda _: str(other / 'python'))
++    monkeypatch.setattr('builtins.input', lambda _: pytest.fail('other venv must not reach consent'))
++    assert sdc_inventory_cli.main(['enable', '--public-package', 'synthetic-public']) == 1
++    with Store(root) as store:
++        assert store.read('inventory-policy.json')['revision'] == revision
++
++
++def test_disable_is_available_even_with_invalid_mode_and_preserves_heartbeat_and_spool(world, capsys):
++    root, cfg = world
++    cfg['runtime_mode'] = 'invalid'
++    with Store(root) as store:
++        state = store.read('state.json')
++        policy = {'schema_version': POLICY_SCHEMA, 'enabled': True, 'consent_revision': CONSENT,
++                  'public_packages': ['synthetic-public'], 'lock_entries': None, 'revision': REVISION,
++                  'approved_at': 1792713600000, 'device_id': DEVICE, 'endpoint_hash': endpoint_hash(CONFIG)}
++        store.write('inventory-policy.json', policy)
++        store.write('inventory-spool.json', {'synthetic_reserved_data': 'preserve'})
++        store.write('inventory-status.json', initial_status(REVISION))
++    assert sdc_inventory_cli.main(['disable']) == 0
++    with Store(root) as store:
++        assert store.read('inventory-policy.json')['enabled'] is False
++        assert store.read('state.json') == state
++        assert store.read('inventory-spool.json') == {'synthetic_reserved_data': 'preserve'}
++    assert '通常の状態監視は継続' in capsys.readouterr().out
++
++
++def test_status_only_reads_fixed_nonsecret_fields(world, capsys):
++    root, _ = world
++    with Store(root) as store:
++        store.write('inventory-status.json', {'last_result': 'SYNTHETIC_PRIVATE_ERROR'})
++    assert sdc_inventory_cli.main(['status']) == 0
++    result = json.loads(capsys.readouterr().out)
++    assert result == {'enabled': False, 'public_package_count': 0, 'lock_status': 'unknown', 'last_result': 'SDC_INVENTORY_DISABLED'}
++
++
++def test_existing_cli_pins_selected_runtime_before_inventory_dispatch(monkeypatch):
++    monkeypatch.delenv('MCS_LIFECYCLE_PINNED', raising=False)
++    monkeypatch.setattr(mcs_cli, 'load_config', lambda: {'runtime_mode': 'standalone'})
++    monkeypatch.setattr(mcs_cli.mcs_runtime, 'python_executable', lambda _: '/synthetic/selected/python')
++    monkeypatch.setattr(mcs_cli.os, 'access', lambda *_: True)
++    calls = []
++    def execv(executable, argv):
++        calls.append((executable, argv))
++        raise RuntimeError('synthetic exec boundary')
++    monkeypatch.setattr(mcs_cli.os, 'execv', execv)
++    with pytest.raises(RuntimeError, match='synthetic exec boundary'):
++        mcs_cli.main(['inventory', 'status'])
++    assert calls[0][0] == '/synthetic/selected/python'
++    assert calls[0][1][2:] == ['inventory', 'status']
++
++
++def test_pinned_cli_dispatches_inventory_without_adding_parameters(monkeypatch):
++    monkeypatch.setenv('MCS_LIFECYCLE_PINNED', '1')
++    calls = []
++    monkeypatch.setattr(sdc_inventory_cli, 'main', lambda args: calls.append(args) or 0)
++    assert mcs_cli.main(['inventory', 'enable', '--public-package', 'synthetic-public']) == 0
++    assert calls == [['enable', '--public-package', 'synthetic-public']]
++
++
++def test_actual_bootstrap_accepts_inventory_and_forwards_literal_arguments(tmp_path):
++    home = tmp_path / 'synthetic-home'
++    executable = home / '.mcs/venv/bin/python3'
++    executable.parent.mkdir(parents=True)
++    executable.write_text(f'#!{sys.executable}\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n')
++    executable.chmod(0o700)
++    env = dict(os.environ, HOME=str(home), MCS_ROOT=str(home / '.mcs'))
++    result = subprocess.run(['/bin/sh', str(ROOT / 'scripts/mcs'), 'inventory', 'status'],
++                            env=env, capture_output=True, text=True, timeout=5)
++    assert result.returncode == 0
++    assert json.loads(result.stdout) == [str(ROOT / 'mcs/ops/mcs_cli.py'), 'inventory', 'status']
++
++
++@pytest.mark.parametrize('argument', ['--state-root', '--url', '--path'])
++def test_inventory_cli_has_no_arbitrary_path_or_url_option(argument):
++    with pytest.raises(SystemExit) as result:
++        sdc_inventory_cli.main(['enable', argument, '/synthetic/unapproved'])
++    assert result.value.code == 2

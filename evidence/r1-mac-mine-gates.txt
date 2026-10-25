@@ -1,0 +1,73 @@
+## defect incidents (require coverage)
+  COVERED  FIX-AD1 — fetch_history under sort=pinned certified exhaustion from a below-cutoff item at a page boundary; termination is now certified by has_next only [2 refs]
+  COVERED  FIX-BE1 — brain_export YAML front-matter title and Markdown table cells were not escaped for hostile names/newlines/pipes [1 refs]
+  COVERED  FIX-BE2 — brain_export stale cleanup deleted arbitrary *.md in the chosen --out dir; now restricted to generated p<int>.md names [2 refs]
+  COVERED  FIX-G1 — snapshot_readonly gate exempted connect() calls when a separate line mentioned a uri token; connect line itself must carry mode=ro/immutable [2 refs]
+  COVERED  FIX-G2 — records_isolation + mine_gates scanned only top-level dev-records; nested files escaped audit — now rglob [3 refs]
+  COVERED  FIX-HIST1 — sort=pinned order violation could early-stop the history walk and falsely certify the coverage floor; termination is now certified by has_next only [4 refs]
+  COVERED  FIX-ID1 — init_data crashed on embedded SessionExpired and unguarded second list_projects; now re-auths once and resumes from cursor [3 refs]
+  COVERED  FIX-ID2 — list_projects silently coerced malformed last_message.created_at to epoch 0 (live project looks inactive); now SchemaError [2 refs]
+  COVERED  FIX-J01 — Jev choice wire contract mismatch (criteria/probabilities) [3 refs]
+  COVERED  FIX-J02 — send-part OFF/source/policy re-check gaps mid-delivery [4 refs]
+  COVERED  FIX-KC1 — locked login keychain was reported as missing credential; auto_login now returns keychain_locked and mcs_setup check probes readability [5 refs]
+  COVERED  FIX-R00-01 — manual CLIs (extract/extract_llm/rollup) wrote DB without flock [3 refs]
+  COVERED  FIX-RU1 — rollup rendered literal '0' as symptom date for messages with NULL posted_at_ts [1 refs]
+  COVERED  FIX-SD1 — semantic_drain._write_result appended a byte-identical summary+audit pair on deferred/PENDING passes observed during a Jev outage; now dedups identical current outcome [2 refs]
+  COVERED  FIX-SE1 — v1-hint dedup left the dropped fact_id linked in chunk obligations -> doc_obligation_fact_unknown crash; links now retarget the surviving fact [2 refs]
+  COVERED  FIX-SE2 — v2 chunk cache validated _evidence with v1 start/end_codepoint keys -> every evidence-bearing chunk missed cache and re-extracted [1 refs]
+  COVERED  FIX-SE3 — leading whitespace-only lines were not owned by any atom -> atom_coverage_incomplete crash for sources starting with blank lines [1 refs]
+  COVERED  FIX-SE4 — repair merged partial facts from a chunk that dropped malformed items; now applies extraction's fail-the-chunk rule [1 refs]
+  COVERED  FIX-SE5 — repair status re-derivation upgraded failed/pending-chunk obligations to covered on stray links; owner-chunk status now preserved [1 refs]
+  COVERED  FIX-SR1 — mandatory_render silently truncated verified facts past the 40-line cap; every verified fact now renders with ID/evidence binding in bounded pages, and an incomplete page set is NEEDS_REVIEW, never an omission limitation [5 refs]
+  COVERED  FIX-SU1 — mcs_setup accepted secrets via --password/--typesafe-key argv (shell history + ps exposure); now env vars/getpass and security -i stdin with read-back verify [4 refs]
+  COVERED  FIX-UR1 — update_readme swallowed generator exceptions so --check could pass without verifying; now fails closed in both modes [2 refs]
+
+## process/review tasks (visibility only)
+  COVERED    AUDIT-J03 — job内停止・累積retry・修復予約・旧worker状態変更 — batch.error attempt不消費を修復済み。当時の実運用観察ではdiscoveryの日次再スケジュール、replyの完了、attachmentのattempt上限停止、通知滞留の解消とQC backlogのFIFO消化を確認。retry上限・tick予算の設計を保持し、中間stateの滞留は観察されなかった。端末固有の件数・観測時点は一般化した
+  OPEN       AUDIT-J04 — 原文→facts網羅性・低confidence・入力完全性・長文再開 — 当時の実運用観察で抽出側は設計内と確認（対象外の空本文、旧文のper-tick cap消化、errorのattempt上限とversion resetを含む）。facts(Jev)側の網羅性は運用実績不足のため未検証。端末固有の網羅率・件数は一般化した
+  OPEN       AUDIT-J05 — Open Loop thread/対象/改訂一致・正式依頼関連 — loop機構はrevision/世代bindで静査健全。当時のloop_candidate/loop_eventとrequests/receiptsの運用実績は評価に十分でなく、実運用での整合性は未検証
+  OPEN       EVAL-J06 — 人間ラベル評価・校正・段階別gate・CLI操作 — ツール類(semantic_blind等)は存在するが、人間による本番ラベル評価のワークフローは未実施。端末固有のラベル件数は一般化した
+  COVERED    TEST-01 — HOME/資格情報/通信/Keychainから隔離する共通runner
+
+## defect-keyword heatmap (informational)
+  HANDOFF_CLAUDE_1.0.13_20261004.md: 失敗=2, lock=1, partial=1, timeout=1, payload=1
+  README.md: 
+  acceptance-map.md: rollback=5, retry=3, timeout=3, lock=2, 失敗=2
+  auto-update-plan.md: lock=127, rollback=58, 失敗=32, fallback=8, timeout=7
+  continuation-20260920.md: retry=20, 失敗=16, payload=11, 欠陥=8, rollback=5
+  continuation-20260923.md: 失敗=35, lock=34, retry=19, timeout=8, 欠陥=8
+  deployment-candidate.md: credential=3, lock=1, fallback=1, secret=1
+  extraction-review-20260928.md: regress=3, 失敗=1
+  hermes-sdk-20261001.md: 失敗=2, retry=1
+  lineworks-20261001.md: regress=1
+  lineworks-impact-20261001.md: rollback=1, timeout=1
+  lineworks-review-20261001.md: 失敗=3, lock=1, regress=1
+  main-hotfix-20261007.md: lock=2, fallback=1, 失敗=1
+  main-integration-20261005.md: lock=2, 失敗=2, fallback=1
+  merge-1.0.11-20261003.md: retry=1, 失敗=1
+  native-routes-review-fixes-20261004.md: 失敗=2
+  openwiki-update-path-20261001.md: fallback=4, 失敗=2
+  phase-j-record.md: retry=6, payload=5, lock=3, rollback=2, 失敗=2
+  phase-r-record.md: lock=19, rollback=3, flock=2, retry=1, partial=1
+  r00-baseline.md: lock=18, flock=7, retry=2, fallback=1, 失敗=1
+  refactor-1.0.12-20261004.md: 失敗=6, lock=3, retry=1, payload=1
+  refactor-20260927.md: 失敗=2, 欠陥=1, payload=1
+  refactor-20261002.md: 
+  refactor-revalidation.md: lock=14, regress=12, retry=8, partial=5, rollback=4
+  release-1.0.10-20261002.md: 
+  release-1.0.11-20261003.md: 失敗=8, lock=3
+  release-1.0.12-20261004.md: 失敗=4, rollback=2
+  release-1.0.13-20261005.md: 失敗=2, lock=1
+  repo-review-20261001.md: payload=3, rollback=1, 失敗=1, secret=1
+  review-1.0.16-20261007.md: 失敗=9, fallback=2, rollback=2, timeout=2
+  review-20260923.md: 失敗=7, retry=2, partial=2, timeout=2, fallback=1
+  review-20260925.md: 失敗=8, 欠陥=2, flock=1, lock=1, retry=1
+  signal-priorities-20260924.md: 失敗=1
+  stability-1.0.13-20261004.md: 失敗=12, lock=5, rollback=2, payload=1
+  stability-20261001.md: 失敗=4, retry=2, fallback=1, 欠陥=1, regress=1
+  stamps-pullforward-plan-20261003.md: 失敗=1
+  standalone-20261001.md: fallback=2, lock=1, retry=1, 失敗=1
+  standalone-worktree-20261002.md: 失敗=5, lock=3, fallback=1, payload=1
+  structure-20261001.md: 
+
+all extracted incidents covered or tracked

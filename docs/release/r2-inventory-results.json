@@ -1,0 +1,52 @@
+{
+  "recorded_at": "2026-10-23T05:55:23.724571+00:00",
+  "repository": "/Users/yusuke/workspace/hermes-mcs-sdc",
+  "git_common_dir": "/Users/yusuke/workspace/hermes-mcs-sdc/.git",
+  "base_commit": "e541b697550d0da52fef027094a841c1139aa3a0",
+  "source_sha256": {
+    "adapters/sdc/inventory.py": "60e1314e5b48b883c3f0135c24e2ac260c1ce839f3e3b23dbd83e404d0c89c9d",
+    "adapters/sdc/inventory_sender.py": "fa02dc726860f940ead582fb7b1a065e2451aa8e8b752f54c2dc95870a93f11a",
+    "adapters/sdc/protocol.py": "838efdd2913a935ff3e472775a8406c99914d897274c11e7959759bf81970acf",
+    "adapters/sdc/storage.py": "bee010e1e4c1b277d6ba4a8351c87f23086528fdb63bb2c7e590793814b904ff",
+    "changes/sdc-inventory-transport.json": "8f62b109c896b9a1f6b9717104020b5b6000bbb8405c9fb1bc47abe5dba56fad",
+    "changes/sdc-inventory.json": "3d524ea870d1cb9531234caf7e0dcc3aede18e96c611c8cbbe818e02e628afc2",
+    "docs/development/DEVELOPMENT.md": "2703834dfed08587fc5ccb9e8923092e241668e15100cfa8152e12de7bb57018",
+    "mcs/ops/mcs_cli.py": "ab6c7ac507b9c5804924c11bcb00e7e769ea6c406b6f57bc1f6e9431be7ccae4",
+    "mcs/ops/sdc_cli.py": "a3bd4aab3a6fbc07f03f748207ea4681915fdcf84502c51a5dbfa611b4dcf0e2",
+    "mcs/ops/sdc_inventory_cli.py": "2a210778f862c4feb138fc86e46eebc51ba6e45226c3cf985a21c56f6455c16f",
+    "scripts/mcs": "5cc13969b71da7832fbc483c5d542304ab81b504f6ec7b131b29fe18e415a335",
+    "tests/adapters/sdc/fixtures/inventory-vector.json": "4ddf61ac0e54ad8186dd9f2ae097198c45b069e1752936516e24c821ef2a20bd",
+    "tests/adapters/sdc/test_sdc_inventory.py": "02eff94a32078fb324b1e7b7359d107a98d3b3d010fe88b7e0d16be7fca38731",
+    "tests/adapters/sdc/test_sdc_inventory_contract.py": "daa37c722aec1238100750ae86345ab8372be454ab40616164e5078fd4a5ef05",
+    "tests/adapters/sdc/test_sdc_inventory_sender.py": "9fe10db4853263ddae6a7c4dd498badce6b44e7a1e93c71c69cdf905c8b9de30",
+    "tests/ops/test_sdc_inventory_cli.py": "013e52dffbb1bac6884f7d4f6d2290e2b647b5d77807ace514d9d8d8cdb57b2e"
+  },
+  "synthetic_tests": {
+    "passed": 162,
+    "failed": 0,
+    "skipped": 0,
+    "python": "3.14.9",
+    "pytest": "9.1.1",
+    "runner": "scripts/run_tests.sh",
+    "isolation": "temporary HOME, env -i, MCS_TEST_SANDBOX=1, fully synthetic tests",
+    "evidence": "test-results/r2-mcs-integration.txt",
+    "evidence_sha256": "f7832f5d7eb77d4361d1ad1632885daa60edf5ab1f59650ff6be833e5cc59913"
+  },
+  "static_checks": {
+    "ruff": "0.17.1 all configured project directories passed",
+    "gates": "10/10 passed",
+    "mine_gates": "passed",
+    "generated_docs_check": "passed",
+    "git_diff_check": "passed",
+    "shell_syntax": "passed"
+  },
+  "shared_vector_sha256": "4ddf61ac0e54ad8186dd9f2ae097198c45b069e1752936516e24c821ef2a20bd",
+  "real_keychain_used": false,
+  "live_mcs_changed": false,
+  "deployed": false,
+  "limits": [
+    "Real OSV/KEV and current Cloudflare D1 not exercised",
+    "Customer enablement not performed",
+    "System-wide resource and business p95 remain unmeasured"
+  ]
+}

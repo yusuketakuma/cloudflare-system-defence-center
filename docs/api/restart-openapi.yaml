@@ -1,0 +1,1607 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "System Defense Center R4b Restart API",
+    "version": "0.1.0-draft",
+    "description": "R4b central runtime API contract candidate; not deployment, customer enablement, real service registration or Mac acceptance. Old R4a routes, records and pins remain separate. All endpoints are POST strict UTF-8 ASCII JSON, identity encoding, depth<=8, raw<=16384 bytes; BOM, duplicate/unknown fields and invalid UTF-8 are rejected before shape validation. No arbitrary service, file, path, URL, shell, heartbeat command or attachment. Fixed HTTPS SUPPORT_HOST/CONSOLE_HOST and exact paths; no query, Range, redirect or proxy. TLS verification and no-store apply. Current transport HMAC authentication does not replace primary realm, tenant, device/key/claim, full scope, policy, case, consent and actor checks. PS256 restart-operation/restart-execution-grant/restart-consent-preview require explicit preinstalled restart-only pins; diagnostic pins and consent do not authorize restart. SUPPORT_RESTART_PINNED_KEYS, SUPPORT_RESTART_PRIVATE_KEY and SUPPORT_RESTART_SIGNING_KID are separately provisioned; this document installs none. Administration requires exact Origin, current fixed-issuer/audience Access JWT, current app membership/role and csrf. Console strips csrf before exact handler validation. Self operator_owner has no customer authority; customer tenant_admin and assigned case/consent guards remain mandatory. Same mutation ID reserves original raw bytes including csrf; renew transport headers, do not rewrite old mutation bytes after csrf expiry. HTTP response body is handler data plus request_id, never the internal status/data wrapper. Shape/signature is not human approval, service registration or authentic owner/side-effect evidence. Initial accept occurs within its exact signed preview five-minute window; intent/individual approval last at most thirty minutes and one-use grant at most thirty seconds. Tracking deadline is initial accepted_at+900000ms; replay cannot extend authority and timeouts never prove no start or permit retry. Poll is all-four records or all-four null. Current CAS and DB guards protect one unresolved device slot across diagnostics and restart. Consumed unknown stays unresolved. A consumed failed report releases that slot only with complete real exit-to-launch-to-successor causal observations plus readiness=not_ready/error_code=READINESS_FAILED; partial/unknown/result=null cannot become terminal success or failure evidence. After case closure, reject new result content; allow only existing exact raw report ACK reconciliation and narrowly fixed result=null unknown reporting. Known consumed receipt or exact stored pregrant admission metadata-only status remains bound to current device/key/claim/fullscope, credential expiry, realm and tenant even after case expiry. status_id is a current observation ID, not an immutable receipt; report=null proves neither no start nor nonacceptance and never permits redispatch. Product owner must independently accept fresh preflight, local planning/individual change consent, alive continuation and authentic causal result gates."
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "paths": {
+    "/v2/support/restarts/inspections/report": {
+      "post": {
+        "operationId": "Inspection",
+        "summary": "Inspection",
+        "description": "Record registered service revision and fresh passive preflight only under explicit local planning-consent declaration and current case/device/credential checks. Return current registration metadata; ID shape is not a registered owner. No operation, grant, individual change consent or side effect.",
+        "servers": [
+          {
+            "url": "https://support.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/InspectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/InspectionSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/v2/support/restarts/cases/preview": {
+      "post": {
+        "operationId": "Preview",
+        "summary": "Preview",
+        "description": "Return centrally approved stable intent and individual approval in a restart-consent-preview envelope, at most five minutes. Human reviews exact service, runtime generation, effects, scope and period before product persists local individual-change receipt plus confirmed preview/local receipt hashes. No diagnostic consent upgrade or grant.",
+        "servers": [
+          {
+            "url": "https://support.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/PreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/PreviewSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/v2/support/restarts/cases/accept": {
+      "post": {
+        "operationId": "Accept",
+        "summary": "Accept",
+        "description": "ACK only a persisted device-declared individual-change receipt and the exact confirmed preview/local-receipt hashes. Initial current-guard CAS occurs inside that preview window. Identical accept_id/raw bytes replays original accepted_at/expires_at without renewal, including after preview expiry while current case consent and authority remain valid. No operation or grant.",
+        "servers": [
+          {
+            "url": "https://support.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AcceptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AcceptSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/v2/support/restarts/requests/poll": {
+      "post": {
+        "operationId": "Poll",
+        "summary": "Poll",
+        "description": "Return operation envelope, individual approval, exact acceptance ACK and registration together, or all four null. Require acceptance matching current device/key/case and every epoch; old diagnostic acceptance/pins do not qualify.",
+        "servers": [
+          {
+            "url": "https://support.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/PollRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/PollSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/v2/support/restarts/operations/admit": {
+      "post": {
+        "operationId": "Admit",
+        "summary": "Admit",
+        "description": "Persist the immutable receipt/admission and alive owner_generation before grant. owner_generation is distinct from expected_runtime_generation. Share the unresolved device slot with R4a; this ACK is not proof of current owner liveness or execution.",
+        "servers": [
+          {
+            "url": "https://support.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdmitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AdmitSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/v2/support/restarts/operations/grant": {
+      "post": {
+        "operationId": "Grant",
+        "summary": "Grant",
+        "description": "One-use current primary CAS rechecks case, individual approval, accepted change receipt, device/key/claim/full scope/epochs, service revision and newly acquired preflight. Start window <=30 seconds and <=initial accepted_at+900000ms. Same alive continuation obtains grant, durably spends it and immediately rechecks before drain. Same-ID/raw replay returns the identical envelope only while current authority/deadline remain valid; expired/revoked replay is 409, never grant:null. Use status to reconcile. Cancellation linearizes at grant CAS; issued bytes cannot be recalled.",
+        "servers": [
+          {
+            "url": "https://support.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/GrantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/GrantSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/v2/support/restarts/operations/report": {
+      "post": {
+        "operationId": "Report",
+        "summary": "Report",
+        "description": "A content result binds operation, payload, receipt, grant, service revision, params and observed_at=generated_at. succeeded requires every causal real exit/launch/successor/ready field with readiness=ready and error=NONE. Null/unknown/partial cannot succeed. After case end reject new content; only saved ACK replay and fixed null-result unknown report are allowed. Consumed failed slot release additionally requires complete causal terminal READINESS_FAILED proof.",
+        "servers": [
+          {
+            "url": "https://support.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/ReportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/ReportSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/v2/support/restarts/operations/status": {
+      "post": {
+        "operationId": "Status",
+        "summary": "Status",
+        "description": "Metadata-only current primary observation for one known consumed receipt or exact persisted pregrant admission ACK, including after case expiry/closure. Keep current device/key/claim/fullscope/credential/realm/tenant checks. No result content, signature, grant or list. report=null does not prove not-started, failed or not-accepted and does not permit redispatch.",
+        "servers": [
+          {
+            "url": "https://support.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "#/components/parameters/XSDCNonce"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/StatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/StatusSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/admin/v1/support/restarts/services/register": {
+      "post": {
+        "operationId": "AdminRegister",
+        "summary": "AdminRegister",
+        "description": "Register only fixed service mcs.standalone/effects profile mcs.standalone.restart.v1 within current case and consent. service_revision must be existing maximum+1; registration does not prove product-owner acceptance or causal capability. Current tenant_admin or initialized-self operator_owner and case guards required. HTTP csrf is removed before handler. Same-ID registration ACK replay may reflect the currently revoked row; it does not reactivate the service or issue a grant.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminRegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AdminRegisterSuccess"
+          },
+          "201": {
+            "$ref": "#/components/responses/AdminRegisterSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/tenants/{tenant}/{installation}/admin/v1/support/restarts/services/register": {
+      "post": {
+        "operationId": "CustomerAdminRegister",
+        "summary": "AdminRegister",
+        "description": "Register only fixed service mcs.standalone/effects profile mcs.standalone.restart.v1 within current case and consent. service_revision must be existing maximum+1; registration does not prove product-owner acceptance or causal capability. Current tenant_admin or initialized-self operator_owner and case guards required. HTTP csrf is removed before handler. Same-ID registration ACK replay may reflect the currently revoked row; it does not reactivate the service or issue a grant.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/installation"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminRegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AdminRegisterSuccess"
+          },
+          "201": {
+            "$ref": "#/components/responses/AdminRegisterSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/admin/v1/support/restarts/services/revoke": {
+      "post": {
+        "operationId": "AdminRevoke",
+        "summary": "AdminRevoke",
+        "description": "Revoke an exact current fixed service registration under current primary case and role guards. No arbitrary service/profile or caller scope. Revocation prevents new grants; it does not recall in-flight bytes. HTTP csrf is removed before handler.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminRevokeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AdminRevokeSuccess"
+          },
+          "201": {
+            "$ref": "#/components/responses/AdminRevokeSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/tenants/{tenant}/{installation}/admin/v1/support/restarts/services/revoke": {
+      "post": {
+        "operationId": "CustomerAdminRevoke",
+        "summary": "AdminRevoke",
+        "description": "Revoke an exact current fixed service registration under current primary case and role guards. No arbitrary service/profile or caller scope. Revocation prevents new grants; it does not recall in-flight bytes. HTTP csrf is removed before handler.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/installation"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminRevokeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AdminRevokeSuccess"
+          },
+          "201": {
+            "$ref": "#/components/responses/AdminRevokeSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/admin/v1/support/restarts/operations/propose": {
+      "post": {
+        "operationId": "AdminPropose",
+        "summary": "AdminPropose",
+        "description": "Build one stable restart intent from a persisted eligible inspection and current fixed registration. No operation dispatch, grant, diagnostic-consent upgrade or implicit individual approval. Return metadata only.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminProposeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AdminProposeSuccess"
+          },
+          "201": {
+            "$ref": "#/components/responses/AdminProposeSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/tenants/{tenant}/{installation}/admin/v1/support/restarts/operations/propose": {
+      "post": {
+        "operationId": "CustomerAdminPropose",
+        "summary": "AdminPropose",
+        "description": "Build one stable restart intent from a persisted eligible inspection and current fixed registration. No operation dispatch, grant, diagnostic-consent upgrade or implicit individual approval. Return metadata only.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/installation"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminProposeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AdminProposeSuccess"
+          },
+          "201": {
+            "$ref": "#/components/responses/AdminProposeSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/admin/v1/support/restarts/operations/approve": {
+      "post": {
+        "operationId": "AdminApprove",
+        "summary": "AdminApprove",
+        "description": "Approve the exact stored intent_hash individually under current case/role/consent guards. No client-supplied arbitrary payload, profile, owner command or signing bytes. Return metadata only; product local individual-change acceptance remains separate.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AdminApproveSuccess"
+          },
+          "201": {
+            "$ref": "#/components/responses/AdminApproveSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/tenants/{tenant}/{installation}/admin/v1/support/restarts/operations/approve": {
+      "post": {
+        "operationId": "CustomerAdminApprove",
+        "summary": "AdminApprove",
+        "description": "Approve the exact stored intent_hash individually under current case/role/consent guards. No client-supplied arbitrary payload, profile, owner command or signing bytes. Return metadata only; product local individual-change acceptance remains separate.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/installation"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AdminApproveSuccess"
+          },
+          "201": {
+            "$ref": "#/components/responses/AdminApproveSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/admin/v1/support/restarts/operations/read": {
+      "post": {
+        "operationId": "AdminRead",
+        "summary": "AdminRead",
+        "description": "Read at most twenty operation metadata rows for exactly case_id/device_id under current primary scope/case/view grants. No signed operation, grant, result content, private receipt or diagnostic consent upgrade.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminReadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AdminReadSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    },
+    "/tenants/{tenant}/{installation}/admin/v1/support/restarts/operations/read": {
+      "post": {
+        "operationId": "CustomerAdminRead",
+        "summary": "AdminRead",
+        "description": "Read at most twenty operation metadata rows for exactly case_id/device_id under current primary scope/case/view grants. No signed operation, grant, result content, private receipt or diagnostic consent upgrade.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for preapproved exact CONSOLE_HOST or SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/installation"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminReadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RestartError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AdminReadSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "DeviceHMAC": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-SDC-Signature",
+        "description": "64 lowercase hex HMAC-SHA256 over SDC-HMAC-v1 LF audience LF POST LF exact_path LF device_id LF key_id LF unix_seconds LF nonce LF SHA256(raw_body). Requires the four fixed X-SDC headers. Exact R4b path prevents R4a/R1 cross-route replay. Transport clock tolerance never extends restart grant lifetime."
+      },
+      "AccessJWT": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Cf-Access-Jwt-Assertion",
+        "description": "Current Access identity plus separate current primary app membership, role, scoped case/consent and csrf checks."
+      }
+    },
+    "parameters": {
+      "XSDCDevice": {
+        "name": "X-SDC-Device",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "$ref": "../../contracts/support/restart-api.schema.json#/$defs/UUID"
+        }
+      },
+      "XSDCKeyID": {
+        "name": "X-SDC-Key-ID",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "$ref": "../../contracts/support/restart-api.schema.json#/$defs/UUID"
+        }
+      },
+      "XSDCTime": {
+        "name": "X-SDC-Time",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9]{10}$(?![\\s\\S])"
+        }
+      },
+      "XSDCNonce": {
+        "name": "X-SDC-Nonce",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$(?![\\s\\S])"
+        }
+      },
+      "Origin": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "description": "Exact https://CONSOLE_HOST only.",
+        "schema": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "tenant": {
+        "name": "tenant",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "../../contracts/support/operation.schema.json#/properties/tenant"
+        }
+      },
+      "installation": {
+        "name": "installation",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "../../contracts/support/operation.schema.json#/properties/installation"
+        }
+      }
+    },
+    "responses": {
+      "RestartError": {
+        "description": "Fixed error code and request ID; no raw values.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/ErrorResponse"
+            }
+          }
+        }
+      },
+      "InspectionSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/InspectionResponse"
+            }
+          }
+        }
+      },
+      "PreviewSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/PreviewResponse"
+            }
+          }
+        }
+      },
+      "AcceptSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AcceptResponse"
+            }
+          }
+        }
+      },
+      "PollSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/PollResponse"
+            }
+          }
+        }
+      },
+      "AdmitSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdmitResponse"
+            }
+          }
+        }
+      },
+      "GrantSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/GrantResponse"
+            }
+          }
+        }
+      },
+      "ReportSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/ReportResponse"
+            }
+          }
+        }
+      },
+      "StatusSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/StatusResponse"
+            }
+          }
+        }
+      },
+      "AdminRegisterSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminRegisterResponse"
+            }
+          }
+        }
+      },
+      "AdminRevokeSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminRevokeResponse"
+            }
+          }
+        }
+      },
+      "AdminProposeSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminProposeResponse"
+            }
+          }
+        }
+      },
+      "AdminApproveSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminApproveResponse"
+            }
+          }
+        }
+      },
+      "AdminReadSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-api.schema.json#/$defs/AdminReadResponse"
+            }
+          }
+        }
+      }
+    }
+  }
+}

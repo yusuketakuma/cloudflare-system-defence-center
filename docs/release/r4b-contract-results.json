@@ -1,0 +1,63 @@
+{
+  "stage": "R4b",
+  "scope": "pure contract component only",
+  "recorded_at": "2026-10-23T10:12:22.373813+00:00",
+  "unit_result": {
+    "tests": 14,
+    "pass": 14,
+    "fail": 0,
+    "skipped": 0
+  },
+  "combined_suite_result": {
+    "tests": 374,
+    "pass": 374,
+    "fail": 0,
+    "skipped": 0
+  },
+  "source_sha256": {
+    "fleet/support/restart-contracts.js": "9cc5e3376c74f8933bbdd4bde5a0d2ad732240fa9987ae8c6cf8e20a426553cc",
+    "contracts/support/restart-plan.schema.json": "32fc9964701b22082a7ba28e3f47e6dbda3d39568738d81038d78b5ae1cffc0c",
+    "test/support-restart-contracts.test.js": "ad678757d4b07792099daaa7a4950e2f1880c0eb03cf9751ba9b573646ddc73c"
+  },
+  "combined_candidate": {
+    "file_count": 94,
+    "tree_sha256": "a75e9b2e7cd13bbefcf035e83a1f36c56598edfd6966ede783206343b4bb6369",
+    "tree_hash_algorithm": "SHA-256 of sorted relative path + NUL + hex digest + LF",
+    "source_set_unchanged": true,
+    "source_hashes_unchanged": true
+  },
+  "stage_implementation_complete": false,
+  "stage_synthetic_tested": false,
+  "runtime_integration_complete": false,
+  "real_environment_accepted": false,
+  "customer_enabled": false,
+  "additional_deployment": false,
+  "existing_AGENTS_unchanged": true,
+  "evidence": {
+    "tap": "test-results/r4-contract-components-final.tap",
+    "runtime": "test-results/r4-contract-components-runtime.json",
+    "syntax": "test-results/r4-contract-components-check.txt",
+    "candidate": "test-results/r4-contract-components-candidate.json",
+    "decision": "docs/decisions/0006-support-contract-preparation.md"
+  },
+  "validation_limits": [
+    "Pure metadata parsing/binding tests do not establish authorization, trusted producer registration, atomic persistence or one-time effects.",
+    "Existing R4a routes/signature purposes/common contract bytes remain unchanged; these components are not runtime-connected.",
+    "JSON Schema references and closed shape parity were checked, not a complete JSON Schema engine."
+  ],
+  "implemented": [
+    "Stable service/runtime UUIDv4 generation/effects plan with independently provided full scope",
+    "Explicit fresh owner witness, no future timestamps, age <=15000ms, required readiness booleans",
+    "Target generation conflict, protected update/command/restarting refusal, no R4a signature widening"
+  ],
+  "remaining": [
+    "Product witness producer and service registration",
+    "Individual change consent, central current-guard one-time grant integration",
+    "Owner reservation/SPENT/drain/causal handoff/readiness receipts and native crash tests"
+  ],
+  "source_fact_provenance": {
+    "owner_message_id": "225f8138e3b54a048d041bffdb918f1a",
+    "packet_sha256": "061476485cab5edd05750c71d453c0c797140b519e6c34272acbacbf9786393b",
+    "kind": "product-owner source-only report; no real service observations"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "image": "node:22.16.0-bookworm-slim@sha256:048ed02c5fd52e86fda6fbd2f6a76cf0d4492fd6c6fee9e2c463ed5108da0e34",
+  "runtime": "Node v22.16.0",
+  "network": "none",
+  "memory_bytes": 268435456,
+  "tmpfs_bytes": 33554432,
+  "pids": 32,
+  "cpus": 1,
+  "filesystem": "read-only source and root; /tmp tmpfs only",
+  "environment": [
+    "HOME",
+    "LANG",
+    "PATH",
+    "TMPDIR",
+    "TZ"
+  ],
+  "wall_limit_seconds": 90,
+  "exit_code": 0,
+  "command": [
+    "python3",
+    "test/run_sandbox.py"
+  ]
+}

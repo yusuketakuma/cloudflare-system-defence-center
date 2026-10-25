@@ -1,0 +1,54 @@
+{
+  "recorded_at": "2026-10-24T04:50:04.604821+00:00",
+  "task": "CSDC-R4C-COMPONENT-VERIFY-20261024",
+  "scope": "R4c-1 component evidence only (PAYLOAD registry/validator and R2 OBJECT store wrapper); synthetic local verification; no R2 bucket, deployment, key issuance or product registration",
+  "decision": "docs/decisions/0013-r4c-local-integration.md",
+  "components": {
+    "payload": {
+      "author": "claude",
+      "reviewer": "codex (read-only)",
+      "tests": "test/support-transfer-payloads.test.js",
+      "registry_rows": 3,
+      "registered": false
+    },
+    "object_store": {
+      "author": "codex",
+      "reviewer": "claude (CSDC-R4C-COMPONENT-REVIEW-20261024, no required finding; Low R1 foreign prefix stalls listing -> manual hold kept, documented)",
+      "tests": "test/support-transfer-store.test.js",
+      "store_tests": 26
+    }
+  },
+  "files_sha256": {
+    "fleet/support/transfer-payloads.js": "f80f5200cabb602b4fb131181dc1db7d1e08b05b87a4f81e16577bd318cb5fee",
+    "contracts/support/transfer-payload.schema.json": "f35baf46231249df73873b0de9630954928718cc7db716e078ec14e6f9195e99",
+    "contracts/support/transfer-payload-vectors.json": "65152177f8b726f8bcaa717e36d4bdbed4c7fa7ebe6aaf0fa397786efa2bbf27",
+    "test/support-transfer-payloads.test.js": "2ee25b4f02548d75dcbe09c7eceedf71a10838df2c34490049737ec7231553f8",
+    "fleet/support/transfer-store.js": "b6ec5252a68eb8a11e6509d1392091da210ce245fb875666afba70ea48cccddb",
+    "test/support-transfer-store.test.js": "14ae1a36e360e837cd1c68193e3bbc029312596758838b1e53e39bb5aeab5d7d"
+  },
+  "final_suite": {
+    "command": [
+      "python3",
+      "test/run_sandbox.py"
+    ],
+    "tap": "test-results/r4c-final.tap",
+    "tests": 763,
+    "passed": 763,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "baseline": 660,
+    "added": 103,
+    "source_manifest": "test-results/r4c-final-source.json",
+    "file_count": 161,
+    "tree_sha256": "ffd79da4cff6672e08740a77dc6e12c019a58170f2b7380e0fadd1e06e6bdacb",
+    "unchanged_before_after": true
+  },
+  "package_check": "npm run check includes the seven fleet/support/transfer-*.js and transfers.js modules",
+  "not_proven": [
+    "real R2 conditional create, checksum, list and delete behavior",
+    "provider-side terminal proof for an unknown PUT",
+    "MCS provider/recipient registration",
+    "Mac/device acceptance"
+  ]
+}

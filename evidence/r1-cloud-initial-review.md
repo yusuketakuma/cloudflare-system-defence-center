@@ -1,0 +1,7 @@
+# R1 Cloud initial independent review
+
+Claude, 2026-10-22T11:39:40Z. Read only, one pass. Candidate 1 tree `3382cd2c4952f7ccab91cd9a828fc943ee0fa6373f1e404eb977c910eaf04c85`; all 19 hashes unchanged at start/end.
+
+No blocking authorization/crypto/revocation/CSRF flaw found. M1: define when Connector reports clock_status ok so process/version display can become available. L1: escape generated enrollment state/id too. L2: clarify and consistently record console read audit without business-state mutation. L3: document enrollment status binding to original key. L4: clarify 202 pending vs claimed substate. All are addressed by the next candidate. Tests were not rerun by reviewer. Real D1/JWKS/Workers/load remain unverified.
+
+Oracle consultation `r1-primary-auth-cas` independently considered only a nonsecret design summary. Existing code already guarded verified credential/ciphertext/epoch, required business conditions, enrollment key identity, single active device, and parent rotation key. Its additional suggestions adopted: DB-time admission and accepted timestamps; duplicate contact/receipt immutability; retiring keys cannot advance the permanent device watermark; no historical key-material reuse. Suggested per-key counters were not adopted because the specification requires a permanent device sequence; retiring keys instead acknowledge exact stored events only. No real environment claims derive from Oracle.

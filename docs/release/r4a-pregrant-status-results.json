@@ -1,0 +1,86 @@
+{
+  "stage": "R4a",
+  "unit": "known pregrant metadata-only receipt recovery",
+  "recorded_at": "2026-10-23T11:07:49.509000+00:00",
+  "owner_request": "90aa922f0bab44fcb71ebe393e68d7f2",
+  "unit_result": {
+    "tests": 15,
+    "pass": 15,
+    "fail": 0,
+    "skipped": 0,
+    "scope": "entire support-receipts.test.js; seven additional top-level cases and expanded existing auth/commit race assertions"
+  },
+  "added_top_level_cases": 7,
+  "combined_suite_result": {
+    "tests": 427,
+    "pass": 427,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "source_sha256": {
+    "fleet/support/receipts.js": "3b9a8c500d449c0c10917c580878acdfa8d49b0a2061dedc098abb82248d6656",
+    "test/support-receipts.test.js": "179fe898e49c51fd93ef0eb8122a51a7dadde8952319993b810c65bce31a02b5",
+    "contracts/support/control.schema.json": "dfa4f3c15d12daf364794d69b98e135b1cc031ab10c06196be1ccdca9de9cb8c",
+    "docs/api/support-openapi.yaml": "de8df39244b8646d094f328081110169de826dc86425399099f27c492cabef31"
+  },
+  "shared_contract_sha256": {
+    "contracts/support/approval.schema.json": "dda3d76c5c75203739b4e0dce0cb3f2231280eb37b1d00627632c02a46b4c0fb",
+    "contracts/support/consent-preview-vectors.json": "429f265eeab795c8b014b49162944540dd3b55dfe1ef7fb41956ef82f5de11ff",
+    "contracts/support/consent-preview.schema.json": "6ce35be89be56954465073c8c9a12f9dc8522d84ca42621d70d71da15b2447b1",
+    "contracts/support/control-vectors.json": "f441b4a0653cab01785ba1d1cd99d724b6bca8244f3d0147effc43e83b561a4d",
+    "contracts/support/control.schema.json": "dfa4f3c15d12daf364794d69b98e135b1cc031ab10c06196be1ccdca9de9cb8c",
+    "contracts/support/diagnostic-result.schema.json": "3e053b49b89f08a89d604fcf32659cb881e37c82b4c94de99536ffc346db6d01",
+    "contracts/support/execution-grant.schema.json": "e98307ded94eaca704c0c83e99f7250a96f88a4ac3fb638eb9251c91e0d8034c",
+    "contracts/support/operation.schema.json": "629011cb45251f1eb754bffb2a5269b9bbc8db3ed3d54fbd7c5c58d2c194f899",
+    "contracts/support/signature-vectors.json": "cbbb89418e1018b3845789767aa3119601203e4bb2a1fd26e36b59b5b348cd3c",
+    "contracts/fleet/enrollment-response.schema.json": "a9a636b921646ede27b6ce2814a2e48e0aed06bc5f7207f495766dcf625696a1",
+    "contracts/fleet/enrollment-response-vectors.json": "3237226e9cc2138d4b59d74706f22635eda842b131b850f70006a53eb14e95a2"
+  },
+  "shared_contract_unchanged_except_control_description": true,
+  "unchanged_shared_contract_paths": [
+    "contracts/support/approval.schema.json",
+    "contracts/support/consent-preview-vectors.json",
+    "contracts/support/consent-preview.schema.json",
+    "contracts/support/control-vectors.json",
+    "contracts/support/diagnostic-result.schema.json",
+    "contracts/support/execution-grant.schema.json",
+    "contracts/support/operation.schema.json",
+    "contracts/support/signature-vectors.json",
+    "contracts/fleet/enrollment-response.schema.json",
+    "contracts/fleet/enrollment-response-vectors.json"
+  ],
+  "wire_fields_types_required_and_signature_vectors_unchanged": true,
+  "combined_candidate": {
+    "file_count": 102,
+    "tree_sha256": "d3d6cee60390839155c18712facc5bcd72ad862c874e8a9fcfe07ac9e4e5abd5",
+    "tree_hash_algorithm": "SHA-256 of sorted relative path + NUL + hex digest + LF",
+    "source_set_unchanged": true,
+    "source_hashes_unchanged": true
+  },
+  "central_implementation_complete": true,
+  "connector_integration_complete": false,
+  "real_environment_accepted": false,
+  "customer_enabled": false,
+  "additional_deployment": false,
+  "existing_AGENTS_unchanged": true,
+  "evidence": {
+    "tap": "test-results/web-pregrant-final.tap",
+    "runtime": "test-results/web-pregrant-runtime.json",
+    "syntax": "test-results/web-pregrant-check.txt",
+    "candidate": "test-results/web-pregrant-candidate.json",
+    "decision": "docs/decisions/0005-support-local-consent.md"
+  },
+  "implemented": [
+    "Saved admit request identity and exact canonical ACK are required; planned or unknown receipt is insufficient",
+    "Only grant-null, revision-zero locally_admitted/canceled/expired pregrant records without any report row",
+    "Same current credential/device/key/realm/tenant/full scope before, during and after audit commit; consumed status remains supported",
+    "Unchanged request and metadata response; report:null is not execution failure or proof of non-execution"
+  ],
+  "validation_limits": [
+    "Central synthetic metadata recovery only; no Mac durable receipt, active-slot resolution, runner or real activation was exercised.",
+    "Local durable not-started evidence plus central canceled/expired are both required to finish an unstarted receipt.",
+    "Consumed/running/unknown are not automatically released and no grant redispatch or new-ID rerun was introduced.",
+    "Control schema/OpenAPI description digests changed; old 344/374 snapshots remain historical evidence."
+  ]
+}

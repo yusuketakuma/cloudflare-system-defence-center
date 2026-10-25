@@ -1,0 +1,128 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "System Defense Center R4b Restart Registration Read API",
+    "version": "0.1.0-draft",
+    "description": "Central-only R4b registration read contract candidate; not deployment, customer enablement, real service registration, origin/pin provisioning or Mac acceptance. Existing R4a and R4b restart routes, records and pins are unchanged. POST strict UTF-8 ASCII JSON, identity encoding, depth<=8, raw<=16384 bytes, fixed HTTPS SUPPORT_HOST, exact path, no query, redirect or proxy, TLS verification and no-store. Existing SDC-HMAC-v1 device authentication applies; it is an authenticated response from an already authentically configured origin, not a new signing capability, and needs no restart signing key. The client never self-adopts a received origin or pin. Each read rechecks current device/key/claim, tenant/realm, current case, assignee, central approver, saved local case receipt ID+epoch and active registration in one atomic commit. Readable before the first inspection. Successful reads count per device per UTC day at most 60 in admission_usage with resource='restart-registration:'+device_id; heartbeat and fleet counters are unchanged, and an identical body resent is a new read. Issues no business receipt, operation, grant, inspection or pin. Fetch only on explicit initial setup, never by periodic poll; unknown ACK retries the same body with new HMAC nonce/time at most 3 times, and stops on expiry, revocation or 409. Success never auto-migrates expected values: compare with the saved R4a case baseline and local service, then fix the registration baseline."
+  },
+  "paths": {
+    "/v2/support/restarts/services/read": {
+      "post": {
+        "operationId": "RegistrationRead",
+        "summary": "RegistrationRead",
+        "description": "Return the current active registration for the exact case and saved local case receipt. Missing, expired, revoked registration or receipt mismatch is 403 SCOPE_DENIED; commit conflict or quota limit is 409 STATE_CONFLICT; general body errors are 400; authentication 401/403; outage 503.",
+        "servers": [
+          {
+            "url": "https://support.invalid",
+            "description": "Synthetic placeholder for preapproved exact SUPPORT_HOST, not dynamic discovery."
+          }
+        ],
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCNonce"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/support/restart-registration.schema.json#/$defs/ReadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/RegistrationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/RegistrationError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RegistrationError"
+          },
+          "409": {
+            "$ref": "#/components/responses/RegistrationError"
+          },
+          "413": {
+            "$ref": "#/components/responses/RegistrationError"
+          },
+          "415": {
+            "$ref": "#/components/responses/RegistrationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RegistrationError"
+          },
+          "503": {
+            "$ref": "#/components/responses/RegistrationError"
+          },
+          "200": {
+            "$ref": "#/components/responses/RegistrationReadSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-runtime-source": "fleet/support/restarts.js",
+        "x-max-retries": 3
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "DeviceHMAC": {
+        "$ref": "restart-openapi.yaml#/components/securitySchemes/DeviceHMAC"
+      }
+    },
+    "responses": {
+      "RegistrationError": {
+        "description": "Fixed error code and request ID; no raw values.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-registration.schema.json#/$defs/ErrorResponse"
+            }
+          }
+        }
+      },
+      "RegistrationReadSuccess": {
+        "description": "Closed data plus request_id; pure shape is not authorization or execution evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/support/restart-registration.schema.json#/$defs/ReadResponse"
+            }
+          }
+        }
+      }
+    }
+  }
+}

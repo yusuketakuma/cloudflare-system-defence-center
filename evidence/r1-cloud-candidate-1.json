@@ -1,0 +1,89 @@
+{
+  "origin": "new-synthetic-implementation",
+  "files": [
+    {
+      "path": "contracts/fleet/README.md",
+      "sha256": "b9651de81469f86ed2160bbe86616863f8cdbd2ebed220ef44914809f0015540"
+    },
+    {
+      "path": "contracts/fleet/hmac-vectors.json",
+      "sha256": "0ddf7514e7244e677188bdf0150a4a3af419f26f16b1b3b3239514de2506525a"
+    },
+    {
+      "path": "docs/design/r1-protocol.md",
+      "sha256": "8e54fa1c798d84860db872ea1ddbcd86a2cfde2e0ba461bc2eeef2486932e9b6"
+    },
+    {
+      "path": "fleet/access.js",
+      "sha256": "f017b2600a176b0ac94b3d00daafff52a7ff87786053d27514b5147ad05f38d4"
+    },
+    {
+      "path": "fleet/console.js",
+      "sha256": "bf8f6816a1fc8aa1d08d4d5a4f071b9decbe505efb894e68cea1c2d920bfdb9e"
+    },
+    {
+      "path": "fleet/console.wrangler.example.jsonc",
+      "sha256": "c5cb29485093ea46ecfb6690012030cd6fad030ae2ec9a58fc6ebb3d063bafce"
+    },
+    {
+      "path": "fleet/crypto.js",
+      "sha256": "0ab3f98b06b6e6c7460a11b0f7f5ad58f38aa09808b342626b0e721f50aaf033"
+    },
+    {
+      "path": "fleet/ingest.js",
+      "sha256": "82e243e5f0846bf048327c5e141fcd12913efd79ebed09a8d8a5c4f6504c1e13"
+    },
+    {
+      "path": "fleet/ingest.wrangler.example.jsonc",
+      "sha256": "58a568bbc5c88cfe85caaac86c67a7f40d51ae471518f9dcc02835c1cae7c0f7"
+    },
+    {
+      "path": "fleet/migrations/0001_fleet.sql",
+      "sha256": "588b9304477c53c8a6ff43b5595659e5678630f438b9346a755ef9145c4e0934"
+    },
+    {
+      "path": "fleet/migrations/0002_request_limits.sql",
+      "sha256": "d66d000dde2fb621aa435039dc2200822f6f1d47ae5e78f6b1dea9d1d1f6f69c"
+    },
+    {
+      "path": "fleet/migrations/0003_observation_axes.sql",
+      "sha256": "66438c0ad4efe9d3085651e22156574ab4cb35dee1d91d879799607f42b96506"
+    },
+    {
+      "path": "fleet/repository.js",
+      "sha256": "136e138df50b8429f4879b397a0724ae70f8407640c498a37d96a934b496eb62"
+    },
+    {
+      "path": "package.json",
+      "sha256": "a3cb3a9f4853ba341dfde7b0232cc950a6a7aec234941cc14694a5a693592f38"
+    },
+    {
+      "path": "src/security.js",
+      "sha256": "d5f6007b5b0dc87abee6b483a4a689ebf284a764a4a403fdd80bcbf8ce050928"
+    },
+    {
+      "path": "test/console.test.js",
+      "sha256": "98af5e9e4c9eb4eb9d5981bf5db297a5eb633e01c85ad21ea39059212edead6b"
+    },
+    {
+      "path": "test/fleet.test.js",
+      "sha256": "9a13a148722f435530e1d3cabee922a4fcc0a9ca94e68fafdb133f1d2a5ba037"
+    },
+    {
+      "path": "test/run_sandbox.py",
+      "sha256": "0cb072f10ff4893daa3c2063751220ae73f0968a3cd22c744ff1beba7137de45"
+    },
+    {
+      "path": "test/support.js",
+      "sha256": "318dc28e4623fc53e0d0e529d2e4d4039e5199f085f631133d4741a7e380797f"
+    }
+  ],
+  "tree_sha256": "3382cd2c4952f7ccab91cd9a828fc943ee0fa6373f1e404eb977c910eaf04c85",
+  "tests": {
+    "passed": 84,
+    "failed": 0,
+    "skipped": 0
+  },
+  "independent_review": "pending",
+  "real_environment_accepted": false
+}

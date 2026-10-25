@@ -1,0 +1,10 @@
+{
+  "stage": "R3",
+  "scope": "central tenancy/lifecycle/notification integration",
+  "result": "docs/release/r3-results.json",
+  "tree_sha256": "1bdb6e773ce682ac90cdb60fd4d03558a61b9b6d26904a5ef3a2e204d9ccf7af",
+  "passed": 234,
+  "failed": 0,
+  "skipped": 0,
+  "real_d1_migration": false
+}

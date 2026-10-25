@@ -1,0 +1,474 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "Authenticated initial provision API",
+    "version": "0.1.0-draft",
+    "description": "Independent opt-in initial public configuration only; not deployment, real trust establishment, customer enablement, a new signature purpose or an execution grant. PROVISION_ENABLED=true requires strict configured policy and current provision_authority hash/revision in an initialized nonlegacy realm. POST strict UTF-8 JSON, identity encoding, no BOM/duplicate/unknown fields, depth<=8, raw<=16384 bytes, fixed HTTPS host and exact path, no query/redirect/proxy, TLS verification, no-store. Admin: verified Access JWT + current fleet.manage + self operator_owner or customer tenant_admin + CSRF and exact Origin; support_operator/auditor cannot distribute trust. Device: existing SDC-HMAC-v1 current device/key/claim; monitor is issued with no device, then only the device actually activated by that exact enrollment may ACK. Every atomic commit rechecks current realm/policy/contract/actor/installation/enrollment/device/head/expiry/quota and saves immutable receipt/audit. Same ID+same raw hash replays immutable data with fresh current authorization; changed raw hash is 409. Fresh read/status must not replay stale authorization. Issue quota installation/day10; read/status root/profile/day60; ACK/revoke root/profile/day10; global admission applies, heartbeat/fleet budgets unchanged, identical receipt replay does not increment dedicated successes. Quotas are not spending limits. Root UUID is not a path or physical identity. An independently authenticated Console shows exact root and canonical bundle SHA256; JSON self-assertion, HTTPS shape or status alone never creates/updates trust. Current read returns the bundle, other states null; device status returns metadata only. Import<=30min (monitor<=token deadline), authority<=30days and shortest selected pin, ACK applied_at bound to issuance/import/now+5min. Existing R1/R4 wire and maximum 30-second in-flight grants unchanged. Restoration requires external REALM_EPOCH and independent revocation baseline; unknown restoration ledger holds issuance/import."
+  },
+  "paths": {
+    "/admin/v1/provisioning/issue": {
+      "post": {
+        "operationId": "ProvisionIssue",
+        "summary": "Provision Issue",
+        "description": "Self route or the same path under the current customer installation prefix; currently scoped fleet.manage plus owner/tenant_admin is required. CSRF belongs to common HTTP layer only; immutable request hash uses the original raw body including csrf. No caller-selected URL, pin, kid, issuer, audience, period or arbitrary type. Initial issuance returns 201; the same saved issue_id and exact raw request replay returns 200 with the same immutable IssueResponse after current authority checks.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for the approved exact CONSOLE_HOST."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/provision/provision.schema.json#/$defs/IssueAdminRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "201": {
+            "$ref": "#/components/responses/IssueSuccess"
+          },
+          "200": {
+            "$ref": "#/components/responses/IssueSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-json-max-depth": 8,
+        "x-runtime-source": "fleet/provision.js"
+      }
+    },
+    "/admin/v1/provisioning/read": {
+      "post": {
+        "operationId": "ProvisionRead",
+        "summary": "Provision Read",
+        "description": "Self route or the same path under the current customer installation prefix; currently scoped fleet.manage plus owner/tenant_admin is required. CSRF belongs to common HTTP layer only; immutable request hash uses the original raw body including csrf. Read exports bytes only for current authority; status/revoke state is fresh.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for the approved exact CONSOLE_HOST."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/provision/provision.schema.json#/$defs/ReadAdminRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "200": {
+            "$ref": "#/components/responses/ReadSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-json-max-depth": 8,
+        "x-runtime-source": "fleet/provision.js"
+      }
+    },
+    "/admin/v1/provisioning/revoke": {
+      "post": {
+        "operationId": "ProvisionRevoke",
+        "summary": "Provision Revoke",
+        "description": "Self route or the same path under the current customer installation prefix; currently scoped fleet.manage plus owner/tenant_admin is required. CSRF belongs to common HTTP layer only; immutable request hash uses the original raw body including csrf. No caller-selected URL, pin, kid, issuer, audience, period or arbitrary type.",
+        "servers": [
+          {
+            "url": "https://console.invalid",
+            "description": "Synthetic placeholder for the approved exact CONSOLE_HOST."
+          }
+        ],
+        "security": [
+          {
+            "AccessJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/provision/provision.schema.json#/$defs/RevokeAdminRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "200": {
+            "$ref": "#/components/responses/RevokeSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-json-max-depth": 8,
+        "x-runtime-source": "fleet/provision.js"
+      }
+    },
+    "/v2/provisioning/status": {
+      "post": {
+        "operationId": "ProvisionStatus",
+        "summary": "Provision Status",
+        "description": "Existing HMAC binds the exact POST path and raw bytes; current primary device/key/claim and the issuance-bound enrollment/device are required. No caller-selected URL, pin, kid, issuer, audience, period or arbitrary type.",
+        "servers": [
+          {
+            "url": "https://ingest.invalid",
+            "description": "Synthetic placeholder for the approved exact INGEST_HOST."
+          }
+        ],
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCNonce"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/provision/provision.schema.json#/$defs/StatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "200": {
+            "$ref": "#/components/responses/StatusSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-json-max-depth": 8,
+        "x-runtime-source": "fleet/provision.js"
+      }
+    },
+    "/v2/provisioning/ack": {
+      "post": {
+        "operationId": "ProvisionAck",
+        "summary": "Provision Ack",
+        "description": "Existing HMAC binds the exact POST path and raw bytes; current primary device/key/claim and the issuance-bound enrollment/device are required. No caller-selected URL, pin, kid, issuer, audience, period or arbitrary type.",
+        "servers": [
+          {
+            "url": "https://ingest.invalid",
+            "description": "Synthetic placeholder for the approved exact INGEST_HOST."
+          }
+        ],
+        "security": [
+          {
+            "DeviceHMAC": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCDevice"
+          },
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCKeyID"
+          },
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCTime"
+          },
+          {
+            "$ref": "restart-openapi.yaml#/components/parameters/XSDCNonce"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../contracts/provision/provision.schema.json#/$defs/AckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "413": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "415": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProvisionError"
+          },
+          "200": {
+            "$ref": "#/components/responses/AckSuccess"
+          }
+        },
+        "x-max-raw-bytes": 16384,
+        "x-json-max-depth": 8,
+        "x-runtime-source": "fleet/provision.js"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "AccessJWT": {
+        "$ref": "restart-openapi.yaml#/components/securitySchemes/AccessJWT"
+      },
+      "DeviceHMAC": {
+        "$ref": "restart-openapi.yaml#/components/securitySchemes/DeviceHMAC"
+      }
+    },
+    "responses": {
+      "ProvisionError": {
+        "description": "Fixed code/request_id only: 400 shape/JSON; 401 current authentication; 403 scope/disabled including indistinguishable unknown/foreign ID; 409 immutable ID/CAS/revoked/expired/dedicated quota; 413/415 common body; 429 common admission; 503 unavailable policy/storage.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/provision/provision.schema.json#/$defs/ErrorResponse"
+            }
+          }
+        }
+      },
+      "IssueSuccess": {
+        "description": "Initial issuance 201; identical saved issue replay 200. Both use the same closed IssueResponse and HTTP-only request_id; replay never extends immutable bundle lifetime or dedicated success count.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/provision/provision.schema.json#/$defs/IssueResponse"
+            }
+          }
+        }
+      },
+      "ReadSuccess": {
+        "description": "Closed handler data plus HTTP-only request_id; pure shape is not authorization or physical application evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/provision/provision.schema.json#/$defs/ReadResponse"
+            }
+          }
+        }
+      },
+      "RevokeSuccess": {
+        "description": "Closed handler data plus HTTP-only request_id; pure shape is not authorization or physical application evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/provision/provision.schema.json#/$defs/RevokeResponse"
+            }
+          }
+        }
+      },
+      "StatusSuccess": {
+        "description": "Closed handler data plus HTTP-only request_id; pure shape is not authorization or physical application evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/provision/provision.schema.json#/$defs/StatusResponse"
+            }
+          }
+        }
+      },
+      "AckSuccess": {
+        "description": "Closed handler data plus HTTP-only request_id; pure shape is not authorization or physical application evidence.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "../../contracts/provision/provision.schema.json#/$defs/AckResponse"
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-max-raw-bytes": 16384,
+  "x-json-max-depth": 8,
+  "x-customer-admin-prefix": "/tenants/{tenant}/{installation}"
+}

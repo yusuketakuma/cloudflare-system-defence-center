@@ -1,0 +1,85 @@
+{
+ "schema_version": "sdc.release-results.v1",
+ "stage": "R5a-real-D1",
+ "task": "CSDC-R5A-REAL-D1-20261025",
+ "verifier": "Claude",
+ "recorded_at": "2026-10-25T02:33:28Z",
+ "result": "blocked_migration_0005_not_authorized_on_d1",
+ "target": {
+  "database": "sdc-fleet-self-test",
+  "uuid": "19bfc855-9d32-4f66-b030-1dbfbd4a0e27",
+  "region": "APAC",
+  "config": "fleet/deploy/d1-self-test.jsonc",
+  "approval": "same-tab user instruction 2026-10-25 (direct Cloudflare test; existing sdc-fleet-self-test chosen)"
+ },
+ "plan": "docs/design/r5a-real-d1-plan.md",
+ "preflight": "test-results/r5a-real-d1-preflight/",
+ "pre_run_checks": {
+  "hash_recheck": "test-results/r5a-real-d1/hash-recheck.json (20/20 match)",
+  "migrations_dir": "test-results/r5a-real-d1/migrations-dir-before.txt (18 files, none after 0018)",
+  "pending_before": "test-results/r5a-real-d1/migrations-list-before.txt (exactly 0004..0018)"
+ },
+ "apply": {
+  "command": "wrangler d1 migrations apply sdc-fleet-self-test --remote -c fleet/deploy/d1-self-test.jsonc (wrangler 4.151.3, non-interactive, once)",
+  "started_at": "2026-10-25T02:33:26Z",
+  "finished_at": "2026-10-25T02:33:28Z",
+  "exit_code": 1,
+  "output": "test-results/r5a-real-d1/apply-output.txt",
+  "applied": [
+   "0004_inventory.sql"
+  ],
+  "failed": "0005_tenancy.sql: not authorized: SQLITE_AUTH [code: 7500] (rolled back)",
+  "not_applied": [
+   "0005",
+   "0006",
+   "0007",
+   "0008",
+   "0009",
+   "0010",
+   "0011",
+   "0012",
+   "0013",
+   "0014",
+   "0015",
+   "0016",
+   "0017",
+   "0018"
+  ],
+  "retried": false
+ },
+ "post_state": {
+  "d1_migrations": [
+   "0001_fleet.sql",
+   "0002_request_limits.sql",
+   "0003_observation_axes.sql",
+   "0004_inventory.sql"
+  ],
+  "migrations_list": "test-results/r5a-real-d1/migrations-list-after.txt",
+  "sqlite_master": "test-results/r5a-real-d1/sqlite-master-after-raw.json",
+  "residue": "no _sdc_0005_* temporary tables; tenants/installations/admin_memberships present; 0004 added intelligence_status, inventory_pages, inventory_policies, inventory_snapshots, vulnerability_findings and index inventory_latest"
+ },
+ "diagnosis": {
+  "evidence": "test-results/r5a-real-d1/diagnosis-readonly.txt (read-only queries)",
+  "pragma_foreign_keys": "authorized",
+  "pragma_foreign_key_check": "authorized",
+  "pragma_foreign_key_list(literal table)": "authorized",
+  "pragma_foreign_key_list(m.name) correlated over sqlite_master": "SQLITE_AUTH (7500)",
+  "cause": "the 0005_tenancy.sql precondition assert (lines 8-9) calls pragma_foreign_key_list(m.name) correlated with sqlite_master, which D1 does not authorize; the 0005 file is refused and rolled back"
+ },
+ "probe": {
+  "executed": false,
+  "reason": "0018 not applied; plan §3 stop rule",
+  "remote_proxy_started": false
+ },
+ "workerd_leftover": "none observed (pgrep)",
+ "slot": "csdc-r5a-real-d1 acquired and released",
+ "not_done": [
+  "0005..0018 apply",
+  "P1..P4 probes (32-step batch, bind limit, packed json_each currentIs/selectionIs)",
+  "R1 self-test Worker behaviour on the new schema"
+ ],
+ "next_decision": "0005 is an accepted historical migration; changing it or adding a D1-compatible replacement needs a root/user decision. No automatic restore/reset; the pre-run Time Travel bookmark is in test-results/r5a-real-d1-preflight/time-travel-before.json.",
+ "r5a_central_accepted_scope_changed": false,
+ "production_ready": false,
+ "customer_update_enabled": false
+}

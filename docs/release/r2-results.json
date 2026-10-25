@@ -1,0 +1,87 @@
+{
+  "recorded_at": "2026-10-23T05:55:56.629758+00:00",
+  "stage": "R2",
+  "implementation": "local_implemented",
+  "acceptance": "synthetic_passed_for_development",
+  "central": {
+    "kind": "R2 fixed central source after integration review fixes",
+    "source_sha256": {
+      "contracts/fleet/hmac-vectors.json": "0ddf7514e7244e677188bdf0150a4a3af419f26f16b1b3b3239514de2506525a",
+      "contracts/fleet/inventory-vector.json": "4ddf61ac0e54ad8186dd9f2ae097198c45b069e1752936516e24c821ef2a20bd",
+      "contracts/fleet/inventory.schema.json": "fc8fd15b54aff130081bda0be9f9e2b58f2cd92ead0e6d4fbbc8e67b489c34a2",
+      "fleet/access.js": "0ead40ab1a8cdae94a951f0cc7f59bad34cc6d130f24ff4f7e26771b7d067c66",
+      "fleet/console.js": "676986ae6fd76c8326df725b0816e4cf0c2ab778676adb5c4dc829057109029a",
+      "fleet/crypto.js": "b488947516960e9d75819e13bb6d42060f1c08e6e0784cfea711f42c218da5e5",
+      "fleet/deploy/.wrangler/cache/wrangler-account.json": "27b8cd7d6149c82e333f35e84c46af419ecf596fb81f6b33f685b52bbd664ae5",
+      "fleet/deploy/pr06-candidate-20261023.json": "9f2d1edc1c2ddf6e9bcf80c4b86f130c25dd004bc698c4a1ac01b57727bb6844",
+      "fleet/detection.js": "ffec4c4c3a78930539e2fd4e215b1a1ef58237fa8b34f9d44a9951c4e02c5ba8",
+      "fleet/ingest.js": "b4cd430bccd8a19ec9acc19ebb6fda44d49ae275e4bf80e8c130a9b1812d0b5a",
+      "fleet/intelligence.js": "939442dafed4d288675affa9a49730b56583fc960c55edfce721b0329c35a689",
+      "fleet/inventory.js": "76125f4ded6ca2d8029f1efac936d4415cfb25b67f830051cbb9f115fe8f39a0",
+      "fleet/migrations/0001_fleet.sql": "588b9304477c53c8a6ff43b5595659e5678630f438b9346a755ef9145c4e0934",
+      "fleet/migrations/0002_request_limits.sql": "d66d000dde2fb621aa435039dc2200822f6f1d47ae5e78f6b1dea9d1d1f6f69c",
+      "fleet/migrations/0003_observation_axes.sql": "66438c0ad4efe9d3085651e22156574ab4cb35dee1d91d879799607f42b96506",
+      "fleet/migrations/0004_inventory.sql": "0f4bf1d3ef38767cecc5f279bb81c9baeb85a9fd7cde4415ab11e8b74367f832",
+      "fleet/repository.js": "d4be32d7a9740f46e3f1bb3a4b9d1a88d3c70272e5cccb51bb3e989e659e7b49",
+      "test/console.test.js": "43b782f724a1ccceb757fa0b953a6e29853af0a9b002affff68dbab04a2b6a90",
+      "test/contracts.test.js": "1b48e4d5272f7afc2d6687e9b50f9a3734b6d6fef10a437a820b2f7350c99c80",
+      "test/crypto.test.js": "e71b1ee583385cfcb69ece9fd3e26c9b985a07dd5e2459747409438e97230d9e",
+      "test/detection.test.js": "29c157a7d50de33c754ad893f7906094bbedddb1ce71e6e1aabe7d83cf80f9e1",
+      "test/fleet.test.js": "cf964f15863dfba0ae1854637c8b2c9ae3d079ed18a832c62be76d3405536113",
+      "test/intelligence.test.js": "00ab739548cc703c6776d8462ef41eb3b18f68506781b00286d07707a27c7fe4",
+      "test/inventory.test.js": "962a4785eb292683b02e235b632e0a738bae1d0e57950c0b2b5f63da7800912e",
+      "test/safety.test.js": "453e10e38f314e1ed442696ed6558e4c247bc40ebbf9b3d24eee8b88c4f0e669",
+      "test/support.js": "d29bcf2d060dc744927762719cada2699865e0e777e3ddd852c377affe089d68"
+    },
+    "central_tests": {
+      "passed": 137,
+      "failed": 0,
+      "skipped": 0,
+      "runner": "python3 test/run_sandbox.py",
+      "runtime": "Node 22.16.0 pinned offline Docker",
+      "first_integration_passed": 133,
+      "final_after_review_and_last_changes": 137
+    },
+    "live_deployed": false,
+    "mcs_tests": "pending"
+  },
+  "connector_evidence": "docs/release/r2-inventory-results.json",
+  "connector_evidence_sha256": "b934976e91bd87ef2f05a221e3d26599956412f4d3c14dd17e0a63b189779eed",
+  "connector_tests": {
+    "passed": 162,
+    "failed": 0,
+    "skipped": 0,
+    "python": "3.14.9",
+    "pytest": "9.1.1",
+    "runner": "scripts/run_tests.sh",
+    "isolation": "temporary HOME, env -i, MCS_TEST_SANDBOX=1, fully synthetic tests",
+    "evidence": "test-results/r2-mcs-integration.txt",
+    "evidence_sha256": "f7832f5d7eb77d4361d1ad1632885daa60edf5ab1f59650ff6be833e5cc59913"
+  },
+  "integration_review": {
+    "scope": "one read-only pass of central integration authored by a different internal agent; parent inspected Connector wire integration",
+    "medium_findings_fixed": [
+      "Abandoned reservations and old policy cannot permanently consume receiving slots",
+      "Findings retain their original inventory relation and never appear current/fresh before reassessment",
+      "Duplicate inventory requests have an independent atomic daily admission budget",
+      "Connector success DTO matches the actual request_id-bearing central response",
+      "Collection failure backoff cannot be bypassed by known configuration change"
+    ],
+    "claim": "not a third-party security audit"
+  },
+  "verification": {
+    "central_source_hashes_unchanged_after_final_suite": true,
+    "shared_python_js_vector_identical": true,
+    "source_and_runtime_recorded": true
+  },
+  "not_performed": [
+    "Real OSV/KEV feed acceptance",
+    "Additional Cloudflare migration/deployment",
+    "Customer activation",
+    "Full MCS suite or real Hermes SDK CI",
+    "R1 remaining real-machine performance and failure scenarios"
+  ],
+  "enabled": false,
+  "r3_local_implementation_may_proceed": true,
+  "full_v2_0_v2_1_complete": false
+}

@@ -1,0 +1,82 @@
+{
+  "recorded_at": "2026-10-24T06:31:13.462906+00:00",
+  "task": "CSDC-R4C2-CONTRACT-VERIFY-20261024",
+  "scope": "R4c-2 contract components only (config wire records/validators and dedicated PS256 config signature family); synthetic local verification. No API, migration 0017, Console, product owner, keys, deployment or device.",
+  "decision": "docs/decisions/0014-r4c-configuration-local-integration.md",
+  "design": "docs/design/r4c-configuration.md",
+  "files_sha256": {
+    "fleet/support/config-wire.js": "5348fa226496c410872b2967fe8c01ed8908966faf1c976f68154aaa95f57f64",
+    "contracts/support/config-wire.schema.json": "43fd89265867d093a6e324de151051956518e82e1ed0e92c75014eb77378894b",
+    "contracts/support/config-wire-vectors.json": "83db5bed614a8225fd9d586683dd30e9a8946e00a94c29943166092efaa9e8ad",
+    "test/support-config-wire.test.js": "3f2656348efd2d9a3fe51b925f29c493347a5973c1c2521b8511764e7d706f48",
+    "fleet/support/config-signatures.js": "7ce48b1cc6144bc8423baef5c73fe4bebd158a4f927e9ded416cfcb953262307",
+    "contracts/support/config-signature-vectors.json": "4a45c6d0045c59f5d03235e6096bcbf865aa9efb09ec57714373eb3452aa86d0",
+    "test/support-config-signatures.test.js": "9a2eaf50d4664370beb1215a97da559c653aa19ef0ccee43ed97622de3095bbe",
+    "docs/decisions/0014-r4c-configuration-local-integration.md": "fbfb58d02d5c7e30fe3887afb5589e5e7dbc070ad962f75a52e5b7c7a9740293",
+    "docs/design/r4c-configuration.md": "8ad2ef9a719e8ac02f89a23c93a41e80b06af2a7b6946765fc9fe4baff19170f"
+  },
+  "reviews": {
+    "design_review": "root (required), with CLARIFY and DEADLINE fixes",
+    "wire_review": "root; W1-W4 fixed in WIRE-FIX by root",
+    "wire_fix_review": "Claude independent read-only: no required finding",
+    "signature_review": "Claude independent read-only: no required finding (S1/S2 withdrawn)",
+    "coderabbit": {
+      "rounds": 2,
+      "initial": "9/9 completed, minor2 fixed",
+      "final": "9/9 completed exit0, finding1 (document status) fixed document-only",
+      "third_round": false,
+      "native_extra": "preview validity before approval: red1 -> green1 (test-results/r4c2-temporal-review-note.json)",
+      "dispositions": "test-results/r4c2-contract-review-20261024/dispositions.json"
+    }
+  },
+  "tests": {
+    "command": [
+      "python3",
+      "test/run_sandbox.py"
+    ],
+    "tap": "test-results/r4c2-contract-final.tap",
+    "tests": 793,
+    "passed": 793,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "baseline": 763,
+    "added": 30,
+    "exit": "test-results/r4c2-contract-final-exit.txt",
+    "runtime": "test-results/r4c2-contract-final-runtime.json"
+  },
+  "fixed_source": {
+    "before": "test-results/r4c2-contract-before-source.json",
+    "after": "test-results/r4c2-contract-after-source.json",
+    "file_count": 169,
+    "tree_sha256": "709f46ced694416a6febe14b8017233498cd000dccabc560ba32b219bbe5d433",
+    "unchanged_before_after": true,
+    "R4c_1_161_baseline_unchanged": true,
+    "baseline_notice": "The unchanged 169-path manifests describe test time. Currently the prior 161-file baseline differs only in package.json scripts.check; both Python harness files and all target code remain unchanged."
+  },
+  "package_check": "npm run check succeeded with config-wire.js and config-signatures.js included. The scripts.check entry was extended after the suite. package.json IS copied into the sandbox separately from source_files(); all its other fields are unchanged, and the runner invokes node --test directly, so this check-only edit does not change the accepted test behavior.",
+  "registered": false,
+  "not_accepted": [
+    "central API/DDL 0017/Console (R4c-2 CENTRAL not started)",
+    "MCS support-poll owner, revision and lock facts (query 9b8deb8d unanswered)",
+    "owner registration policy",
+    "authentic config pin distribution",
+    "product apply/restore implementation",
+    "device acceptance, customer enablement"
+  ],
+  "post_verification_adjustments": {
+    "paths": [
+      "docs/design/r4c-configuration.md",
+      "package.json"
+    ],
+    "package_only_field": "scripts.check",
+    "other_package_fields_unchanged": true,
+    "runner_copies_package": true,
+    "runner_test_command": "node --test (explicit; npm scripts are not invoked)",
+    "current_source": "test-results/r4c2-contract-current-source.json",
+    "current_tree_sha256": "b842879c929eea2c3a8686603c7e3ebe9be4692f5c609b7bc41750132c1ae364",
+    "target_code_unchanged": true,
+    "suite_rerun_required": false,
+    "reason": "Only syntax-check selection and document acceptance status changed after the successful run; module type and test/runtime dependencies are unchanged."
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "recorded_on": "2026-10-23",
+  "implementation_origin": "newly_authored_from_specification",
+  "authorization": "User explicitly requested creation of the missing implementation and supporting artifacts.",
+  "specification": {
+    "path": "docs/specs/implementation-v2.0.md",
+    "sha256": "f7fbbc17fe0607efd28f6ae6262e13f5f0b5b4620b08af076db487c8176cbccd",
+    "bytes": 78113
+  },
+  "unavailable_originals": [
+    {
+      "name": "cf-autodefense-mvp.zip",
+      "sha256": null,
+      "status": "not_provided"
+    },
+    {
+      "name": "cf-ad-review.zip",
+      "sha256": null,
+      "status": "not_provided"
+    },
+    {
+      "name": "evidence/baseline.json",
+      "sha256": null,
+      "status": "not_provided"
+    },
+    {
+      "name": "acceptance-tests.json",
+      "sha256": null,
+      "status": "not_provided"
+    },
+    {
+      "name": "review-findings.json",
+      "sha256": null,
+      "status": "not_provided"
+    },
+    {
+      "name": "contracts/",
+      "sha256": null,
+      "status": "not_provided"
+    }
+  ],
+  "historical_claims": {
+    "original_11_tests_reproduced": false,
+    "original_6_failures_reproduced": false,
+    "v1_wire_compatibility_verified": false
+  },
+  "release_state": {
+    "R0": {
+      "implementation_complete": true,
+      "synthetic_tested": true,
+      "independent_reviewed": true,
+      "real_environment_accepted": false,
+      "enabled": false,
+      "accepted_local_synthetic": true
+    },
+    "R1": {
+      "implementation_complete": true,
+      "synthetic_tested": true,
+      "independent_reviewed": true,
+      "real_environment_accepted": false,
+      "enabled": false,
+      "accepted_local_synthetic": true,
+      "tested_scope": {
+        "cloud": 89,
+        "Mac_related": 77,
+        "observer_unit": 4,
+        "Mac_related_note": "77 belongs to the retained pre-deployment candidate; later UA correction and validation are recorded in r1-pr06-deploy.md"
+      },
+      "review_scope": "initial, deltas, targeted recovery and PR06 deployment delta; narrow reviewer-proposed process attention fix parent regression verified",
+      "self_test_running": true,
+      "deployed_to_self_test": true,
+      "real_environment_evidence": "docs/release/r1-pr06-results.md"
+    }
+  },
+  "new_baseline": {
+    "path": "evidence/baseline.json",
+    "tree_sha256": "55b1a229de9c9324a8d99ee6ff7d1e71ac414a0b2f79edde2d861887c905d7d4",
+    "synthetic_tests": 49,
+    "historical_equivalence": false
+  },
+  "current_candidate": {
+    "path": "evidence/r0-candidate-2.json",
+    "tree_sha256": "04710e5bbc2f3ed9c7f43fe8de4963f08275c5537c89939a2d7c101201d533cd",
+    "synthetic_tests": 55,
+    "historical_candidate_before_PR06_redirect_fix": true
+  },
+  "current_candidates": {
+    "R0_and_R1_cloud": "fleet/deploy/pr06-candidate-20261023.json",
+    "R1_Mac_source_hashes": "fleet/deploy/pr06-candidate-20261023.json",
+    "self_test_environment": "docs/release/r1-pr06-environment.json",
+    "observation": "docs/release/r1-pr06-load.json"
+  },
+  "MVP_release_ready": false,
+  "next_gate": "PR06 completion: formal environment prerequisites, resource/business performance, failure isolation, key rotation/revocation and removal; no R2/R3 activation",
+  "historical_candidates": {
+    "R0": "evidence/r0-candidate-2.json",
+    "R1_cloud": "evidence/r1-cloud-candidate-2.json",
+    "R1_Mac": "evidence/r1-mac-candidate-5.json",
+    "MCS_patch": "integrations/hermes-mcs/base.json"
+  }
+}
