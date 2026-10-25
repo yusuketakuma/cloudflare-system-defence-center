@@ -82,13 +82,13 @@ planは中央exact型で作り、`modes=[]`/`canary_stage=self_test`/blocker0を
 3. `run.lock`を次に取得する。待機中はgrantを要求せず、期限内に取れなければ副作用pipelineへ入らない。drainerからrun.lockを持ってupdate.lockを待つ新経路は作らない。
 4. 両lock下でT/R/H/I/F/J、repo identity、HEAD/clean/lock/schema、公開鍵・ローカル許可・現在provisionを再検査し、新しいStateとpreconditionsをスナップショットする。admit/grant requestのIDとbytesを固定する。HTTPは既存carrierの短い期限と全体budget内で1回ずつ送る。
 5. 署名済みgrantのoperation/payload/approval/receipt/admission/owner_generation、scope/全世代、plan、preflight_sha256/state_sha256、現在時刻/実施窓を照合する。直後に実状態を再検査する。署名検証中の失効やepoch変更も拒否する。ローカルが後から見た取消を無視しないが、中央のin-flight grantを瞬時に回収できるとも説明しない。
-6. RAM ownerを先に消費済みにしてから、同じgrant/operationのSPENTと自分のJを、`release-owner.json`の**一つのatomic publish**で耐久保存する。Jはunknownとして残す。保存成否が不明なら実行せず、次回はreconcile-only。保存済みgrantを再起動後に再生しない。
-7. 開始直前にも期限・HEAD/鍵・許可と、元のState witnessから変わってはいけないT/R/H/I/Fを照合する。消費前のstate hashは`J=null`のexact snapshotに固定されるため、SPENT保存後の自分のJを含む全Stateを再hashして比較しない。代わりに、そのJ/SPENTが同じ生存capability・operation・grantに一致することを確認する。確実に未開始のlive ownerで検査失敗なら、RAM continuationを失効させ、再使用を拒否するtombstoneと開始事実なしのfailed/outboxを耐久保存してから報告する。状態が元へ戻っても、遅着応答や重複要求で同grantを開始できない。crashでSPENTしか見えない場合には、未開始を推定しない。
-8. `start_receipt_id`とstarted境界を耐久保存してから、既存pipelineの実行部分へ入る。ここ以降は「更新適用を試みた」扱いで、backup・候補precheck・quiesce・Git objectの実repo取込み・mergeなどを行う。startedはmerge完了やprocess起動完了の証明ではない。
+6. publish直前に開始窓・現在性・残budgetを確認し、RAM continuationを先に消費済みにする。その後、同じgrant/operationのSPENT、自分のJ unknown、`start_receipt_id`/`started_at`を、既存`release_state._consume_and_start`の**一つのatomic publish**で耐久保存する。Sを外側で保持したまま同関数へ入らない。保存成否が不明なら実行せず、次回はreconcile-onlyとし、保存済みgrantを再起動後に再生しない。
+7. 正常publish後にも期限・HEAD/鍵・許可と、元のState witnessから変わってはいけないT/R/H/I/Fを照合する。消費前のstate hashは`J=null`のexact snapshotに固定されるため、自分のJを含む全Stateを再hashして比較しない。代わりに、J/SPENT/STARTEDが同じ生存owner・operation・grantに一致することを確認する。fsync中の期限越えや不確定な保存ではcoreへ入らず、保存済みSTARTEDを削除して未開始failedへ戻さない。
+8. 同一RAM capabilityのcore-entryを一回だけ消費し、同一`release_ref`を最初の旧journalから束縛して既存pipelineの実行部分へ入る。ここ以降は「更新適用を試みた」扱いで、backup・候補precheck・quiesce・Git objectの実repo取込み・mergeなどを行う。startedはmerge完了やprocess起動完了の証明ではなく、control storeと旧journalの二つの保存をatomicとも説明しない。
 9. 親は両lockを維持し、既存post-merge子へのrun.lock FD引渡し、セッション生成/timeout kill/reap、rollback・復元同意holdを保持する。新しい子がgrantをもう一度消費することはない。
 10. 副作用の後は実測結果を保存し、report outboxを固定する。HTTP送信のためにupdate/run lockを保持し続けず、保存してから解放する。status/reportの失敗は更新の再実行へ戻さない。
 
-共通pipelineの抽出は既存`bail`/rollback/consent_hold/delegated/finallyを含めて整合させ、外側wrapperだけで後付けしない。release経路のtarget_kindは新しい内部値とし、`local_candidate`のconfirm_human/reason制約やcommand_id重複防止を偽装して流用しない。tagの再解決やoriginへの別fetchで署名対象を置き換えない。
+接続は既存`_apply_pipeline`内の非公開capability接点から行い、`bail`/rollback/consent_hold/delegated/finallyを同じスコープに保つ。認可拒否はgeneric except→bailの外で完結させ、他操作のjournalへ触れない。借用時も実際のrun/update FDを保持し、そのframeで取得したFDだけをfinallyでcloseする。release経路のtarget_kindは新しい内部値とし、`local_candidate`のconfirm_human/reason制約やcommand_id重複防止を偽装して流用しない。tagの再解決やoriginへの別fetchで署名対象を置き換えない。
 
 私有capabilityは、ownerが発行した同じRAM object、固定引数、今回のdurable SPENT、消費済みcore-entry状態を照合する。FDのfstatや数値だけを認可証明にしない。借用coreはFDを再open/再lock/close/unlockせず、外側ownerだけが子の終了・reap後にrun→updateの順で一度解放する。別journalを検出して`recover_interrupted()`へ委譲する旧分岐はrelease経路に入れない。任意Pythonと同じOS権限で私有領域を改変できる相手まで、Pythonのprivate性で隔離できたとは呼ばない。
 
