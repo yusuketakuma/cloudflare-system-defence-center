@@ -24,6 +24,8 @@
 - `owners` の要素は `product/owner_id/owner_revision/owner_evidence_sha256`。productは `hermes-mcs`、owner_idは候補の固定値 `mcs.updater`、evidenceは製品所有者が確認した実装・受入資料のdigestで、実機attestationではない。
 - `device_registrations` の要素は `registration_id/product/tenant/installation/device_id/environment/claim_id/key_id/realm_epoch/policy_epoch/device_epoch/owner_id/owner_revision/capability_revision/verified_result_supported/device_evidence_sha256/not_before/expires_at`。同じdeviceの重複は禁止する。v1では `tenant` は `self` だけを許し（§1-5）、`verified_result_supported` は明示のbooleanとする（§6）。
 
+P2の初回受入profileでは、`owner_evidence_sha256` を独立受入した初回owner source manifest `H_root` の参照とする。同じ受入根拠を保持する間は固定し、現在sourceの `H_current` と混同しない。中央のvalidatorは引き続きopaque hashとして扱い、実機のsourceや後継資格を検証しない。製品が、同revision/profileの後継manifestを含む固定artifactのCore署名、実source、因果的完了とI/F/Jを照合する規範は [製品統合設計 §5.1](r5b-product-integration.md#51-provider-profileと後継sourceの初回受入規範) に定める。これは初回未受入profileの候補で、既存の登録実績を追加しない。evidenceを差し替えた場合、古いrootからの後継資格を自動継承しない。
+
 policyと専用pin集合のCJSON digest、signing kid、audience、固定Support/Console host、`REALM_EPOCH` を閉じたauthority-binding recordへ再hashする。新しい `release_apply_authority` の現在revision/hashと毎回照合する。管理HTTPに登録・鍵入力のAPIは増やさない。信頼済みローカル導入関数だけが、旧revision/hash・承認ID・単調増加する新revisionをCASする。`release_apply_authority_receipts` は承認IDとrealm/revisionの再利用を禁止する。これはR4c-2の `support_config_authority` と同じ方式を、release apply専用の表へ限定して使うものである。外部policyの差し替えだけ、またはDBの復元だけでは有効にならない。
 
 propose時に照合したauthority revision/hashとdevice registration IDを、operationの不変補助列へ固定する。approve以降の各CASは、現在のauthorityと元のrevision/hash・登録の一致を要求する。policyを差し替えたとき、旧提案を新policyへ自動で移さない。

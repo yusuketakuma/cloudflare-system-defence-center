@@ -59,7 +59,7 @@ Python側へR5aのstrict JSON/CJSON・prefix付きhash・Trust/Attestation/State
 
 証明の有効期間は発行から最大30秒で、公開pinと端末credentialの期限でも制限し、`registered` と `changed` では現在登録の期限も超えない。製品の時計の許容差は未来側1000msまでとし、受信時刻で期限を延長しない。登録の不存在・失効・期限切れ・変更は更新開始を許可しない。正常な証明も実行許可にはならず、製品は現在状態の再照合と別のgrantを必要とする。発行直後の中央失効を瞬時に検知できるとは扱わない。
 
-製品ownerは固定endpoint/path、本文、HMAC header、全体期限を作り、通信担当には固定した要求を渡す。応答は未信頼bytesとして検証する。scopeと毎回生成した照合IDに加え、ownerの受入済み全ソースhash、端末側の登録証拠hashをローカル値と比較する。端末側の証拠は `mcs.release.registration-evidence.v1`、bootstrap hash、monitor binding、support/monitor snapshot hash、owner evidence hash、device epochのcanonical JSONのSHA-256とする。monitor profileの世代更新でsnapshot hashが変われば端末側の登録証拠hashも変わるため、中央登録との再照合・再投入を必要とする。中央への実登録は別の有効化工程であり、この実装では投入しない。
+製品ownerは固定endpoint/path、本文、HMAC header、全体期限を作り、通信担当には固定した要求を渡す。応答は未信頼bytesとして検証する。scopeと毎回生成した照合IDに加え、初回に独立受入したowner source manifestのhash `H_root`、端末側の登録証拠hashをローカル値と比較する。現在sourceのhash `H_current` は別に検証し、登録証明が現在の導入コードを直接証明するとは扱わない。端末側の証拠は `mcs.release.registration-evidence.v1`、bootstrap hash、monitor binding、support/monitor snapshot hash、owner evidence hash、device epochのcanonical JSONのSHA-256とする。monitor profileの世代更新でsnapshot hashが変われば端末側の登録証拠hashも変わるため、中央登録との再照合・再投入を必要とする。中央への実登録は別の有効化工程であり、この実装では投入しない。
 
 ローカルbootstrapのサイズ上限は、既存operation pinsの16384 bytes、新しいregistration pinsの16384 bytes、固定metadataの4096 bytesを合わせて36864 bytesとする。bootstrapの読取りはrelease authority lockとmonitor lockを同じthreadで保持し、通常のcredential読取りを終えてから短いowner lockを取得する。これらの検査から実行capabilityは発行しない。実際の更新factoryへの接続と独立レビューはP2の未完了条件として残る。
 
@@ -74,6 +74,20 @@ Python側へR5aのstrict JSON/CJSON・prefix付きhash・Trust/Attestation/State
 H/bindingは認証した高いAttestationを観測した時点で耐久保存し、互換性・空き容量・artifactの失敗でも戻さない。Trust更新は旧・新thresholdを逐次検証し、Rやbindingを消さない。I/Fは実測した署名対象commit/lock/schemaとの一致が確認できた場合だけ進め、下位へ戻さない。起動・再接続の検証成功とは分離する。
 
 保存は既存Storeの上限8MiB以内。bindingやSPENT履歴を自動truncateして巻戻し防止を失わず、上限前に固定コードで停止する。肥大化時の世代移行は別設計とし、今回可変上限や自動cleanupを追加しない。破損・欠落・所有root不一致・復元で基線が不明ならquarantineし、stateファイルを消して復旧しない。制御ストアは製品code/ledgerのrollback・backup復元の対象外とし、ディスク全体の古いsnapshotまでatomic JSONだけで防げるとは主張しない。復元後は外部realm/基線照合が必要。
+
+### 5.1. provider profileと後継sourceの初回受入規範
+
+以下は未受入P2の初回profile候補であり、既存の導入や登録を受入済みへ変更するものではない。`Preconditions.updater` と `Core.minimum_updater` は、現在の `mcs.updater` / adapter revision 1 が履行する互換性profileの整数3要素として扱う。初回候補は `[1,0,0]`。MCS semver、Git tag、runtime generationから推測しない。現在の実装全体と独立受入資料が一致し、G/U/R・一回消費・期限・native child・因果的完了・後継検証の契約を履行できる場合だけ、通常のpreconditionとしてこのprofileを返す。ファイル内の宣言やmanifestの自己生成だけでは資格を認めない。
+
+`deployment/sdc-release-owner.json` をproduct内のsource manifestとする。版名は `mcs.release-owner-source.v1`、固定source policyは `mcs-release-owner-source-v1`。owner ID/revision、provider profileと、相対path・Git mode・全bytesのSHA-256の一覧を保持する。manifest自身、Core digest、commitを内部に含めず、循環hashを作らない。factory、borrowed core、native parent/childとその実行依存を含むsource closureを独立受入側が確認する。targetが一覧を狭めてよいとは扱わない。
+
+中央登録の `owner_evidence_sha256` は、初回に独立受入したmanifest `H_root` の固定参照とする。現在の親のmanifest `H_current`、署名対象artifact内のtarget manifest `H_target` は区別する。初回は `H_root == H_current`。同じ受入根拠を使う間は `H_root` を追従更新しない。中央でevidenceを変更した場合、既存の後継資格を無効とし、独立した再受入を必要とする。
+
+この初回profileでは、既存の独立したrelease受入・署名主体が、同revisionで互換性を保つowner manifestとprofileの組合せを受け入れ、そのmanifestを含む固定artifactをCore署名で承認することを後継の権限源とする。Coreのwire fieldは追加しない。`H_target` はCoreのcommit/artifact署名が拘束するtree内ファイルとして検証する。現在のproviderでminimum条件を満たしてからtargetを扱い、targetの高い数値を使って現在の不足を埋めない。target sourceとmanifestの一致を隔離検証し、merge後も実target sourceを照合してからnative childを起動する。
+
+親は最後まで `H_current` の実装として動作し、merge後のdiskをhashし直して親が `H_target` へ変わったとは扱わない。親が後で使うcurrent側の遅延importは、変更前に読み込み済みの依存へ固定する。target codeは同operationのnative childへだけ渡す。
+
+後継証拠は署名済みCore、manifest、同operationのnative完了証拠、I/F/Jと実観測へ結び付ける。ローカルの受入boolや保存済みJだけを資格にしない。unknown・rollback中はtarget資格をactiveへ昇格しない。`verified_result_supported=false` の制約や未解決Jを自動解除しない既存規範は維持し、必要な接続証拠が足りない場合はpending証拠だけを保持する。次回の新規実行には、後継の署名・完了・実sourceとの一致に加えて、未解決操作が無いことと通常の新鮮な認可を必要とする。成功判定やhold解除は別の受入である。
 
 ## 6. artifactとpreflight
 
