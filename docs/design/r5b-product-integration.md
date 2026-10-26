@@ -61,7 +61,7 @@ Python側へR5aのstrict JSON/CJSON・prefix付きhash・Trust/Attestation/State
 
 製品ownerは固定endpoint/path、本文、HMAC header、全体期限を作り、通信担当には固定した要求を渡す。応答は未信頼bytesとして検証する。scopeと毎回生成した照合IDに加え、初回に独立受入したowner source manifestのhash `H_root`、端末側の登録証拠hashをローカル値と比較する。現在sourceのhash `H_current` は別に検証し、登録証明が現在の導入コードを直接証明するとは扱わない。端末側の証拠は `mcs.release.registration-evidence.v1`、bootstrap hash、monitor binding、support/monitor snapshot hash、owner evidence hash、device epochのcanonical JSONのSHA-256とする。monitor profileの世代更新でsnapshot hashが変われば端末側の登録証拠hashも変わるため、中央登録との再照合・再投入を必要とする。中央への実登録は別の有効化工程であり、この実装では投入しない。
 
-ローカルbootstrapのサイズ上限は、既存operation pinsの16384 bytes、新しいregistration pinsの16384 bytes、固定metadataの4096 bytesを合わせて36864 bytesとする。bootstrapの読取りはrelease authority lockとmonitor lockを同じthreadで保持し、通常のcredential読取りを終えてから短いowner lockを取得する。これらの検査から実行capabilityは発行しない。実際の更新factoryへの接続と独立レビューはP2の未完了条件として残る。
+ローカルbootstrapのサイズ上限は、既存operation pinsの16384 bytes、新しいregistration pinsの16384 bytes、固定metadataの4096 bytesを合わせて36864 bytesとする。bootstrapの読取りはrelease authority lockとmonitor lockを同じthreadで保持し、通常のcredential読取りを終えてから短いowner lockを取得する。これらの検査から実行capabilityは発行しない。P2の私有factoryへの接続は、合成試験705件と独立レビューで確認した。P3のCLI・実HTTP接続と、実機への初期基線・鍵・登録の投入は別工程として残る。
 
 ## 5. ownerの正本と初期化
 
@@ -77,7 +77,7 @@ H/bindingは認証した高いAttestationを観測した時点で耐久保存し
 
 ### 5.1. provider profileと後継sourceの初回受入規範
 
-以下は未受入P2の初回profile候補であり、既存の導入や登録を受入済みへ変更するものではない。`Preconditions.updater` と `Core.minimum_updater` は、現在の `mcs.updater` / adapter revision 1 が履行する互換性profileの整数3要素として扱う。初回候補は `[1,0,0]`。MCS semver、Git tag、runtime generationから推測しない。現在の実装全体と独立受入資料が一致し、G/U/R・一回消費・期限・native child・因果的完了・後継検証の契約を履行できる場合だけ、通常のpreconditionとしてこのprofileを返す。ファイル内の宣言やmanifestの自己生成だけでは資格を認めない。
+以下はP2で合成検証した初回profileであり、実機へ初期基線や登録を投入する受入とは分ける。既存の導入や登録を受入済みへ変更するものではない。`Preconditions.updater` と `Core.minimum_updater` は、現在の `mcs.updater` / adapter revision 1 が履行する互換性profileの整数3要素として扱う。初回候補は `[1,0,0]`。MCS semver、Git tag、runtime generationから推測しない。現在の実装全体と独立受入資料が一致し、G/U/R・一回消費・期限・native child・因果的完了・後継検証の契約を履行できる場合だけ、通常のpreconditionとしてこのprofileを返す。ファイル内の宣言やmanifestの自己生成だけでは資格を認めない。
 
 `deployment/sdc-release-owner.json` をproduct内のsource manifestとする。版名は `mcs.release-owner-source.v1`、固定source policyは `mcs-release-owner-source-v1`。owner ID/revision、provider profileと、相対path・Git mode・全bytesのSHA-256の一覧を保持する。manifest自身、Core digest、commitを内部に含めず、循環hashを作らない。factory、borrowed core、native parent/childとその実行依存を含むsource closureを独立受入側が確認する。targetが一覧を狭めてよいとは扱わない。
 

@@ -267,5 +267,50 @@
     ],
     "initial_tmp_attempt": "Docker mount refused an unshared /private/tmp path before any tests ran; same candidate was retried in the shared workspace snapshot.",
     "whitespace": "The five edited files pass git diff --check. Pre-existing whitespace in historical patch/test evidence and three existing source/doc EOFs is preserved without rewriting recorded hashes."
+  },
+  "local_native_owner_checkpoint": {
+    "recorded_on": "2026-10-27",
+    "repository": "hermes-mcs",
+    "branch": "feat/csdc-p2-live-owner",
+    "commit": "8934cf9fa5fcfe147f36ba9211c0ba2c5b2a851b",
+    "base": "de3a2335abe2fccc15430872807aabeebd983ae2",
+    "status": "accepted_local_native_owner_synthetic_only",
+    "changed_product_paths": 31,
+    "source_manifest_sha256": "67504bbe793b8b6671b98b7e8365b47d8ba85ecd4b183e7bee02b79ee5d3f341",
+    "source_manifest_files": 367,
+    "review_manifest_sha256": "50acd0151b5128645695adf1e1b2ce4c3982f6b9c5305f176002e60f8c3b6ea6",
+    "checks": {
+      "modules": 13,
+      "passed": 705,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0,
+      "exit_code": 0,
+      "static_gates_passed": 10,
+      "console_sha256": "1b864ac817345d623d173defeaaff377affbc6a2b4251edf6c14b950b2e21565"
+    },
+    "independent_review": {
+      "decision": "ACCEPT_PASS_WITH_RISKS",
+      "blocking": 0,
+      "communication_id": "960c9761b76946e9ba015854f015db6d",
+      "scope": "read-only source/hash review and result verification; no duplicate test execution"
+    },
+    "synthetic_boundaries": [
+      "services",
+      "SDK"
+    ],
+    "unverified": [
+      "P3 CLI and real HTTP carrier",
+      "real initial baseline, keys and registration",
+      "real-device startup, reconnect and delivery",
+      "MCS main integration",
+      "enablement and deployment",
+      "real carrier 30-second start headroom"
+    ],
+    "retained_limits": [
+      "unknown/J never activates a successor or replays a grant",
+      "lost_reap retains leases indefinitely without a dedicated notification",
+      "source changes during MCS integration require a regenerated manifest and independent qualification"
+    ]
   }
 }

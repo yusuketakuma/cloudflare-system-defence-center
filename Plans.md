@@ -233,3 +233,11 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 初回独立reviewの4所見（binary64数値、巨大exponent例外、出典ID、tree形式）を修正し、FIX-REVIEW ff79da42で受入。最終対象4fileは作者400/400・3.84s、独立コピー400/400・6.23s。独立比較R5b8702/R5a3683/数値26は受理差0と報告。件数は単純合算しない。
 - VERIFYで現在WT/別patch再構成の15hash、公開fixture6の同一bytes、patch/tree/試験raw/独立受入を照合。現候補の10/10 gates・mine・ruff5path・生成drift・diff検査も成功。テストは同条件の400件を再利用し追加再実行0。結果は `docs/release/r5b-product-p1-results.json`、固定全patchは `integrations/hermes-mcs/r5b-product/p1-fix/p1.patch`。tree `e558e46bf444bf0f2c6f3f02bec73d6bf415dd0f41e8d63b922629396518e13f`。
 - 受入は `accepted_local_pure_contract_signature_components_only`。P2 owner/artifact/updater・P3接続/CLI・統合全suite/CodeRabbit・真正基線/実鍵/端末登録/検証済み成功/顧客ON/merge/push/配備は未受入。中央JSの不正型が固定4xxでなくTypeErrorになる15比較例は別範囲として記録し、中央ソース/過去manifestは変更しない。
+
+
+## 2026-10-27: R5b製品P2の局所ソフトウェア受入
+
+- MCSの固定候補`8934cf9fa5fcfe147f36ba9211c0ba2c5b2a851b`で、親live owner・現在性・個別同意/取消・受付・admit/grant・一回消費・既存updater・native更新子を接続した。関連13module一括705/705、fail/skip/error 0、exit 0。Ruff、既存10gates、incident coverage、生成文書、source manifestの照合も成功した。
+- Claudeの独立読取りと結果照合でblocking 0。指摘された実mergeのGit隔離を修正し、repo/global hookの非実行とPATH・作業先の固定を確認した。完了済みの通常更新journalは履歴を保持し、未完了journalは拒否する。登録証明は排他と読取り専用検査の後に取得する。
+- 製品source・試験・初回source manifestの正本はMCS側に置く。CSDCには[中央側記録](integrations/hermes-mcs/r5b-product/README.md)と非機密metadataだけを記録する。旧票と初回41pathの分類は変更しない。
+- 受入は合成環境でのP2に限定する。サービス/SDKは合成の境界、実鍵・実登録・実機・P3 CLI/実HTTP・MCS main統合・有効化・配備は未実施。結果unknownと未解決Jを保持し、後継資格を自動で有効化しない。lost_reap時の無期限保持に専用通知はなく、実carrierでの30秒開始余裕も未計測。MVP readyや実運用受入へ昇格しない。
