@@ -17,7 +17,8 @@ import { APPLY_VERSIONS as V, APPLY_EXPECTED_FIELDS, APPLY_CAPABILITY_REVISION, 
   validateApplyIntent, validateApplyApproval, validateApplyPreview, validateApplyLocalReceipt, validateApplyAcceptance, validateApplyAdmission, validateApplyControl,
   validateApplyAdmin, validateApplyPolicy, validateApplyAuthorization, validateApplyGrantWitness, validateApplyOutcome, decideApplyReport,
   hashApplyIntent, hashApplyApproval, hashApplyChangeBinding, hashApplyPreview, hashApplyLocalReceipt, hashApplyPayload, hashApplyReport } from './apply-wire.js';
-import { signApplyPayload } from './apply-signatures.js';
+import { signApplyPayload, signRegistrationPayload } from './apply-signatures.js';
+import { REGISTRATION_PURPOSE, REGISTRATION_PROOF, REGISTRATION_RESPONSE, REGISTRATION_TTL_MS, validateRegistrationRequest } from './registration.js';
 
 // R5b central (docs/design/r5b-central-layout.md): individual approval, plan binding and grant CAS. Default OFF; an empty
 // RELEASE_APPLY_POLICY refuses every new operation. It never writes H/I/F and never treats a report as the owner's journal.
@@ -33,7 +34,7 @@ const rows=async(repo,sql,args=[])=>(await repo.db.prepare(sql).bind(...args).al
 const clock=async repo=>(await one(repo,'SELECT '+NOW+' AS now')).now;
 const result=(kind,value)=>({schema_version:'sdc.release.apply-'+kind+'-response.v1',...value});
 const integer=v=>Number.isSafeInteger(v)&&v>=0,hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v),epoch=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(v);
-const PUBLIC=new Set(['RELEASE_APPLY_INVALID_CONTRACT','RELEASE_APPLY_CONFLICT','RELEASE_APPLY_BINDING_CONFLICT','RELEASE_APPLY_EXPIRED','RELEASE_APPLY_REPORT_CONFLICT','RELEASE_APPLY_INTEGRITY_HOLD',
+const PUBLIC=new Set(['RELEASE_REGISTRATION_INVALID','RELEASE_APPLY_INVALID_CONTRACT','RELEASE_APPLY_CONFLICT','RELEASE_APPLY_BINDING_CONFLICT','RELEASE_APPLY_EXPIRED','RELEASE_APPLY_REPORT_CONFLICT','RELEASE_APPLY_INTEGRITY_HOLD',
   'RELEASE_TRUST_STALE','RELEASE_PLAN_STALE','RELEASE_APPLY_POLICY_UNAVAILABLE','RELEASE_APPLY_UNAVAILABLE','RELEASE_APPLY_RESPONSE_TOO_LARGE','SUPPORT_SIGNING_UNAVAILABLE','SUPPORT_DEVICE_UNRESOLVED',
   'SUPPORT_SIGNATURE_INVALID','SUPPORT_SIGNATURE_KEY_DENIED','SUPPORT_SIGNATURE_SCOPE_DENIED','INVALID_JSON','INVALID_FIELDS','BODY_TOO_LARGE','UNSUPPORTED_MEDIA_TYPE','UNKNOWN_ROUTE','UNAUTHENTICATED',
   'DEVICE_DENIED','SCOPE_DENIED','ORIGIN_DENIED','CSRF_DENIED','MEMBERSHIP_DENIED','ACCESS_DENIED','STATE_CONFLICT','REQUEST_LIMIT','LIMITS_UNAVAILABLE','GLOBAL_LIMITS_UNAVAILABLE','KEY_UNAVAILABLE']);
@@ -276,6 +277,45 @@ export async function releaseApplyAdminMutation(path,body,env,s,repo,admin,_id,n
   }catch(e){throw publicError(e);}
 }
 
+// A request_id is a one-use client challenge, not an effect or an idempotency receipt.
+async function registrationSnapshot(body,env,s,repo,auth) {
+  check(s.tenant==='self');
+  const p=await applyPolicy(env),t=await clock(repo);
+  const enrolled=await rows(repo,`SELECT e.claim_id,e.enrollment_id FROM enrollments e JOIN devices d ON d.tenant_id=e.tenant_id AND d.device_id=e.device_id
+    WHERE e.tenant_id=? AND e.device_id=? AND e.key_id=? AND e.installation_id=? AND e.environment=? AND e.realm_epoch=? AND e.state='active'
+    AND d.state='active' AND d.policy_epoch=? LIMIT 2`,[s.tenant,auth.device,auth.key,s.installation,s.environment,env.REALM_EPOCH,auth.epoch]);
+  check(enrolled.length===1&&uuid(enrolled[0].claim_id));
+  const b={product:'hermes-mcs',audience:env.AUDIENCE,tenant:s.tenant,installation:s.installation,device_id:auth.device,
+    environment:s.environment,claim_id:enrolled[0].claim_id,key_id:auth.key,realm_epoch:env.REALM_EPOCH,policy_epoch:1,device_epoch:auth.epoch};
+  const found=p.device_registrations.filter(r=>REG.every(k=>r[k]===b[k]));check(found.length<=1);
+  const reg=found[0]??null,owner=reg?p.owners.find(o=>o.owner_id===reg.owner_id&&o.owner_revision===reg.owner_revision):null;
+  let status=body.expected_registration_id===null?'not_registered':'revoked';
+  if(reg)status=reg.not_before>t||reg.expires_at<=t?'expired':body.expected_registration_id!==null&&body.expected_registration_id!==reg.registration_id?'changed':'registered';
+  let sg;
+  try {
+    check(typeof env.RELEASE_REGISTRATION_PINNED_KEYS==='string'&&env.RELEASE_REGISTRATION_PINNED_KEYS.length<=16384
+      &&typeof env.RELEASE_REGISTRATION_PRIVATE_KEY==='string'&&env.RELEASE_REGISTRATION_PRIVATE_KEY.length<=8192);
+    const keys=json(env.RELEASE_REGISTRATION_PINNED_KEYS),kid=env.RELEASE_REGISTRATION_SIGNING_KID;
+    check(Array.isArray(keys)&&keys.length>0&&keys.length<=16);
+    const pin=keys.find(k=>k.kid===kid);check(pin&&integer(pin.expires_at)&&pin.expires_at>t);
+    sg={keys,kid,privateKey:env.RELEASE_REGISTRATION_PRIVATE_KEY,pin};
+  }catch{throw new HttpError(503,'SUPPORT_SIGNING_UNAVAILABLE');}
+  const expires=Math.min(t+REGISTRATION_TTL_MS,sg.pin.expires_at,...(auth.credential.expires_at===null?[]:[auth.credential.expires_at]),...(status==='registered'||status==='changed'?[reg.expires_at]:[]));
+  check(expires>t,503,'SUPPORT_SIGNING_UNAVAILABLE');
+  const payload={schema_version:REGISTRATION_PROOF,...b,request_id:body.request_id,expected_registration_id:body.expected_registration_id,
+    authority_revision:p.policy_revision,authority_sha256:p.hash,status,owner:owner??null,registration:reg,issued_at:t,not_before:t,expires_at:expires};
+  const g=all(realmGuard(env),tenantRealmGuard(env,s),policyGuard(env,p),noHold(s,auth.device),
+    where("EXISTS(SELECT 1 FROM enrollments e WHERE e.tenant_id=? AND e.enrollment_id=? AND e.device_id=? AND e.key_id=? AND e.claim_id=? AND e.realm_epoch=? AND e.installation_id=? AND e.environment=? AND e.state='active')",
+      s.tenant,enrolled[0].enrollment_id,auth.device,auth.key,b.claim_id,b.realm_epoch,s.installation,s.environment),
+    where(`${NOW}+1000<=?`,expires),await provisionDeviceGuard(env,s,repo,auth,'support'));
+  check(await permitted(repo,g));
+  const proof=await signRegistrationPayload(payload,{purpose:REGISTRATION_PURPOSE,...sg,now:t}),guard=packed(g);
+  // Snapshot bytes leave only after current authority/credential/provision CAS and ordinary request quotas.
+  await repo.commit(s.tenant,crypto.randomUUID(),repo.now(),'registration-current',guard.sql,guard.args,[],
+    {auth,metered:true,globalOnly:true,audit:{action:'RELEASE_REGISTRATION_READ',resource:body.request_id}});
+  return {schema_version:REGISTRATION_RESPONSE,proof};
+}
+
 // --- device: preview / accept / poll / admit / grant ---
 async function preview(body,env,s,repo,auth,now) {
   const r=await load(repo,s,body.operation_id,auth.device),p=await applyPolicy(env),{guard:g,b}=await currentGuard(env,s,repo,r,p,{auth,now}),prior=await priorRequest(repo,s,auth,body.preview_id,'preview',r);check(await permitted(repo,g));
@@ -424,7 +464,7 @@ async function metadata(body,env,s,repo,auth,now,kind,reconciled=false) {
   }
 }
 export function createReleaseApplyBroker(now=()=>Date.now()) {
-  const routes={'plans/report':['plan_report',planReport],'cases/preview':['preview',preview],'cases/accept':['accept',accept],'requests/poll':['poll',poll],'operations/admit':['admit',admit],'operations/grant':['grant',grant],'operations/report':['report',metadata],'operations/status':['status',metadata]};
+  const routes={'registration/current':['registration',registrationSnapshot],'plans/report':['plan_report',planReport],'cases/preview':['preview',preview],'cases/accept':['accept',accept],'requests/poll':['poll',poll],'operations/admit':['admit',admit],'operations/grant':['grant',grant],'operations/report':['report',metadata],'operations/status':['status',metadata]};
   return {async fetch(request,env){const id=crypto.randomUUID();try {
     const path=boundary(request,env,'SUPPORT_HOST'),suffix=path.slice(DEVICE.length),entry=path.startsWith(DEVICE)&&Object.hasOwn(routes,suffix)?routes[suffix]:null;
     check(request.method==='POST'&&entry&&!request.headers.has('range'),400,'UNKNOWN_ROUTE');envScope(env);
@@ -434,7 +474,7 @@ export function createReleaseApplyBroker(now=()=>Date.now()) {
     const {raw,body}=await readJSON(request);check(!(raw[0]===239&&raw[1]===187&&raw[2]===191),400,'INVALID_JSON');
     const identity={device_id:request.headers.get('x-sdc-device'),key_id:request.headers.get('x-sdc-key-id')},s=await (isMetadata?resolveConfigMetadataScope:resolveDeviceScope)(env.FLEET_DB,identity,env);check(s.environment===env.ENVIRONMENT);
     const repo=new FleetRepository(env.FLEET_DB,now,{tenant:s.tenant,globalLimits:true}),auth=await verifyDevice(request,raw,env,s,repo,now());configDeviceAuth(env,s,auth,{metadata:isMetadata});
-    const value=kind==='accept'?body:validateApplyControl(kind,body,{now:now()}),data=await handler(value,env,s,repo,auth,now(),kind);return response(200,bounded(data),id);
+    const value=kind==='accept'?body:kind==='registration'?validateRegistrationRequest(body):validateApplyControl(kind,body,{now:now()}),data=await handler(value,env,s,repo,auth,now(),kind);return response(200,bounded(data),id);
   }catch(e){const failure=publicError(e);return response(failure.status,{code:failure.code},id);}}};
 }
 

@@ -1,6 +1,6 @@
 # R5b 製品updater接続の設計
 
-2026-10-25。`CSDC-R5B-PRODUCT-DESIGN-20261025`。状態は設計候補。製品ファイルは未編集。独立レビューと、MCSとのexact path・現在hash・claim/tool終了の照合後に実装を登録する。
+2026-10-25。`CSDC-R5B-PRODUCT-DESIGN-20261025`。状態は設計・実装候補。実装状況は分割ごとに扱い、P2全体の受入と実機の有効化は未完了。各実装では独立レビューと、MCSとのexact path・現在hash・claim/tool終了の照合を行う。
 
 ## 1. 目的と今回の境界
 
@@ -46,6 +46,22 @@ Python側へR5aのstrict JSON/CJSON・prefix付きhash・Trust/Attestation/State
 署名検証は既存固定`/usr/bin/openssl`のRSA-3072/PSS/MGF1-SHA256/salt32・SPKI検査・期限・子process管理を再利用する。新しい3 purpose `release-apply-consent-preview` / `release-apply-operation` / `release-apply-execution-grant`を閉じて追加し、旧support/restart purposeとの交差受理を試験する。release署名・root署名とoperation認可鍵を共用しない。
 
 初期rootの期待digest、配布origin、operation公開pinsは、真正な導入設定として独立確認した公開値だけを受け取る。ネットワーク応答の鍵を初期の信頼根拠にしない。既存support profileに新purposeを黙って混ぜず、release専用のローカルbootstrapを現在のendpoint・root fingerprint・device/claim/key/realmへ束縛する。実pinsやregistrationは今回投入しない。provision supportの現在性確認をすべての新規操作で行い、取消後は既知receiptのreport/statusだけを許す。
+
+### 4.1. 端末登録の現在証明（2026-10-26追加）
+
+ユーザーの「既存の正本はないので構築する」という指示に基づき、`POST /v2/releases/apply/registration/current` を追加する。端末のHMAC認証、active enrollment、現在のdevice/key/realm、support provision、停止状態、登録ポリシーのCASと通常の要求quotaを照合する。応答は中央の現在登録台帳から取得した公開情報に限り、operation、admission、grant、実行slotを作らない。
+
+要求は `sdc.release.registration-request.v1`、端末が毎回生成するUUIDv4の `request_id`、既知の登録IDまたはnullの `expected_registration_id` の3項目に固定する。このIDは照合用の値であり、実行receiptや再送用のidempotency IDではない。外側のHTTP応答の `request_id` はサーバーの追跡IDで、照合用のIDとは別である。
+
+署名payloadは `sdc.release.registration-current.v1`。対象scope、要求の2 ID、登録台帳のrevision/hash、ownerとregistration、発行・有効時刻を含む。状態は `registered`、`not_registered`、`revoked`、`expired`、`changed`。既知IDがあるのに現在の対象登録が無ければ `revoked`、既知IDと現在の登録IDが異なれば `changed` を返す。`expired` は期限切れと未発効の両方を含む。認証済みenrollment自体が失効している場合は証明を返さず拒否する。登録IDはrelease用の `registration_id` で、初回端末登録の `enrollment_id` とは区別する。
+
+署名は既存のPS256検証を使い、purposeを `release-apply-registration-current` に限定する。中央の `RELEASE_REGISTRATION_SIGNING_KID`、`RELEASE_REGISTRATION_PRIVATE_KEY`、`RELEASE_REGISTRATION_PINNED_KEYS` は既存operation用の設定と分ける。製品の真正なローカルbootstrapにも専用の `registration_pins` を保持し、応答から鍵を採用しない。旧3種類のapply purposeと旧6契約ファイルは変更しない。追加の `contracts/releases/registration.schema.json` と `registration-vectors.json` を中央の正本とする。
+
+証明の有効期間は発行から最大30秒で、公開pinと端末credentialの期限でも制限し、`registered` と `changed` では現在登録の期限も超えない。製品の時計の許容差は未来側1000msまでとし、受信時刻で期限を延長しない。登録の不存在・失効・期限切れ・変更は更新開始を許可しない。正常な証明も実行許可にはならず、製品は現在状態の再照合と別のgrantを必要とする。発行直後の中央失効を瞬時に検知できるとは扱わない。
+
+製品ownerは固定endpoint/path、本文、HMAC header、全体期限を作り、通信担当には固定した要求を渡す。応答は未信頼bytesとして検証する。scopeと毎回生成した照合IDに加え、ownerの受入済み全ソースhash、端末側の登録証拠hashをローカル値と比較する。端末側の証拠は `mcs.release.registration-evidence.v1`、bootstrap hash、monitor binding、support/monitor snapshot hash、owner evidence hash、device epochのcanonical JSONのSHA-256とする。monitor profileの世代更新でsnapshot hashが変われば端末側の登録証拠hashも変わるため、中央登録との再照合・再投入を必要とする。中央への実登録は別の有効化工程であり、この実装では投入しない。
+
+ローカルbootstrapのサイズ上限は、既存operation pinsの16384 bytes、新しいregistration pinsの16384 bytes、固定metadataの4096 bytesを合わせて36864 bytesとする。bootstrapの読取りはrelease authority lockとmonitor lockを同じthreadで保持し、通常のcredential読取りを終えてから短いowner lockを取得する。これらの検査から実行capabilityは発行しない。実際の更新factoryへの接続と独立レビューはP2の未完了条件として残る。
 
 ## 5. ownerの正本と初期化
 
