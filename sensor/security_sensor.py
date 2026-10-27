@@ -1,0 +1,98 @@
+"""Local-only, bounded log capture with a transactional SQLite cursor."""
+import os
+import sqlite3
+import stat
+from pathlib import Path
+
+MAX_LINE = 16384
+MAX_BATCH = 1024 * 1024
+MAX_STORE = 64 * 1024 * 1024
+
+
+class CaptureError(Exception):
+    pass
+
+
+def _private_directory(directory):
+    path = Path(directory)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077:
+        raise CaptureError('UNSAFE_STORE_DIRECTORY')
+    return path
+
+
+def capture(directory, source, *, expected_uid):
+    """Copy complete lines from an explicitly selected local file into a private store."""
+    directory = _private_directory(directory)
+    db_path = directory / 'security-events.sqlite3'
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0)
+    dbfd = os.open(db_path, flags, 0o600)
+    try:
+        info = os.fstat(dbfd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077 or info.st_nlink != 1:
+            raise CaptureError('UNSAFE_STORE')
+    finally:
+        os.close(dbfd)
+    fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != expected_uid:
+            raise CaptureError('UNSAFE_SOURCE')
+        key = str(Path(source).absolute())
+        with sqlite3.connect(db_path, timeout=5) as db:
+            db.execute('PRAGMA journal_mode=DELETE')
+            db.execute('PRAGMA synchronous=FULL')
+            db.execute('BEGIN IMMEDIATE')
+            version = db.execute('PRAGMA user_version').fetchone()[0]
+            if version not in (0, 1) or version == 0 and db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0]:
+                raise CaptureError('UNKNOWN_SCHEMA')
+            db.execute('CREATE TABLE IF NOT EXISTS sources (path TEXT PRIMARY KEY, dev INTEGER NOT NULL, inode INTEGER NOT NULL, offset INTEGER NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS records (path TEXT NOT NULL, dev INTEGER NOT NULL, inode INTEGER NOT NULL, offset INTEGER NOT NULL, raw BLOB NOT NULL, PRIMARY KEY(path,dev,inode,offset))')
+            if version == 0:
+                db.execute('PRAGMA user_version=1')
+            current = db.execute('SELECT dev,inode,offset FROM sources WHERE path=?', (key,)).fetchone()
+            offset = current[2] if current and current[:2] == (info.st_dev, info.st_ino) else 0
+            if current and (current[:2] != (info.st_dev, info.st_ino) or info.st_size < offset):
+                raise CaptureError('SOURCE_DISCONTINUITY')
+            os.lseek(fd, offset, os.SEEK_SET)
+            data = os.read(fd, MAX_BATCH + 1)
+            if len(data) > MAX_BATCH:
+                data = data[:MAX_BATCH]
+            end = data.rfind(b'\n') + 1
+            complete = data[:end]
+            if any(len(line) + 1 > MAX_LINE for line in complete.split(b'\n')[:-1]) or len(data) - end >= MAX_LINE:
+                raise CaptureError('LINE_TOO_LONG')
+            stored = db.execute('SELECT COALESCE(SUM(length(raw)),0) FROM records').fetchone()[0]
+            if stored + len(complete) > MAX_STORE:
+                raise CaptureError('STORE_LIMIT')
+            pos = offset
+            for part in complete.split(b'\n')[:-1]:
+                line = part + b'\n'
+                db.execute('INSERT INTO records VALUES(?,?,?,?,?)', (key,info.st_dev,info.st_ino,pos,line))
+                pos += len(line)
+            db.execute('INSERT INTO sources VALUES(?,?,?,?) ON CONFLICT(path) DO UPDATE SET dev=excluded.dev,inode=excluded.inode,offset=excluded.offset', (key,info.st_dev,info.st_ino,pos))
+            return {'records': complete.count(b'\n'), 'pending_bytes': len(data) - end}
+    finally:
+        os.close(fd)
+
+
+def main():
+    import argparse
+    import json
+
+    parser = argparse.ArgumentParser(description='Capture complete lines into a private local store.')
+    parser.add_argument('--store', required=True, help='Existing owner-only directory')
+    parser.add_argument('--source', required=True, help='Explicit regular log file')
+    parser.add_argument('--source-uid', required=True, type=int, help='Expected owner UID of source')
+    args = parser.parse_args()
+    try:
+        result = capture(args.store, args.source, expected_uid=args.source_uid)
+    except (CaptureError, OSError, sqlite3.Error) as exc:
+        print(json.dumps({'status': 'error', 'reason': str(exc) if isinstance(exc, CaptureError) else 'IO_OR_DATABASE_ERROR'}))
+        return 1
+    print(json.dumps({'status': 'ok', **result}))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
