@@ -25,6 +25,8 @@ def _private_directory(directory):
 def capture(directory, source, *, expected_uid):
     """Copy complete lines from an explicitly selected local file into a private store."""
     directory = _private_directory(directory)
+    if not hasattr(os, 'O_NOFOLLOW'):
+        raise CaptureError('PLATFORM_UNSUPPORTED')
     db_path = directory / 'security-events.sqlite3'
     flags = os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0)
     dbfd = os.open(db_path, flags, 0o600)

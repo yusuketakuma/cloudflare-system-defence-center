@@ -3,6 +3,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from sensor.security_sensor import CaptureError, capture
 
@@ -58,6 +59,17 @@ class CaptureTests(unittest.TestCase):
             self.capture()
         with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
             self.assertEqual(db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0], 0)
+
+    def test_capacity_failure_rolls_back_cursor_and_records(self):
+        self.capture()
+        with self.source.open('ab') as f:
+            f.write(b'\nextra\n')
+        with patch('sensor.security_sensor.MAX_STORE', 1):
+            with self.assertRaisesRegex(CaptureError, 'STORE_LIMIT'):
+                self.capture()
+        with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM records').fetchone()[0], 2)
+        self.assertEqual(self.capture()['records'], 2)
 
     def test_store_cannot_be_used_as_its_own_source(self):
         self.capture()
