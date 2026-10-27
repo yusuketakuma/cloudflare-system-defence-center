@@ -32,12 +32,13 @@ def capture(directory, source, *, expected_uid):
         info = os.fstat(dbfd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077 or info.st_nlink != 1:
             raise CaptureError('UNSAFE_STORE')
+        db_info = info
     finally:
         os.close(dbfd)
     fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
     try:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != expected_uid:
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != expected_uid or (info.st_dev, info.st_ino) == (db_info.st_dev, db_info.st_ino):
             raise CaptureError('UNSAFE_SOURCE')
         key = str(Path(source).absolute())
         with sqlite3.connect(db_path, timeout=5) as db:

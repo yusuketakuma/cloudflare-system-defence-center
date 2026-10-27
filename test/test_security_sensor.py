@@ -59,6 +59,11 @@ class CaptureTests(unittest.TestCase):
         with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
             self.assertEqual(db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0], 0)
 
+    def test_store_cannot_be_used_as_its_own_source(self):
+        self.capture()
+        with self.assertRaisesRegex(CaptureError, 'UNSAFE_SOURCE'):
+            capture(self.root, self.root / 'security-events.sqlite3', expected_uid=self.uid)
+
     def test_directory_and_schema_guard(self):
         self.root.chmod(0o755)
         with self.assertRaisesRegex(CaptureError, 'UNSAFE_STORE_DIRECTORY'):
