@@ -1,4 +1,5 @@
 """Local-only, bounded log capture with a transactional SQLite cursor."""
+from contextlib import closing
 import hashlib
 import os
 import sqlite3
@@ -43,7 +44,7 @@ def capture(directory, source, *, expected_uid):
         if not stat.S_ISREG(info.st_mode) or info.st_uid != expected_uid or (info.st_dev, info.st_ino) == (db_info.st_dev, db_info.st_ino):
             raise CaptureError('UNSAFE_SOURCE')
         key = str(Path(source).absolute())
-        with sqlite3.connect(db_path, timeout=5) as db:
+        with closing(sqlite3.connect(db_path, timeout=5)) as db, db:
             db.execute('PRAGMA journal_mode=DELETE')
             db.execute('PRAGMA synchronous=FULL')
             db.execute('BEGIN IMMEDIATE')
