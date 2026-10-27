@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 import { NOW, KEY, fleetDatabase, fleetEnv, fleetRequest, accessFixture } from './support.js';
 import { createConsole } from '../fleet/console.js';
 import { createSupportBroker } from '../fleet/support/broker.js';
@@ -136,6 +137,13 @@ for(const customer of [false,true])test(`ERR-INTEGRATION ${customer?'customer':'
   for(const text of [x.identity.device_id,x.s.environment,'通常監視・案件の同意とは別','component','stage','code','severity','本文は7日','記録は180日','partial・drop','有効な同意世代','TIMEOUT'])assert.ok(html.includes(text),text);
   for(const route of ['consents/grant','consents/revoke','events/delete','events/deletion'])assert.ok(html.includes(`data-api="${prefix}/admin/v1/diagnostics/${route}"`),route);
   assert.ok(html.includes('data-diagnostics="true"'));assert.doesNotMatch(html,/<input[^>]+type="file"/i);assert.ok(html.includes('>5</td>'));
+  assert.ok(html.includes('重大度で絞り込む'));assert.ok(html.includes('最大500件'));
+  const severity=html.match(/data-diagnostic-severity="([^"]+)"/)[1],rows=[{dataset:{diagnosticSeverity:severity},hidden:false},{dataset:{diagnosticSeverity:'critical'},hidden:false}],status={textContent:''},handlers={};
+  const document={addEventListener:(name,fn)=>{handlers[name]=fn;},querySelectorAll:()=>rows,getElementById:()=>status};
+  runInNewContext(html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1],{document});
+  handlers.change({target:{id:'diagnostic-severity',value:'critical'}});assert.equal(rows[0].hidden,severity!=='critical');assert.equal(rows[1].hidden,false);
+  handlers.change({target:{id:'diagnostic-severity',value:'not-present'}});assert.equal(status.textContent,'0件を表示');assert.ok(rows.every(row=>row.hidden));
+  handlers.change({target:{id:'diagnostic-severity',value:''}});assert.equal(status.textContent,'2件を表示');assert.ok(rows.every(row=>!row.hidden));
   assert.equal(count(x,'diagnostic_event_consents'),1);assert.equal(count(x,'diagnostic_events'),1);assert.equal(count(x,'diagnostic_deletions'),0);
   assert.equal((await get(crypto.randomUUID())).status,403);
   if(customer)x.db.sqlite.prepare("UPDATE admin_scope_grants SET revoked_at=? WHERE tenant_id=? AND permission='support.read'").run(x.now(),x.s.tenant);
