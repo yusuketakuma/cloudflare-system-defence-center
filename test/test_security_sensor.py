@@ -131,6 +131,22 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(CaptureError, 'UNSAFE_SOURCE_DIRECTORY'):
             capture(self.root, source, expected_uid=self.uid)
 
+    def test_hardlinked_source_is_rejected(self):
+        os.link(self.source, self.root / 'other-link')
+        with self.assertRaisesRegex(CaptureError, 'UNSAFE_SOURCE'):
+            self.capture()
+
+    def test_old_v2_source_keys_are_not_implicitly_reused(self):
+        dbfile = self.root / 'security-events.sqlite3'
+        with sqlite3.connect(dbfile) as db:
+            db.execute('PRAGMA user_version=2')
+            db.execute('CREATE TABLE sources (path TEXT)')
+        dbfile.chmod(0o600)
+        with self.assertRaisesRegex(CaptureError, 'UNKNOWN_SCHEMA'):
+            self.capture()
+        with sqlite3.connect(dbfile) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 2)
+
     def test_other_writable_source_rejected(self):
         self.source.chmod(0o666)
         with self.assertRaisesRegex(CaptureError, 'UNSAFE_SOURCE'):

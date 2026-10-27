@@ -63,7 +63,7 @@ def capture(directory, source, *, expected_uid):
     fd, key = _open_source(source, expected_uid)
     try:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != expected_uid or (info.st_dev, info.st_ino) == (db_info.st_dev, db_info.st_ino):
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != expected_uid or info.st_nlink != 1 or (info.st_dev, info.st_ino) == (db_info.st_dev, db_info.st_ino):
             raise CaptureError('UNSAFE_SOURCE')
         if stat.S_IMODE(info.st_mode) & 0o022:
             raise CaptureError('UNSAFE_SOURCE')
@@ -72,15 +72,15 @@ def capture(directory, source, *, expected_uid):
             db.execute('PRAGMA synchronous=FULL')
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 2) or version == 0 and db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0]:
+            if version not in (0, 3) or version == 0 and db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0]:
                 raise CaptureError('UNKNOWN_SCHEMA')
             db.execute('CREATE TABLE IF NOT EXISTS sources (path TEXT PRIMARY KEY, dev INTEGER NOT NULL, inode INTEGER NOT NULL, offset INTEGER NOT NULL, fragment INTEGER NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS records (path TEXT NOT NULL, dev INTEGER NOT NULL, inode INTEGER NOT NULL, offset INTEGER NOT NULL, raw BLOB NOT NULL, fragment INTEGER NOT NULL, PRIMARY KEY(path,dev,inode,offset))')
             db.execute('CREATE TABLE IF NOT EXISTS anchors (path TEXT PRIMARY KEY, digest BLOB NOT NULL)')
             if version == 0:
-                db.execute('PRAGMA user_version=2')
+                db.execute('PRAGMA user_version=3')
             info = os.fstat(fd)
-            if info.st_uid != expected_uid or stat.S_IMODE(info.st_mode) & 0o022:
+            if info.st_uid != expected_uid or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) & 0o022:
                 raise CaptureError('UNSAFE_SOURCE')
             current = db.execute('SELECT dev,inode,offset,fragment FROM sources WHERE path=?', (key,)).fetchone()
             offset = current[2] if current and current[:2] == (info.st_dev, info.st_ino) else 0
@@ -119,7 +119,7 @@ def capture(directory, source, *, expected_uid):
                 pos += len(chunk)
             anchor = os.pread(fd, min(pos, 4096), max(0, pos - 4096))
             after = os.fstat(fd)
-            if after.st_size < info.st_size or os.pread(fd, len(data), offset) != data:
+            if after.st_uid != expected_uid or after.st_nlink != 1 or stat.S_IMODE(after.st_mode) & 0o022 or after.st_size < info.st_size or os.pread(fd, len(data), offset) != data:
                 raise CaptureError('SOURCE_CHANGED')
             if offset:
                 prior = os.pread(fd, min(offset, 4096), max(0, offset - 4096))
