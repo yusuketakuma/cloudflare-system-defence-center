@@ -127,7 +127,7 @@ def capture(directory, source, *, expected_uid):
                     raise CaptureError('SOURCE_CHANGED')
             db.execute('INSERT INTO anchors VALUES(?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest', (key,hashlib.sha256(anchor).digest()))
             db.execute('INSERT INTO sources VALUES(?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET dev=excluded.dev,inode=excluded.inode,offset=excluded.offset,fragment=excluded.fragment', (key,info.st_dev,info.st_ino,pos,int(fragment)))
-            return {'records': len(chunks), 'lines': sum(chunk.endswith(b'\n') for chunk, _ in chunks), 'fragments': sum(flag for _, flag in chunks), 'pending_bytes': len(data) - consumed, 'stored_raw_bytes': stored + consumed, 'raw_limit_bytes': MAX_STORE, 'capacity_warning': (stored + consumed) * 10 >= MAX_STORE * 8}
+            return {'records': len(chunks), 'lines': sum(chunk.endswith(b'\n') for chunk, _ in chunks), 'fragments': sum(flag for _, flag in chunks), 'pending_bytes': len(data) - consumed, 'backlog': info.st_size - offset > len(data) and consumed > 0, 'stored_raw_bytes': stored + consumed, 'raw_limit_bytes': MAX_STORE, 'capacity_warning': (stored + consumed) * 10 >= MAX_STORE * 8}
     finally:
         os.close(fd)
 
@@ -155,7 +155,8 @@ def main():
             last_warning = warning
             if args.watch_seconds is None:
                 return 0
-            time.sleep(args.watch_seconds)
+            if not result.get('backlog', False):
+                time.sleep(args.watch_seconds)
     except KeyboardInterrupt:
         print(json.dumps({'status': 'stopped'}), flush=True)
         return 0

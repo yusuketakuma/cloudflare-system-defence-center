@@ -1,3 +1,4 @@
+from contextlib import closing
 import io
 import os
 from pathlib import Path
@@ -37,13 +38,29 @@ class CaptureTests(unittest.TestCase):
         self.assertIn('STORE_LIMIT', output.getvalue())
         self.assertNotIn('first', output.getvalue())
 
+    def test_watch_drains_backlog_before_waiting(self):
+        args = ['security_sensor.py', '--store', str(self.root), '--source', str(self.source), '--source-uid', str(self.uid), '--watch-seconds', '3']
+        output = io.StringIO()
+        with patch.object(sys, 'argv', args), patch('sys.stdout', output), patch('time.sleep', side_effect=KeyboardInterrupt) as sleep, patch('sensor.security_sensor.capture', side_effect=[{'records': 1, 'backlog': True}, {'records': 1, 'backlog': False}]) as mocked:
+            self.assertEqual(main(), 0)
+        self.assertEqual(mocked.call_count, 2)
+        sleep.assert_called_once_with(3)
+
+    def test_backlog_flag_does_not_busy_loop_on_partial_line(self):
+        with patch('sensor.security_sensor.MAX_BATCH', 12), patch('sensor.security_sensor.MAX_LINE', 8):
+            self.source.write_bytes(b'line1\nline2\nlast')
+            self.assertTrue(self.capture()['backlog'])
+            result = self.capture()
+            self.assertFalse(result['backlog'])
+            self.assertEqual(result['pending_bytes'], 4)
+
     def test_complete_lines_replay_and_partial(self):
-        self.assertEqual(self.capture(), {'records': 2, 'lines': 2, 'fragments': 0, 'pending_bytes': 7, 'stored_raw_bytes': 18, 'raw_limit_bytes': 64 * 1024 * 1024, 'capacity_warning': False})
-        self.assertEqual(self.capture(), {'records': 0, 'lines': 0, 'fragments': 0, 'pending_bytes': 7, 'stored_raw_bytes': 18, 'raw_limit_bytes': 64 * 1024 * 1024, 'capacity_warning': False})
+        self.assertEqual(self.capture(), {'records': 2, 'lines': 2, 'fragments': 0, 'pending_bytes': 7, 'backlog': False, 'stored_raw_bytes': 18, 'raw_limit_bytes': 64 * 1024 * 1024, 'capacity_warning': False})
+        self.assertEqual(self.capture(), {'records': 0, 'lines': 0, 'fragments': 0, 'pending_bytes': 7, 'backlog': False, 'stored_raw_bytes': 18, 'raw_limit_bytes': 64 * 1024 * 1024, 'capacity_warning': False})
         with self.source.open('ab') as f:
             f.write(b'\n')
         self.assertEqual(self.capture()['records'], 1)
-        with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
+        with closing(sqlite3.connect(self.root / 'security-events.sqlite3')) as db, db:
             self.assertEqual([r[0] for r in db.execute('SELECT raw FROM records ORDER BY offset')], [b'first\rline\n', b'second\n', b'partial\n'])
 
     def test_truncation_and_rotation_stop(self):
@@ -61,7 +78,7 @@ class CaptureTests(unittest.TestCase):
         self.source.write_bytes(b'X' * 30 + b'\n')
         with self.assertRaisesRegex(CaptureError, 'SOURCE_DISCONTINUITY'):
             self.capture()
-        with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
+        with closing(sqlite3.connect(self.root / 'security-events.sqlite3')) as db, db:
             self.assertEqual(db.execute('SELECT count(*) FROM records').fetchone()[0], 2)
 
     def test_symlink_rejected_and_large_line_is_captured_in_bounded_fragments(self):
@@ -76,7 +93,7 @@ class CaptureTests(unittest.TestCase):
         reports = [self.capture(), self.capture(), self.capture()]
         self.assertEqual(sum(r['lines'] for r in reports), 2)
         self.assertGreater(sum(r['fragments'] for r in reports), 1)
-        with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
+        with closing(sqlite3.connect(self.root / 'security-events.sqlite3')) as db, db:
             rows = db.execute('SELECT raw,fragment FROM records ORDER BY offset').fetchall()
         self.assertEqual(b''.join(r[0] for r in rows), raw)
         self.assertTrue(all(r[1] == 1 for r in rows[:-1]))
@@ -114,12 +131,12 @@ class CaptureTests(unittest.TestCase):
         with patch('sensor.security_sensor.os.pread', side_effect=rewrite):
             with self.assertRaisesRegex(CaptureError, 'SOURCE_CHANGED'):
                 self.capture()
-        with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
+        with closing(sqlite3.connect(self.root / 'security-events.sqlite3')) as db, db:
             self.assertEqual(db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0], 0)
 
     def test_legacy_schema_is_not_implicitly_adopted(self):
         dbfile = self.root / 'security-events.sqlite3'
-        with sqlite3.connect(dbfile) as db:
+        with closing(sqlite3.connect(dbfile)) as db, db:
             db.execute('PRAGMA user_version=1')
             db.execute('CREATE TABLE old (data)')
         dbfile.chmod(0o600)
@@ -148,13 +165,13 @@ class CaptureTests(unittest.TestCase):
 
     def test_old_v2_source_keys_are_not_implicitly_reused(self):
         dbfile = self.root / 'security-events.sqlite3'
-        with sqlite3.connect(dbfile) as db:
+        with closing(sqlite3.connect(dbfile)) as db, db:
             db.execute('PRAGMA user_version=2')
             db.execute('CREATE TABLE sources (path TEXT)')
         dbfile.chmod(0o600)
         with self.assertRaisesRegex(CaptureError, 'UNKNOWN_SCHEMA'):
             self.capture()
-        with sqlite3.connect(dbfile) as db:
+        with closing(sqlite3.connect(dbfile)) as db, db:
             self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 2)
 
     def test_other_writable_source_rejected(self):
@@ -176,7 +193,7 @@ class CaptureTests(unittest.TestCase):
         with patch('sensor.security_sensor.MAX_STORE', 1):
             with self.assertRaisesRegex(CaptureError, 'STORE_LIMIT'):
                 self.capture()
-        with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
+        with closing(sqlite3.connect(self.root / 'security-events.sqlite3')) as db, db:
             self.assertEqual(db.execute('SELECT count(*) FROM records').fetchone()[0], 2)
         self.assertEqual(self.capture()['records'], 2)
 
@@ -190,7 +207,7 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(CaptureError, 'UNSAFE_STORE_DIRECTORY'):
             self.capture()
         self.root.chmod(0o700)
-        with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
+        with closing(sqlite3.connect(self.root / 'security-events.sqlite3')) as db, db:
             db.execute('CREATE TABLE unrelated (x)')
         (self.root / 'security-events.sqlite3').chmod(0o600)
         with self.assertRaisesRegex(CaptureError, 'UNKNOWN_SCHEMA'):
