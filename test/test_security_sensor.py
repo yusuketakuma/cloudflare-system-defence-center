@@ -28,8 +28,8 @@ class CaptureTests(unittest.TestCase):
         self.assertNotIn('first', result.stdout + result.stderr)
 
     def test_complete_lines_replay_and_partial(self):
-        self.assertEqual(self.capture(), {'records': 2, 'lines': 2, 'fragments': 0, 'pending_bytes': 7})
-        self.assertEqual(self.capture(), {'records': 0, 'lines': 0, 'fragments': 0, 'pending_bytes': 7})
+        self.assertEqual(self.capture(), {'records': 2, 'lines': 2, 'fragments': 0, 'pending_bytes': 7, 'stored_raw_bytes': 18, 'raw_limit_bytes': 64 * 1024 * 1024, 'capacity_warning': False})
+        self.assertEqual(self.capture(), {'records': 0, 'lines': 0, 'fragments': 0, 'pending_bytes': 7, 'stored_raw_bytes': 18, 'raw_limit_bytes': 64 * 1024 * 1024, 'capacity_warning': False})
         with self.source.open('ab') as f:
             f.write(b'\n')
         self.assertEqual(self.capture()['records'], 1)
@@ -135,6 +135,13 @@ class CaptureTests(unittest.TestCase):
         self.source.chmod(0o666)
         with self.assertRaisesRegex(CaptureError, 'UNSAFE_SOURCE'):
             self.capture()
+
+    def test_capacity_warning_precedes_full_store(self):
+        with patch('sensor.security_sensor.MAX_STORE', 20):
+            result = self.capture()
+        self.assertEqual(result['stored_raw_bytes'], 18)
+        self.assertEqual(result['raw_limit_bytes'], 20)
+        self.assertTrue(result['capacity_warning'])
 
     def test_capacity_failure_rolls_back_cursor_and_records(self):
         self.capture()
