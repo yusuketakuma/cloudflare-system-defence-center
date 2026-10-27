@@ -54,31 +54,72 @@ class CaptureTests(unittest.TestCase):
         with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
             self.assertEqual(db.execute('SELECT count(*) FROM records').fetchone()[0], 2)
 
-    def test_symlink_and_oversized_line_do_not_advance(self):
+    def test_symlink_rejected_and_large_line_is_captured_in_bounded_fragments(self):
         self.source.unlink()
         (self.root / 'real').write_bytes(b'x\n')
         self.source.symlink_to(self.root / 'real')
         with self.assertRaises(OSError):
             self.capture()
         self.source.unlink()
-        self.source.write_bytes(b'x' * 16385 + b'\n')
-        with self.assertRaisesRegex(CaptureError, 'LINE_TOO_LONG'):
-            self.capture()
+        raw = b'x' * (1024 * 1024 + 10) + b'\nnormal\n'
+        self.source.write_bytes(raw)
+        self.capture()
+        self.capture()
+        self.capture()
         with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
-            self.assertEqual(db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0], 0)
+            rows = db.execute('SELECT raw,fragment FROM records ORDER BY offset').fetchall()
+        self.assertEqual(b''.join(r[0] for r in rows), raw)
+        self.assertTrue(all(r[1] == 1 for r in rows[:-1]))
+        self.assertEqual(rows[-1], (b'normal\n', 0))
+        self.assertEqual(self.capture()['records'], 0)
 
-    def test_source_changed_while_reading_rolls_back(self):
-        real_read = os.read
-        def changed(fd, size):
-            data = real_read(fd, size)
-            with self.source.open('ab') as f:
-                f.write(b'change\n')
+    def test_append_during_read_succeeds_but_rewrite_is_rejected(self):
+        real_pread = os.pread
+        changed = False
+        def append(fd, size, offset):
+            nonlocal changed
+            data = real_pread(fd, size, offset)
+            if not changed:
+                changed = True
+                with self.source.open('ab') as f:
+                    f.write(b'change\n')
             return data
-        with patch('sensor.security_sensor.os.read', side_effect=changed):
+        with patch('sensor.security_sensor.os.pread', side_effect=append):
+            self.assertEqual(self.capture()['records'], 2)
+        self.assertEqual(self.capture()['records'], 1)
+        self.source.write_bytes(b'first\n')
+        with self.assertRaisesRegex(CaptureError, 'SOURCE_DISCONTINUITY'):
+            self.capture()
+
+    def test_rewrite_during_read_rolls_back(self):
+        real_pread = os.pread
+        changed = False
+        def rewrite(fd, size, offset):
+            nonlocal changed
+            data = real_pread(fd, size, offset)
+            if not changed:
+                changed = True
+                self.source.write_bytes(b'X' * len(self.source.read_bytes()))
+            return data
+        with patch('sensor.security_sensor.os.pread', side_effect=rewrite):
             with self.assertRaisesRegex(CaptureError, 'SOURCE_CHANGED'):
                 self.capture()
         with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
             self.assertEqual(db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0], 0)
+
+    def test_legacy_schema_is_not_implicitly_adopted(self):
+        dbfile = self.root / 'security-events.sqlite3'
+        with sqlite3.connect(dbfile) as db:
+            db.execute('PRAGMA user_version=1')
+            db.execute('CREATE TABLE old (data)')
+        dbfile.chmod(0o600)
+        with self.assertRaisesRegex(CaptureError, 'UNKNOWN_SCHEMA'):
+            self.capture()
+
+    def test_other_writable_source_rejected(self):
+        self.source.chmod(0o666)
+        with self.assertRaisesRegex(CaptureError, 'UNSAFE_SOURCE'):
+            self.capture()
 
     def test_capacity_failure_rolls_back_cursor_and_records(self):
         self.capture()

@@ -43,20 +43,25 @@ def capture(directory, source, *, expected_uid):
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != expected_uid or (info.st_dev, info.st_ino) == (db_info.st_dev, db_info.st_ino):
             raise CaptureError('UNSAFE_SOURCE')
-        key = str(Path(source).absolute())
+        if stat.S_IMODE(info.st_mode) & 0o022:
+            raise CaptureError('UNSAFE_SOURCE')
+        key = os.path.abspath(source)
         with closing(sqlite3.connect(db_path, timeout=5)) as db, db:
             db.execute('PRAGMA journal_mode=DELETE')
             db.execute('PRAGMA synchronous=FULL')
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1) or version == 0 and db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0]:
+            if version not in (0, 2) or version == 0 and db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0]:
                 raise CaptureError('UNKNOWN_SCHEMA')
-            db.execute('CREATE TABLE IF NOT EXISTS sources (path TEXT PRIMARY KEY, dev INTEGER NOT NULL, inode INTEGER NOT NULL, offset INTEGER NOT NULL)')
-            db.execute('CREATE TABLE IF NOT EXISTS records (path TEXT NOT NULL, dev INTEGER NOT NULL, inode INTEGER NOT NULL, offset INTEGER NOT NULL, raw BLOB NOT NULL, PRIMARY KEY(path,dev,inode,offset))')
+            db.execute('CREATE TABLE IF NOT EXISTS sources (path TEXT PRIMARY KEY, dev INTEGER NOT NULL, inode INTEGER NOT NULL, offset INTEGER NOT NULL, fragment INTEGER NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS records (path TEXT NOT NULL, dev INTEGER NOT NULL, inode INTEGER NOT NULL, offset INTEGER NOT NULL, raw BLOB NOT NULL, fragment INTEGER NOT NULL, PRIMARY KEY(path,dev,inode,offset))')
             db.execute('CREATE TABLE IF NOT EXISTS anchors (path TEXT PRIMARY KEY, digest BLOB NOT NULL)')
             if version == 0:
-                db.execute('PRAGMA user_version=1')
-            current = db.execute('SELECT dev,inode,offset FROM sources WHERE path=?', (key,)).fetchone()
+                db.execute('PRAGMA user_version=2')
+            info = os.fstat(fd)
+            if info.st_uid != expected_uid or stat.S_IMODE(info.st_mode) & 0o022:
+                raise CaptureError('UNSAFE_SOURCE')
+            current = db.execute('SELECT dev,inode,offset,fragment FROM sources WHERE path=?', (key,)).fetchone()
             offset = current[2] if current and current[:2] == (info.st_dev, info.st_ino) else 0
             if current and (current[:2] != (info.st_dev, info.st_ino) or info.st_size < offset):
                 raise CaptureError('SOURCE_DISCONTINUITY')
@@ -65,32 +70,43 @@ def capture(directory, source, *, expected_uid):
                 anchor = os.pread(fd, min(offset, 4096), max(0, offset - 4096))
                 if not saved or hashlib.sha256(anchor).digest() != saved[0]:
                     raise CaptureError('SOURCE_DISCONTINUITY')
-            os.lseek(fd, offset, os.SEEK_SET)
-            data = os.read(fd, MAX_BATCH + 1)
-            if len(data) > MAX_BATCH:
-                data = data[:MAX_BATCH]
-            end = data.rfind(b'\n') + 1
-            complete = data[:end]
-            if any(len(line) + 1 > MAX_LINE for line in complete.split(b'\n')[:-1]) or len(data) - end >= MAX_LINE:
-                raise CaptureError('LINE_TOO_LONG')
+            data = os.pread(fd, min(MAX_BATCH, info.st_size - offset), offset)
+            if len(data) != min(MAX_BATCH, info.st_size - offset):
+                raise CaptureError('SOURCE_CHANGED')
+            chunks = []
+            consumed = 0
+            fragment = bool(current[3]) if current else False
+            while consumed < len(data):
+                newline = data.find(b'\n', consumed, min(len(data), consumed + MAX_LINE))
+                if newline >= 0:
+                    end = newline + 1
+                    chunks.append((data[consumed:end], int(fragment)))
+                    fragment = False
+                elif len(data) - consumed >= MAX_LINE:
+                    end = consumed + MAX_LINE
+                    chunks.append((data[consumed:end], 1))
+                    fragment = True
+                else:
+                    break
+                consumed = end
             stored = db.execute('SELECT COALESCE(SUM(length(raw)),0) FROM records').fetchone()[0]
-            if stored + len(complete) > MAX_STORE:
+            if stored + consumed > MAX_STORE:
                 raise CaptureError('STORE_LIMIT')
             pos = offset
-            for part in complete.split(b'\n')[:-1]:
-                line = part + b'\n'
-                db.execute('INSERT INTO records VALUES(?,?,?,?,?)', (key,info.st_dev,info.st_ino,pos,line))
-                pos += len(line)
-            after = os.fstat(fd)
-            if (after.st_size, after.st_mtime_ns, after.st_ctime_ns) != (info.st_size, info.st_mtime_ns, info.st_ctime_ns):
-                raise CaptureError('SOURCE_CHANGED')
+            for chunk, is_fragment in chunks:
+                db.execute('INSERT INTO records VALUES(?,?,?,?,?,?)', (key,info.st_dev,info.st_ino,pos,chunk,is_fragment))
+                pos += len(chunk)
             anchor = os.pread(fd, min(pos, 4096), max(0, pos - 4096))
             after = os.fstat(fd)
-            if (after.st_size, after.st_mtime_ns, after.st_ctime_ns) != (info.st_size, info.st_mtime_ns, info.st_ctime_ns):
+            if after.st_size < info.st_size or os.pread(fd, len(data), offset) != data:
                 raise CaptureError('SOURCE_CHANGED')
+            if offset:
+                prior = os.pread(fd, min(offset, 4096), max(0, offset - 4096))
+                if hashlib.sha256(prior).digest() != saved[0]:
+                    raise CaptureError('SOURCE_CHANGED')
             db.execute('INSERT INTO anchors VALUES(?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest', (key,hashlib.sha256(anchor).digest()))
-            db.execute('INSERT INTO sources VALUES(?,?,?,?) ON CONFLICT(path) DO UPDATE SET dev=excluded.dev,inode=excluded.inode,offset=excluded.offset', (key,info.st_dev,info.st_ino,pos))
-            return {'records': complete.count(b'\n'), 'pending_bytes': len(data) - end}
+            db.execute('INSERT INTO sources VALUES(?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET dev=excluded.dev,inode=excluded.inode,offset=excluded.offset,fragment=excluded.fragment', (key,info.st_dev,info.st_ino,pos,int(fragment)))
+            return {'records': len(chunks), 'pending_bytes': len(data) - consumed}
     finally:
         os.close(fd)
 
