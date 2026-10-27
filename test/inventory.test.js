@@ -124,9 +124,9 @@ test('R2 a failed atomic save rolls back pages and a lost final ACK converges',a
 test('R2 Console scopes access and escapes finding data while showing partial and stale separately',async t=>{
   const x=await setup(t),b=await page(snapshot({complete:false,coverage:'unknown',excluded_counts:{not_public:1,direct_source:0,invalid_metadata:0,metadata_error:0,conflicting_distribution:0}}));
   assert.equal((await x.send(b)).status,200);
-  x.db.sqlite.prepare("INSERT INTO vulnerability_findings(tenant_id,device_id,finding_id,finding,updated_at) VALUES('self',?,?,?,?)").run(x.identity.device_id,'synthetic',JSON.stringify({source_id:'<script>untrusted</script>',package:{name:'synthetic-public'},version_match:'candidate',exposure:'unknown',intel_health:'partial',known_exploited:null,resolution:'open'}),NOW);
+  x.db.sqlite.prepare("INSERT INTO vulnerability_findings(tenant_id,device_id,finding_id,finding,updated_at) VALUES('self',?,?,?,?)").run(x.identity.device_id,'synthetic',JSON.stringify({source_id:'<script>untrusted</script>',aliases:['cve-2026-12345','<script>bad</script>'],package:{name:'synthetic-public'},version_match:'candidate',exposure:'unknown',intel_health:'partial',known_exploited:false,resolution:'open'}),NOW);
   const get=id=>x.console.fetch(new Request('https://console.invalid/devices/'+id+'/inventory',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
-  let r=await get(x.identity.device_id);assert.equal(r.status,200);const html=await r.text();assert.ok(html.includes('&lt;script&gt;untrusted&lt;/script&gt;'));assert.ok(html.includes('partial'));assert.ok(html.includes('unknown'));assert.ok(!html.includes('<script>untrusted'));
+  let r=await get(x.identity.device_id);assert.equal(r.status,200);const html=await r.text();assert.ok(html.includes('&lt;script&gt;untrusted&lt;/script&gt;'));assert.ok(html.includes('partial'));assert.ok(html.includes('unknown'));assert.ok(!html.includes('<script>untrusted'));assert.ok(html.includes('CVE-2026-12345'));assert.ok(!html.includes('<script>bad</script>'));assert.ok(html.includes('不明（情報源: unavailable）'));assert.ok(!html.includes('当該カタログに記載なし'));
   assert.equal((await get(crypto.randomUUID())).status,403);
   assert.equal((await x.console.fetch(new Request('https://console.invalid/devices/'+x.identity.device_id+'/inventory'),x.env)).status,401);
 });

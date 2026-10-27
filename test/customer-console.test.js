@@ -34,7 +34,7 @@ async function setup(t) {
   const inventory=(device=devices['tenant-a'],tenant='tenant-a')=>{
     const snapshot={schema_version:'sdc.inventory.v1',runtime:{mode:'hermes',python_version:'3.14.0'},complete:true,coverage:'complete',fetched_at:NOW,source_revision:'a'.repeat(40),hash:'b'.repeat(64),packages:[{ecosystem:'PyPI',name:'synthetic-public',version:'1.0.0',public:true}],lock_discrepancies:[],lock_complete:false,excluded_counts:{},collection_failed:false};
     run(db,"INSERT INTO inventory_snapshots VALUES(?,?,?,?,1,'{}',?,?,1,'complete',?)",tenant,device,crypto.randomUUID(),snapshot.hash,NOW,NOW,JSON.stringify(snapshot));
-    run(db,'INSERT INTO vulnerability_findings(tenant_id,device_id,finding_id,finding,updated_at) VALUES(?,?,?,?,?)',tenant,device,'synthetic-finding',JSON.stringify({source:'OSV',source_id:'<script>SYNTHETIC_FINDING</script>',package:{ecosystem:'PyPI',name:'synthetic-public',unexpected:'SYNTHETIC_EXCLUDED_FIELD'},version:'1.0.0',version_match:'candidate',exposure:'unknown',intel_health:'fresh',resolution:'open',unexpected:'SYNTHETIC_EXCLUDED_FIELD'}),NOW);
+    run(db,'INSERT INTO vulnerability_findings(tenant_id,device_id,finding_id,finding,updated_at) VALUES(?,?,?,?,?)',tenant,device,'synthetic-finding',JSON.stringify({source:'OSV',source_id:'<script>SYNTHETIC_FINDING</script>',aliases:['CVE-2026-12345'],known_exploited:false,package:{ecosystem:'PyPI',name:'synthetic-public',unexpected:'SYNTHETIC_EXCLUDED_FIELD'},version:'1.0.0',version_match:'candidate',exposure:'unknown',intel_health:'fresh',resolution:'open',unexpected:'SYNTHETIC_EXCLUDED_FIELD'}),NOW);
   };
   const target=({tenant='tenant-a',installation=tenant==='tenant-a'?'installation-a':'installation-b',environment='synthetic',device=null,reference='synthetic-notification-ref',alternate='SYNTHETIC_ALTERNATE_REF'}={})=>{
     const id=crypto.randomUUID();run(db,'INSERT INTO notification_targets(tenant_id,target_id,installation_id,environment,device_id,notification_ref,alternate_ref,enabled) VALUES(?,?,?,?,?,?,?,1)',tenant,id,installation,environment,device,reference,alternate);return id;
@@ -146,6 +146,7 @@ test('R3 Console enrollment approval rejects a different installation or environ
 test('R3 Console inventory reads are scoped and escape untrusted advisory identifiers',async t=>{
   const x=await setup(t);x.inventory();x.grant({permission:'inventory.read'});
   const html=await(await x.get('/devices/'+x.devices['tenant-a']+'/inventory')).text();
+  assert.ok(html.includes('CVE-2026-12345'));assert.ok(html.includes('不明（情報源: unavailable）'));assert.ok(!html.includes('当該カタログに記載なし'));
   assert.ok(html.includes('&lt;script&gt;SYNTHETIC_FINDING&lt;/script&gt;'));assert.ok(!html.includes('<script>SYNTHETIC_FINDING'));
   assert.ok(!html.includes('data-api='));
   assert.equal((await x.get('/devices/'+x.hidden+'/inventory')).status,403);
