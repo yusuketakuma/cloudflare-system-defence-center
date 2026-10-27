@@ -1,3 +1,4 @@
+import io
 import os
 from pathlib import Path
 import sqlite3
@@ -7,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from sensor.security_sensor import CaptureError, capture
+from sensor.security_sensor import CaptureError, capture, main
 
 
 class CaptureTests(unittest.TestCase):
@@ -26,6 +27,15 @@ class CaptureTests(unittest.TestCase):
         result = subprocess.run([sys.executable, 'sensor/security_sensor.py', '--store', str(self.root), '--source', str(self.source), '--source-uid', str(self.uid)], capture_output=True, text=True, check=True)
         self.assertIn('\"records\": 2', result.stdout)
         self.assertNotIn('first', result.stdout + result.stderr)
+
+    def test_watch_repeats_and_stops_on_error_without_raw_output(self):
+        args = ['security_sensor.py', '--store', str(self.root), '--source', str(self.source), '--source-uid', str(self.uid), '--watch-seconds', '1']
+        output = io.StringIO()
+        with patch.object(sys, 'argv', args), patch('sys.stdout', output), patch('time.sleep'), patch('sensor.security_sensor.capture', side_effect=[{'records': 1}, CaptureError('STORE_LIMIT')]) as mocked:
+            self.assertEqual(main(), 1)
+        self.assertEqual(mocked.call_count, 2)
+        self.assertIn('STORE_LIMIT', output.getvalue())
+        self.assertNotIn('first', output.getvalue())
 
     def test_complete_lines_replay_and_partial(self):
         self.assertEqual(self.capture(), {'records': 2, 'lines': 2, 'fragments': 0, 'pending_bytes': 7, 'stored_raw_bytes': 18, 'raw_limit_bytes': 64 * 1024 * 1024, 'capacity_warning': False})

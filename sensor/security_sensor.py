@@ -135,19 +135,33 @@ def capture(directory, source, *, expected_uid):
 def main():
     import argparse
     import json
+    import time
 
     parser = argparse.ArgumentParser(description='Capture complete lines into a private local store.')
     parser.add_argument('--store', required=True, help='Existing owner-only directory')
     parser.add_argument('--source', required=True, help='Explicit regular log file')
     parser.add_argument('--source-uid', required=True, type=int, help='Expected owner UID of source')
+    parser.add_argument('--watch-seconds', type=int, help='Repeat capture at this interval (1–3600 seconds)')
     args = parser.parse_args()
+    if args.watch_seconds is not None and not 1 <= args.watch_seconds <= 3600:
+        parser.error('--watch-seconds must be between 1 and 3600')
     try:
-        result = capture(args.store, args.source, expected_uid=args.source_uid)
+        last_warning = None
+        while True:
+            result = capture(args.store, args.source, expected_uid=args.source_uid)
+            warning = result.get('capacity_warning', False)
+            if last_warning is None or result['records'] or warning != last_warning:
+                print(json.dumps({'status': 'ok', **result}), flush=True)
+            last_warning = warning
+            if args.watch_seconds is None:
+                return 0
+            time.sleep(args.watch_seconds)
+    except KeyboardInterrupt:
+        print(json.dumps({'status': 'stopped'}), flush=True)
+        return 0
     except (CaptureError, OSError, sqlite3.Error) as exc:
-        print(json.dumps({'status': 'error', 'reason': str(exc) if isinstance(exc, CaptureError) else 'IO_OR_DATABASE_ERROR'}))
+        print(json.dumps({'status': 'error', 'reason': str(exc) if isinstance(exc, CaptureError) else 'IO_OR_DATABASE_ERROR'}), flush=True)
         return 1
-    print(json.dumps({'status': 'ok', **result}))
-    return 0
 
 
 if __name__ == '__main__':
