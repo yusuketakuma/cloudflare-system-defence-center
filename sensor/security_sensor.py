@@ -1,4 +1,5 @@
 """Local-only, bounded log capture with a transactional SQLite cursor."""
+import hashlib
 import os
 import sqlite3
 import stat
@@ -48,12 +49,18 @@ def capture(directory, source, *, expected_uid):
                 raise CaptureError('UNKNOWN_SCHEMA')
             db.execute('CREATE TABLE IF NOT EXISTS sources (path TEXT PRIMARY KEY, dev INTEGER NOT NULL, inode INTEGER NOT NULL, offset INTEGER NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS records (path TEXT NOT NULL, dev INTEGER NOT NULL, inode INTEGER NOT NULL, offset INTEGER NOT NULL, raw BLOB NOT NULL, PRIMARY KEY(path,dev,inode,offset))')
+            db.execute('CREATE TABLE IF NOT EXISTS anchors (path TEXT PRIMARY KEY, digest BLOB NOT NULL)')
             if version == 0:
                 db.execute('PRAGMA user_version=1')
             current = db.execute('SELECT dev,inode,offset FROM sources WHERE path=?', (key,)).fetchone()
             offset = current[2] if current and current[:2] == (info.st_dev, info.st_ino) else 0
             if current and (current[:2] != (info.st_dev, info.st_ino) or info.st_size < offset):
                 raise CaptureError('SOURCE_DISCONTINUITY')
+            if offset:
+                saved = db.execute('SELECT digest FROM anchors WHERE path=?', (key,)).fetchone()
+                anchor = os.pread(fd, min(offset, 4096), max(0, offset - 4096))
+                if not saved or hashlib.sha256(anchor).digest() != saved[0]:
+                    raise CaptureError('SOURCE_DISCONTINUITY')
             os.lseek(fd, offset, os.SEEK_SET)
             data = os.read(fd, MAX_BATCH + 1)
             if len(data) > MAX_BATCH:
@@ -70,6 +77,14 @@ def capture(directory, source, *, expected_uid):
                 line = part + b'\n'
                 db.execute('INSERT INTO records VALUES(?,?,?,?,?)', (key,info.st_dev,info.st_ino,pos,line))
                 pos += len(line)
+            after = os.fstat(fd)
+            if (after.st_size, after.st_mtime_ns, after.st_ctime_ns) != (info.st_size, info.st_mtime_ns, info.st_ctime_ns):
+                raise CaptureError('SOURCE_CHANGED')
+            anchor = os.pread(fd, min(pos, 4096), max(0, pos - 4096))
+            after = os.fstat(fd)
+            if (after.st_size, after.st_mtime_ns, after.st_ctime_ns) != (info.st_size, info.st_mtime_ns, info.st_ctime_ns):
+                raise CaptureError('SOURCE_CHANGED')
+            db.execute('INSERT INTO anchors VALUES(?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest', (key,hashlib.sha256(anchor).digest()))
             db.execute('INSERT INTO sources VALUES(?,?,?,?) ON CONFLICT(path) DO UPDATE SET dev=excluded.dev,inode=excluded.inode,offset=excluded.offset', (key,info.st_dev,info.st_ino,pos))
             return {'records': complete.count(b'\n'), 'pending_bytes': len(data) - end}
     finally:

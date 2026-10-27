@@ -38,6 +38,14 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(CaptureError, 'SOURCE_DISCONTINUITY'):
             self.capture()
 
+    def test_same_inode_rewrite_is_not_read_as_continuation(self):
+        self.capture()
+        self.source.write_bytes(b'X' * 30 + b'\n')
+        with self.assertRaisesRegex(CaptureError, 'SOURCE_DISCONTINUITY'):
+            self.capture()
+        with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM records').fetchone()[0], 2)
+
     def test_symlink_and_oversized_line_do_not_advance(self):
         self.source.unlink()
         (self.root / 'real').write_bytes(b'x\n')
