@@ -4,6 +4,7 @@ import { boundary, scope, response, uuid } from './crypto.js';
 import { accessIdentity, verifiedAccessIdentity, csrfToken, verifyCSRF } from './access.js';
 import { CONSENT, CUSTOMER_CONSENT } from './ingest.js';
 import { inventoryView, setInventoryPolicy, INVENTORY_CONSENT } from './inventory.js';
+import { normalizeAliases } from './intelligence.js';
 import { adminScopeGuard, lookupMembership } from './tenancy.js';
 import { requestTenantStop } from './retention.js';
 import { setNotificationPolicy, NOTIFICATION_CONSENT } from './notifications.js';
@@ -30,7 +31,7 @@ export const jst=ms=>typeof ms!=='number'?'未取得':new Date(ms).toLocaleStrin
 const LABELS={online:'オンライン（15分以内）',stale:'遅延（15分〜24時間）',offline:'オフライン（24時間超）',never_seen:'未接続',unknown:'不明',pending:'承認待ち',active:'有効',suspended:'停止',revoked:'失効',running:'稼働中',stopped:'停止中',ok:'正常',skewed:'ずれあり',future:'未来時刻',old:'古い観測',clock_untrusted:'時計未確認',out_of_order:'順序逆転',standalone:'standalone',hermes:'hermes',issued:'コード発行済み',claimed:'Mac登録済み・承認待ち',admin_approved:'管理者承認済み・Mac同意待ち'};
 export const label=v=>v==null?'未取得':LABELS[v]?`${LABELS[v]}（${v}）`:String(v);
 const short=v=>typeof v==='string'&&/^[0-9a-f]{40}$/.test(v)?v.slice(0,12):v;
-const cveAliases=f=>Array.isArray(f.aliases)?[...new Set(f.aliases.filter(v=>typeof v==='string'&&/^CVE-\d{4}-\d{4,19}$/i.test(v)).map(v=>v.toUpperCase()))].join(', ')||'未取得':'未取得';
+const cveAliases=f=>normalizeAliases(f.source_id,Array.isArray(f.aliases)?f.aliases:[]).filter(v=>/^CVE-\d{4}-\d{4,19}$/.test(v)).join(', ')||'未取得';
 const kevStatus=f=>f.kev_health!=='fresh'?'不明（情報源: '+(f.kev_health??'unavailable')+'）':f.known_exploited===true?'あり':f.known_exploited===false?'当該カタログに記載なし':'不明';
 export function deviceView(row,now) {
   let snapshot=null;try{snapshot=row.snapshot?JSON.parse(row.snapshot):null;}catch{}

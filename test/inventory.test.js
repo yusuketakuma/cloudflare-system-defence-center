@@ -127,6 +127,10 @@ test('R2 Console scopes access and escapes finding data while showing partial an
   x.db.sqlite.prepare("INSERT INTO vulnerability_findings(tenant_id,device_id,finding_id,finding,updated_at) VALUES('self',?,?,?,?)").run(x.identity.device_id,'synthetic',JSON.stringify({source_id:'<script>untrusted</script>',aliases:['cve-2026-12345','<script>bad</script>'],package:{name:'synthetic-public'},version_match:'candidate',exposure:'unknown',intel_health:'partial',known_exploited:false,resolution:'open'}),NOW);
   const get=id=>x.console.fetch(new Request('https://console.invalid/devices/'+id+'/inventory',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
   let r=await get(x.identity.device_id);assert.equal(r.status,200);const html=await r.text();assert.ok(html.includes('&lt;script&gt;untrusted&lt;/script&gt;'));assert.ok(html.includes('partial'));assert.ok(html.includes('unknown'));assert.ok(!html.includes('<script>untrusted'));assert.ok(html.includes('CVE-2026-12345'));assert.ok(!html.includes('<script>bad</script>'));assert.ok(html.includes('不明（情報源: unavailable）'));assert.ok(!html.includes('当該カタログに記載なし'));
+  x.db.sqlite.prepare("INSERT INTO intelligence_status VALUES('self',?,'KEV',?,?,?,'synthetic-revision','fresh',NULL)").run(x.identity.device_id,NOW,NOW,'b'.repeat(64));
+  const update=known=>x.db.sqlite.prepare("UPDATE vulnerability_findings SET finding=? WHERE finding_id='synthetic'").run(JSON.stringify({source:'OSV',source_id:'cve-2026-99999',aliases:[],known_exploited:known,resolution:'open'}));
+  update(true);let fresh=await(await get(x.identity.device_id)).text();assert.ok(fresh.includes('CVE-2026-99999'));assert.ok(fresh.includes('>あり</td>'));
+  update(false);fresh=await(await get(x.identity.device_id)).text();assert.ok(fresh.includes('当該カタログに記載なし'));
   assert.equal((await get(crypto.randomUUID())).status,403);
   assert.equal((await x.console.fetch(new Request('https://console.invalid/devices/'+x.identity.device_id+'/inventory'),x.env)).status,401);
 });

@@ -147,6 +147,11 @@ test('R3 Console inventory reads are scoped and escape untrusted advisory identi
   const x=await setup(t);x.inventory();x.grant({permission:'inventory.read'});
   const html=await(await x.get('/devices/'+x.devices['tenant-a']+'/inventory')).text();
   assert.ok(html.includes('CVE-2026-12345'));assert.ok(html.includes('不明（情報源: unavailable）'));assert.ok(!html.includes('当該カタログに記載なし'));
+  run(x.db,"INSERT INTO intelligence_status VALUES('tenant-a',?,'KEV',?,?,?,'synthetic-revision','fresh',NULL)",x.devices['tenant-a'],NOW,NOW,'b'.repeat(64));
+  const update=known=>run(x.db,"UPDATE vulnerability_findings SET finding=? WHERE tenant_id='tenant-a' AND finding_id='synthetic-finding'",JSON.stringify({source:'OSV',source_id:'CVE-2026-99999',known_exploited:known,resolution:'open'}));
+  update(true);let fresh=await(await x.get('/devices/'+x.devices['tenant-a']+'/inventory')).text();assert.ok(fresh.includes('CVE-2026-99999'));assert.ok(fresh.includes('>あり</td>'));
+  update(false);fresh=await(await x.get('/devices/'+x.devices['tenant-a']+'/inventory')).text();assert.ok(fresh.includes('当該カタログに記載なし'));
+
   assert.ok(html.includes('&lt;script&gt;SYNTHETIC_FINDING&lt;/script&gt;'));assert.ok(!html.includes('<script>SYNTHETIC_FINDING'));
   assert.ok(!html.includes('data-api='));
   assert.equal((await x.get('/devices/'+x.hidden+'/inventory')).status,403);
