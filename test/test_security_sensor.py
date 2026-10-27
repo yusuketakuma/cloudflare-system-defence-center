@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -19,6 +21,11 @@ class CaptureTests(unittest.TestCase):
 
     def capture(self):
         return capture(self.root, self.source, expected_uid=self.uid)
+
+    def test_cli_reports_counts_without_raw_content(self):
+        result = subprocess.run([sys.executable, 'sensor/security_sensor.py', '--store', str(self.root), '--source', str(self.source), '--source-uid', str(self.uid)], capture_output=True, text=True, check=True)
+        self.assertIn('\"records\": 2', result.stdout)
+        self.assertNotIn('first', result.stdout + result.stderr)
 
     def test_complete_lines_replay_and_partial(self):
         self.assertEqual(self.capture(), {'records': 2, 'pending_bytes': 7})
@@ -57,6 +64,19 @@ class CaptureTests(unittest.TestCase):
         self.source.write_bytes(b'x' * 16385 + b'\n')
         with self.assertRaisesRegex(CaptureError, 'LINE_TOO_LONG'):
             self.capture()
+        with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0], 0)
+
+    def test_source_changed_while_reading_rolls_back(self):
+        real_read = os.read
+        def changed(fd, size):
+            data = real_read(fd, size)
+            with self.source.open('ab') as f:
+                f.write(b'change\n')
+            return data
+        with patch('sensor.security_sensor.os.read', side_effect=changed):
+            with self.assertRaisesRegex(CaptureError, 'SOURCE_CHANGED'):
+                self.capture()
         with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
             self.assertEqual(db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0], 0)
 
