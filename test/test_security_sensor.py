@@ -28,8 +28,8 @@ class CaptureTests(unittest.TestCase):
         self.assertNotIn('first', result.stdout + result.stderr)
 
     def test_complete_lines_replay_and_partial(self):
-        self.assertEqual(self.capture(), {'records': 2, 'pending_bytes': 7})
-        self.assertEqual(self.capture(), {'records': 0, 'pending_bytes': 7})
+        self.assertEqual(self.capture(), {'records': 2, 'lines': 2, 'fragments': 0, 'pending_bytes': 7})
+        self.assertEqual(self.capture(), {'records': 0, 'lines': 0, 'fragments': 0, 'pending_bytes': 7})
         with self.source.open('ab') as f:
             f.write(b'\n')
         self.assertEqual(self.capture()['records'], 1)
@@ -63,9 +63,9 @@ class CaptureTests(unittest.TestCase):
         self.source.unlink()
         raw = b'x' * (1024 * 1024 + 10) + b'\nnormal\n'
         self.source.write_bytes(raw)
-        self.capture()
-        self.capture()
-        self.capture()
+        reports = [self.capture(), self.capture(), self.capture()]
+        self.assertEqual(sum(r['lines'] for r in reports), 2)
+        self.assertGreater(sum(r['fragments'] for r in reports), 1)
         with sqlite3.connect(self.root / 'security-events.sqlite3') as db:
             rows = db.execute('SELECT raw,fragment FROM records ORDER BY offset').fetchall()
         self.assertEqual(b''.join(r[0] for r in rows), raw)
