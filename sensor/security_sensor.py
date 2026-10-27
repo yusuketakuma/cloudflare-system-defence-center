@@ -23,6 +23,28 @@ def _private_directory(directory):
     return path
 
 
+def _open_source(source, expected_uid):
+    parent = os.path.realpath(os.path.dirname(os.path.abspath(source)))
+    name = os.path.basename(os.path.abspath(source))
+    if not name or name in ('.', '..') or not hasattr(os, 'O_DIRECTORY'):
+        raise CaptureError('UNSAFE_SOURCE')
+    directory = os.open('/', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for part in [None, *parent.strip('/').split('/')]:
+            if part:
+                child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+                os.close(directory)
+                directory = child
+            info = os.fstat(directory)
+            mode = stat.S_IMODE(info.st_mode)
+            sticky_root = info.st_uid == 0 and mode & stat.S_ISVTX
+            if info.st_uid not in (0, expected_uid) or mode & 0o022 and not sticky_root:
+                raise CaptureError('UNSAFE_SOURCE_DIRECTORY')
+        return os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory), os.path.join(parent, name)
+    finally:
+        os.close(directory)
+
+
 def capture(directory, source, *, expected_uid):
     """Copy complete lines from an explicitly selected local file into a private store."""
     directory = _private_directory(directory)
@@ -38,14 +60,13 @@ def capture(directory, source, *, expected_uid):
         db_info = info
     finally:
         os.close(dbfd)
-    fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+    fd, key = _open_source(source, expected_uid)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != expected_uid or (info.st_dev, info.st_ino) == (db_info.st_dev, db_info.st_ino):
             raise CaptureError('UNSAFE_SOURCE')
         if stat.S_IMODE(info.st_mode) & 0o022:
             raise CaptureError('UNSAFE_SOURCE')
-        key = os.path.abspath(source)
         with closing(sqlite3.connect(db_path, timeout=5)) as db, db:
             db.execute('PRAGMA journal_mode=DELETE')
             db.execute('PRAGMA synchronous=FULL')

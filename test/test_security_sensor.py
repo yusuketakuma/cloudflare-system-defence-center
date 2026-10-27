@@ -116,6 +116,21 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(CaptureError, 'UNKNOWN_SCHEMA'):
             self.capture()
 
+    def test_same_source_through_parent_alias_is_not_duplicated(self):
+        alias = self.root / 'alias'
+        alias.symlink_to(self.root, target_is_directory=True)
+        self.assertEqual(self.capture()['records'], 2)
+        self.assertEqual(capture(self.root, alias / 'source', expected_uid=self.uid)['records'], 0)
+
+    def test_other_writable_parent_rejected(self):
+        parent = self.root / 'writable'
+        parent.mkdir(mode=0o700)
+        source = parent / 'log'
+        source.write_bytes(b'hello\n')
+        parent.chmod(0o777)
+        with self.assertRaisesRegex(CaptureError, 'UNSAFE_SOURCE_DIRECTORY'):
+            capture(self.root, source, expected_uid=self.uid)
+
     def test_other_writable_source_rejected(self):
         self.source.chmod(0o666)
         with self.assertRaisesRegex(CaptureError, 'UNSAFE_SOURCE'):
