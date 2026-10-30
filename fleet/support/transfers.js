@@ -1,3 +1,4 @@
+import { reportPlatformFailure } from '../diagnostics/platform-logs.js';
 import { HttpError, readJSON, strictJSON, digest } from '../../src/security.js';
 import { FleetRepository } from '../repository.js';
 import { boundary, scope, response, verifyDevice, decryptKey, bytes, canonical as hmacText, uuid } from '../crypto.js';
@@ -358,7 +359,7 @@ async function content(request,path,env,s,repo,auth,p,base,declared) {
   check(await permitted(repo,all(base,transferCurrentGuard(env,s,latest,p))));
   return {schema_version:version('content-response'),transfer_id:row.transfer_id,state:'available',sha256:row.sha256,size:row.size,available_at:latest.available_at};
 }
-export function createTransferBroker(clock=()=>Date.now()) {
+export function createTransferBroker(clock=()=>Date.now(),{observer=null}={}) {
   return {async fetch(request,env) {
     const id=crypto.randomUUID();
     try {
@@ -373,7 +374,7 @@ export function createTransferBroker(clock=()=>Date.now()) {
       const base=await baseDeviceGuard(env,s,repo,auth);check(await permitted(repo,base));
       const data=isContent?await content(request,path,env,s,repo,auth,p,base,declared):kind==='poll'?await poll(body,env,s,repo,auth,p,base):kind==='prepare'?await prepare(body,env,s,repo,auth,p,base):kind==='status'?await status(body,env,s,repo,auth,base):kind==='fetch'?await fetchArtifact(body,request,env,s,repo,auth,p,base):await receipt(body,env,s,repo,auth,base);
       return data instanceof Response?data:response(200,data,id);
-    }catch(error){return response(error instanceof HttpError?error.status:503,{code:error instanceof HttpError?error.code:'SUPPORT_TRANSFER_UNAVAILABLE'},id);}
+    }catch(error){await reportPlatformFailure(observer,'support',error,env,clock());return response(error instanceof HttpError?error.status:503,{code:error instanceof HttpError?error.code:'SUPPORT_TRANSFER_UNAVAILABLE'},id);}
   },async scheduled(env,s,repo) {
     await reconcileTransfers(env,s,repo);
     if(env.SUPPORT_TRANSFER_ENABLED!=='true'||env.SUPPORT_ENABLED!=='true')return;

@@ -1,3 +1,4 @@
+import { createPlatformLogObserver, reportPlatformFailure } from './diagnostics/platform-logs.js';
 import { HttpError, readJSON, exactFields, digest } from '../src/security.js';
 import { FleetRepository } from './repository.js';
 import { boundary, scope, response, uuid } from './crypto.js';
@@ -17,7 +18,6 @@ import { provisionAdminMutation, readProvisionConsole } from './provision.js';
 import { diagnosticsAdminMutation } from './diagnostics/broker.js';
 import { readDiagnosticConsents, readDiagnosticEvents } from './diagnostics/events.js';
 import { readCaseArtifacts } from './diagnostics/artifacts.js';
-import { platformFault, PLATFORM_CODES } from './diagnostics/contracts.js';
 import { transferPolicy } from './support/transfer-state.js';
 import { releaseAdminMutation, readReleaseJSON } from './releases/wire.js';
 import { RECOMMENDATION_CODES } from './support/transfer-payloads.js';
@@ -597,9 +597,9 @@ ${panel('最近の監査（10件）',`${table({caption:'最近の監査（10件�
       }
       throw new HttpError(400,'UNKNOWN_ROUTE');
     } catch(e){
-      if(env.DIAGNOSTICS_ENABLED==='true'&&(!(e instanceof HttpError)||e.status>=500))await platformFault(observer,{component:'console',code:e instanceof HttpError&&PLATFORM_CODES.includes(e.code)?e.code:'UNEXPECTED'},clock());
+      await reportPlatformFailure(observer,'console',e,env,clock());
       return response(e instanceof HttpError?e.status:503,{code:e instanceof HttpError?e.code:'STORAGE_UNAVAILABLE'},id);
     }
   }};
 }
-export default createConsole();
+export default createConsole(undefined,undefined,{observer:createPlatformLogObserver()});

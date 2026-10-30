@@ -1,3 +1,4 @@
+import { createPlatformLogObserver, reportPlatformFailure } from './diagnostics/platform-logs.js';
 import { HttpError, readJSON, exactFields, digest } from '../src/security.js';
 import { FleetRepository } from './repository.js';
 import { boundary, scope, response, uuid, keyFormat, version, randomHex, encryptKey, verifyDevice, bytes } from './crypto.js';
@@ -7,7 +8,6 @@ import { resolveDeviceScope, tenantRealmGuard } from './tenancy.js';
 import { reconcileTenantStop, runRetention } from './retention.js';
 import { runNotifications } from './notifications.js';
 import { provisionDeviceRequest } from './provision.js';
-import { platformFault, PLATFORM_CODES } from './diagnostics/contracts.js';
 
 export const CONSENT='sdc-self-monitoring-v1';
 export const CUSTOMER_CONSENT='sdc-customer-monitoring-v1';
@@ -182,11 +182,12 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
         }
         return response(200,data,id);
       } catch(e) {
-        if(env.DIAGNOSTICS_ENABLED==='true'&&(!(e instanceof HttpError)||e.status>=500))await platformFault(observer,{component:'ingest',code:e instanceof HttpError&&PLATFORM_CODES.includes(e.code)?e.code:'UNEXPECTED'},clock());
+        await reportPlatformFailure(observer,'ingest',e,env,clock());
         return response(e instanceof HttpError?e.status:503,{code:e instanceof HttpError?e.code:'STORAGE_UNAVAILABLE'},id);
       }
     },
     async scheduled(_event,env) {
+      try {
       scope(env);
       // Initial deployment supports at most 100 registered scopes and 100 pending releases per scope.
       const scopes=(await env.FLEET_DB.prepare(`SELECT tenant_id AS tenant,installation_id AS installation,environment FROM installations i
@@ -218,11 +219,14 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
         if(result.code==='notifications_partial'||result.conflicts>0||result.failed>0||result.unknown>0||result.unavailable>0)failures++;
       }catch {failures++;}
       if(failures) {
-        if(env.DIAGNOSTICS_ENABLED==='true')await platformFault(observer,{component:'retention',code:'UNEXPECTED'},clock());
         throw new HttpError(503,'SCHEDULER_INCOMPLETE');
       }
       return {code:'complete',scopes:contexts.length};
+      } catch(error) {
+        await reportPlatformFailure(observer,'retention',error,env,clock());
+        throw error;
+      }
     },
   };
 }
-export default createIngest();
+export default createIngest(undefined,undefined,{observer:createPlatformLogObserver()});

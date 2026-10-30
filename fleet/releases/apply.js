@@ -1,3 +1,4 @@
+import { reportPlatformFailure } from '../diagnostics/platform-logs.js';
 import { HttpError, readJSON, strictJSON, digest, exactFields } from '../../src/security.js';
 import { FleetRepository } from '../repository.js';
 import { boundary, scope as envScope, response, verifyDevice, uuid } from '../crypto.js';
@@ -463,7 +464,7 @@ async function metadata(body,env,s,repo,auth,now,kind,reconciled=false) {
     throw e;
   }
 }
-export function createReleaseApplyBroker(now=()=>Date.now()) {
+export function createReleaseApplyBroker(now=()=>Date.now(),{observer=null}={}) {
   const routes={'registration/current':['registration',registrationSnapshot],'plans/report':['plan_report',planReport],'cases/preview':['preview',preview],'cases/accept':['accept',accept],'requests/poll':['poll',poll],'operations/admit':['admit',admit],'operations/grant':['grant',grant],'operations/report':['report',metadata],'operations/status':['status',metadata]};
   return {async fetch(request,env){const id=crypto.randomUUID();try {
     const path=boundary(request,env,'SUPPORT_HOST'),suffix=path.slice(DEVICE.length),entry=path.startsWith(DEVICE)&&Object.hasOwn(routes,suffix)?routes[suffix]:null;
@@ -475,7 +476,7 @@ export function createReleaseApplyBroker(now=()=>Date.now()) {
     const identity={device_id:request.headers.get('x-sdc-device'),key_id:request.headers.get('x-sdc-key-id')},s=await (isMetadata?resolveConfigMetadataScope:resolveDeviceScope)(env.FLEET_DB,identity,env);check(s.environment===env.ENVIRONMENT);
     const repo=new FleetRepository(env.FLEET_DB,now,{tenant:s.tenant,globalLimits:true}),auth=await verifyDevice(request,raw,env,s,repo,now());configDeviceAuth(env,s,auth,{metadata:isMetadata});
     const value=kind==='accept'?body:kind==='registration'?validateRegistrationRequest(body):validateApplyControl(kind,body,{now:now()}),data=await handler(value,env,s,repo,auth,now(),kind);return response(200,bounded(data),id);
-  }catch(e){const failure=publicError(e);return response(failure.status,{code:failure.code},id);}}};
+  }catch(e){const failure=publicError(e);await reportPlatformFailure(observer,'support',e,env,now(),{status:failure.status});return response(failure.status,{code:failure.code},id);}}};
 }
 
 // --- retention (no effect is settled here; only proven pregrant reservations are released) ---

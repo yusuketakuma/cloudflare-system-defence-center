@@ -80,12 +80,12 @@ event は `component / stage / code / severity / bucket_start / count` の6項�
 - 共通routerは既存Support hostからdevice3経路、Consoleからadmin8経路へ接続済み。
 - Consoleは端末別の独立同意・閲覧・停止・削除照合、案件別のdigest/size個別承認を表示する。
 - retentionの期限回収・顧客停止/承認済削除・realm隔離へ同一CASで接続する。
-- Console/ingest/Support/diagnostics/retentionに、固定DTOだけを渡す期限付きobserver注入点を置く。実sinkは未設定。
+- Console/ingest/Support/diagnostics/retentionに、固定DTOだけを渡す期限付きobserver注入点を置く。既定Workerの標準ログへの接続は[固定エラー確認手順](../runbooks/platform-faults.md)を参照する。factoryの未設定時は `unavailable` を維持する。
 - 共通fixtureが0015を読み込み、試験側の暫定execは除去済み。
 - packageのcheckと隔離source選択へ新module/OpenAPIを含める。
 
 ## 未完・制約
 
 - 合成試験だけで確認しており、実 D1、実 MCS 製品、実機、配備、顧客での有効化はいずれも未確認。
-- observer の実際の送信先は未定。設定されるまでは `unavailable` のまま。
+- 既定Workerは固定DTOだけを標準ログへ出す。ログ呼出しの受付と実環境の受領・永続保存・通知は別であり、後者は未確認。外部observerの送信先は未設定である。
 - 数値（90日、64件、10分、quota、spool 1MiB、tombstone 180日）は設計初期値として固定したもので、費用上限としての受入は済んでいない。

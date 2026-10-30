@@ -1,3 +1,4 @@
+import { reportPlatformFailure } from '../diagnostics/platform-logs.js';
 import { HttpError, readJSON, strictJSON, exactFields } from '../../src/security.js';
 import { FleetRepository } from '../repository.js';
 import { boundary, scope as envScope, response, verifyDevice } from '../crypto.js';
@@ -160,7 +161,7 @@ async function deviceAttestation(body,env,s,repo,auth,id,now) {
 export const RELEASE_DEVICE_ROUTES=Object.freeze({'/v2/releases/trust':deviceTrust,'/v2/releases/attestations/current':deviceAttestation});
 
 /** Route factory for the existing support host (same shape as diagnostics). Reads are metered against the device tenant. */
-export function createReleaseBroker(clock=()=>Date.now()) {
+export function createReleaseBroker(clock=()=>Date.now(),{observer=null}={}) {
   return {async fetch(request,env) {
     const id=crypto.randomUUID();
     try {
@@ -174,6 +175,7 @@ export function createReleaseBroker(clock=()=>Date.now()) {
       deviceAuth(env,s,auth);
       return response(200,await RELEASE_DEVICE_ROUTES[path](body,env,s,repo,auth,id,now),id);
     } catch(error) {
+      await reportPlatformFailure(observer,'support',error,env,clock());
       return response(error instanceof HttpError?error.status:503,{code:error instanceof HttpError?error.code:'RELEASE_UNAVAILABLE'},id);
     }
   }};

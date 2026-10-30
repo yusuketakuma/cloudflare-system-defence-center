@@ -1,8 +1,8 @@
+import { createPlatformLogObserver, reportPlatformFailure } from './platform-logs.js';
 import { HttpError, readJSON } from '../../src/security.js';
 import { FleetRepository } from '../repository.js';
 import { boundary, scope, response, verifyDevice } from '../crypto.js';
 import { resolveDeviceScope } from '../tenancy.js';
-import { platformFault, PLATFORM_CODES } from './contracts.js';
 import { enabled } from './shared.js';
 import { reportDiagnosticEvents, statusDiagnosticEvents, grantDiagnosticConsent, revokeDiagnosticConsent, readDiagnosticConsents, readDiagnosticEvents, deleteDiagnosticEvents, readDiagnosticDeletion } from './events.js';
 import { approveCaseArtifact, submitCaseArtifact, readCaseArtifacts } from './artifacts.js';
@@ -43,10 +43,10 @@ export function createDiagnosticsBroker(clock=()=>Date.now(),{observer=null}={})
       const repo=new FleetRepository(env.FLEET_DB,clock,{tenant:s.tenant,globalLimits:true}),auth=await verifyDevice(request,raw,env,s,repo,now);
       return response(200,await DIAGNOSTIC_DEVICE_ROUTES[path](body,env,s,repo,auth,id,now),id);
     } catch(error) {
-      if(env.DIAGNOSTICS_ENABLED==='true'&&(!(error instanceof HttpError)||error.status>=500))await platformFault(observer,{component:'diagnostics',code:error instanceof HttpError&&PLATFORM_CODES.includes(error.code)?error.code:'UNEXPECTED'},clock());
+      await reportPlatformFailure(observer,'diagnostics',error,env,clock());
       return response(error instanceof HttpError?error.status:503,{code:error instanceof HttpError?error.code:'DIAGNOSTICS_UNAVAILABLE'},id);
     }
   }};
 }
 
-export default createDiagnosticsBroker();
+export default createDiagnosticsBroker(undefined,{observer:createPlatformLogObserver()});

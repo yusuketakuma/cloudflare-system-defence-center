@@ -1,3 +1,4 @@
+import { createPlatformLogObserver, reportPlatformFailure } from '../diagnostics/platform-logs.js';
 import { HttpError, readJSON, strictJSON } from '../../src/security.js';
 import { FleetRepository } from '../repository.js';
 import { boundary, scope, response, verifyDevice } from '../crypto.js';
@@ -6,7 +7,6 @@ import { provisionDeviceGuard } from '../provision.js';
 import { createDiagnosticsBroker } from '../diagnostics/broker.js';
 import { createTransferBroker, transferAdminMutation } from './transfers.js';
 import { createConfigurationBroker, configurationAdminMutation } from './configurations.js';
-import { platformFault, PLATFORM_CODES } from '../diagnostics/contracts.js';
 import { createReleaseBroker } from '../releases/wire.js';
 import { createReleaseApplyBroker, releaseApplyAdminMutation } from '../releases/apply.js';
 import { openCase, consentCase, assignCase, closeCase, readCase } from './cases.js';
@@ -55,10 +55,10 @@ export async function supportAdminMutation(path,body,env,s,repo,admin,id,now,opt
 
 export function createSupportBroker(clock=()=>Date.now(),{observer=null}={}) {
   const diagnostics=createDiagnosticsBroker(clock,{observer});
-  const transfers=createTransferBroker(clock);
+  const transfers=createTransferBroker(clock,{observer});
   const configurations=createConfigurationBroker(clock,{observer});
-  const releases=createReleaseBroker(clock);
-  const applies=createReleaseApplyBroker(clock);
+  const releases=createReleaseBroker(clock,{observer});
+  const applies=createReleaseApplyBroker(clock,{observer});
   return {async fetch(request,env) {
     const id=crypto.randomUUID();
     try {
@@ -102,18 +102,23 @@ export function createSupportBroker(clock=()=>Date.now(),{observer=null}={}) {
       const data=await routes[path](body,env,s,repo,auth,id,now,...(path.endsWith('/grant')||path.endsWith('/poll')||path.endsWith('/preview')||path.endsWith('/accept')?[signing(env,path.startsWith('/v2/support/restarts/'))]:[]));
       return response(200,data,id);
     } catch(error) {
-      if(env.DIAGNOSTICS_ENABLED==='true'&&(!(error instanceof HttpError)||error.status>=500))await platformFault(observer,{component:'support',code:error instanceof HttpError&&PLATFORM_CODES.includes(error.code)?error.code:'UNEXPECTED'},clock());
+      await reportPlatformFailure(observer,'support',error,env,clock());
       return response(error instanceof HttpError?error.status:503,{code:error instanceof HttpError?error.code:'SUPPORT_UNAVAILABLE'},id);
     }
   },async scheduled(_event,env) {
     // R4c cleanup has its own worker/cron and R2 binding; ingest/heartbeat keeps its original budgets and bindings.
     if(!env.SUPPORT_ARTIFACTS)return;
+    try {
     const scopes=(await env.FLEET_DB.prepare('SELECT tenant_id AS tenant,installation_id AS installation,environment FROM installations WHERE environment=? ORDER BY tenant_id,installation_id LIMIT 101').bind(env.ENVIRONMENT).all()).results;
     if(scopes.length>100)throw new HttpError(503,'SCHEDULER_SCOPE_LIMIT');
     let failures=0;
     for(const s of scopes)try {await transfers.scheduled(env,s,new FleetRepository(env.FLEET_DB,clock,{tenant:s.tenant,globalLimits:true}));}catch {failures++;}
     if(failures)throw new HttpError(503,'SUPPORT_TRANSFER_UNAVAILABLE');
+    } catch(error) {
+      await reportPlatformFailure(observer,'retention',error,env,clock());
+      throw error;
+    }
   }};
 }
 
-export default createSupportBroker();
+export default createSupportBroker(undefined,{observer:createPlatformLogObserver()});

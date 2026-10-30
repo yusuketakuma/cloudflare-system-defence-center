@@ -14,7 +14,7 @@ import { NOW, check, conflict, one, rows, where, all, packed, permitted, configP
 import { transferPolicy, policyGuard as transferPolicyGuard, transferCurrentGuard, transferDescriptor, transferAdminGuard } from './transfer-state.js';
 import { readVerified } from './transfer-store.js';
 import { validateTransferPayload } from './transfer-payloads.js';
-import { platformFault, PLATFORM_CODES } from '../diagnostics/contracts.js';
+import { reportPlatformFailure } from '../diagnostics/platform-logs.js';
 
 export { configureConfigAuthority } from './config-state.js';
 const DEVICE='/v2/support/configurations/',ADMIN='/admin/v1/support/configurations/operations/';
@@ -256,7 +256,7 @@ export function createConfigurationBroker(now=()=>Date.now(),{observer=null}={})
     const value=kind==='accept'?body:validateConfigControl(kind,body,{now:now()}),data=await handler(value,env,s,repo,auth,now(),kind);return response(200,bounded(data),id);
   }catch(e){
     const failure=publicError(e);
-    if(env.DIAGNOSTICS_ENABLED==='true'&&failure.status>=500)await platformFault(observer,{component:'support',code:PLATFORM_CODES.includes(e?.code)?e.code:'UNEXPECTED'},now());
+    await reportPlatformFailure(observer,'support',e,env,now(),{status:failure.status});
     return response(failure.status,{code:failure.code},id);
   }}};
 }
