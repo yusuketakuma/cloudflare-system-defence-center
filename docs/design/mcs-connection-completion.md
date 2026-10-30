@@ -64,3 +64,11 @@ Hermes対象の追補は `40a67217accd442fb2263466ac51d522` で送信した。�
 新6件を含む隔離一括1084/1084、失敗・skip・中断0、構文・source選択・独立レビュー・文書推敲を確認した。ログ保存や外部通知を自動で有効にせず、実配備・ログ受領・永続保存・警報の確認は未実施である。[運用手順](../runbooks/platform-faults.md)に確認方法とmetadataの扱いを記載した。
 
 MCS側は承認manifestの照合を終え、受動観測・不足表示と、製品owner接続を別の束として通常登録する準備中と報告した。登録済みの担当・所有path・候補SHA・実装成果はまだ確認していない。
+
+## 現MCSとの隔離接続試験
+
+指定checkoutのMCS Connector・Store・Transportと中央Workerを、固定imageの2つのoffline containerで接続した。署名とbodyはMCSが作ったbytesをそのまま渡し、中央の実応答を返した。登録と明示同意、heartbeatの受信と時計確認後の観測値保存、応答欠落時の重複防止、保存障害後の再送、認証拒否による停止、明示切断の6項目が成功した。初回の時計未確認heartbeatを正常な観測値へ昇格させないことも確認した。
+
+Python 3.14.10、選択sourceの実行前後hash一致、両containerの正常終了と削除を確認した。runnerのsource読取りと通信期限の回帰6件も成功し、独立レビューのblocking 3件は修正後0となった。結果は `test-results/mcs-interop/result.json`、手順は[隔離接続試験](../runbooks/mcs-isolated-interop.md)にある。
+
+これはself登録と合成データによるwire互換性の結果である。実HTTP・Mac/Keychain・診断の製品呼出元・遠隔修正の受入には使わず、上記のMCS実装と実行条件を引き続き追跡する。
