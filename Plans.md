@@ -249,3 +249,4 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 現地の非機密metadataでは監視が有効で登録状態とendpointの記録がある一方、配布・支援・再起動・診断同意の記録はない。実認証・通信成功や実機有効化の証拠にはしない。目標全体は未完了のまま保持する。
 - 現地のruntime_mode未指定とコードの既定を照合し、今回の端末はHermesモードと確認。standalone専用再起動だけへ完成条件を縮小せず、Hermesの稼働観測と既存R5/P3の更新・復旧ownerへの接続を計画へ追補した。MCSへ40a67217で共有。最初の引渡しは受領済み、担当取得・実装開始は未確認。
 - 中央の非HTTP運用CLIをe07a7cdで実装、45734a0で末尾空行のみ除去。公開JSONの検査は外部接続せず、明示applyだけで承認D1の専用proxyから既存authority helperへ接続。全head失効impact・旧基線・承認ID、unknown/cleanupの保持、専用子process groupの期限と実終了を確認。隔離一括1078/1078・fail/skip/cancel0、構文/source選択、独立review blocking0、文書推敲成功。実proxy/実D1適用・真正配布・MCS実接続は未実施、目標全体を完了にしない。
+- 中央の固定エラー出力を07c1b8dで接続。診断フラグ有効時だけ固定4項目をWorker標準ログへ出し、委譲先release/apply/transfer/configurationと定期処理の初回D1障害も共通分類へ接続。隔離一括1084/1084、fail/skip/cancel0、構文/source選択/独立review blocking0/文書推敲成功。実配備・ログ保存・警報は未実施。MCS側は承認manifest照合済み・通常登録準備中との報告で、製品成果の受入は未完了。
