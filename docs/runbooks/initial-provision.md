@@ -7,8 +7,38 @@
 1. [本番gate](../release/production-gates.md)と[Mac準備](mac-production-preparation.md)を確認する。FileVault、専用ユーザー、既存hostのAccess/MFA、費用と復旧条件を受け入れるまでは有効化しない。
 2. 承認した段階に必要な既存migrationと `0014_provision.sql` を、バックアップ・復元手順とともに確認する。本書作成は実D1への適用ではない。ERRを使う場合は `0015_diagnostic_events.sql` も別に受け入れる。
 3. 信頼済み運用者が、既知のConsole origin、用途別origin/audience、公開RSA pinと期限、issuer/channel、DB外REALM_EPOCHを別経路で照合する。サーバー応答や登録コードからorigin/pinを自己採用しない。
-4. [設計](../design/initial-provision.md)どおりの `PROVISION_POLICY` と新しいUUID policy_revisionを作る。秘密鍵は含めない。`fleet/provision.js` の非HTTP helper `configureProvisionAuthority` に期待する旧hash/revision（初回は両方null）と承認UUIDを渡し、現在realmと同batchで設定・監査する。HTTPへこのhelperを公開しない。信頼済みの実運用呼出元・外部基線の保管と照合は未受入で、手動SQL差替えで迂回しない。
+4. [設計](../design/initial-provision.md)どおりの `PROVISION_POLICY` と新しいUUID policy_revisionを作る。秘密鍵は含めない。下の非HTTP運用CLIから `configureProvisionAuthority` に期待する旧hash/revision（初回は両方null）と承認UUIDを渡し、現在realmと同batchで設定・監査する。HTTPへこのhelperを公開しない。CLIの合成検証と、真正な実運用者・外部基線・実D1への適用の受入は区別する。手動SQL差替えで迂回しない。
 5. Console/ingest/Brokerで同じ承認policy/hash/realmを設定する。既定の `PROVISION_ENABLED=false` は実受入まで保持する。新しい有料資源・プラン変更は含めない。
+
+### 非HTTP運用CLI
+
+`fleet/provision-operator-cli.js` は既定で公開承認JSONの検査だけを行う。検査やhelpではWranglerを読み込まず、外部通信・DB操作を開始しない。適用は信頼済み運用者が、承認されたCloudflare accountと外部基線を照合して実施する。
+
+承認JSONの必須項目は次のとおり。秘密値や資格情報を含めず、記載した項目以外は追加しない。
+
+| 項目 | 内容 |
+| --- | --- |
+| `schema_version` | `sdc.provision.authority-approval.v1` |
+| `approval_id` | 独立に保存する承認UUID。結果不明でも変更しない |
+| `target` | 承認対象の `account_id`、`database_id`、`database_name` |
+| `env` | 配備予定と照合した `ENVIRONMENT`、`REALM_EPOCH`、`CONSOLE_HOST`、`PROVISION_ENABLED`、`PROVISION_POLICY`。後二つは文字列。policyも既存のJSON文字列形式 |
+| `policy_hash` | 別に確認したpolicyのcanonical SHA-256 |
+| `expected_policy_hash`、`expected_policy_revision` | DB外で照合した旧設定。初回だけ両方null |
+| `impact` | `revoke-all-active-provision-heads`。authorityの切替えで全tenantのactive配布headが世代+1で失効することを承認する |
+
+```sh
+node fleet/provision-operator-cli.js --approval /path/to/public-approval.json
+```
+
+適用には、同じNodeの導入prefixに既存のWrangler 4.151.3が必要である。自動installやAPI課金経路への切替えは行わない。承認した適用時だけ次を実行する。
+
+```sh
+node fleet/provision-operator-cli.js --approval /path/to/public-approval.json --apply --confirm-human --reason approved-change-ref
+```
+
+適用は専用の一時configから、承認したD1一つのremote proxyを起動する。一時proxy Workerのupload/previewを伴う外部操作であり、ローカル検査の一部ではない。稼働用config・`.dev.vars`は流用せず、proxyからはDBだけを取り出す。承認JSONの `PROVISION_ENABLED` が `true` でなければ通信前に停止するが、Workerの公開flagや配備状態をCLIが変更・証明するわけではない。migrationやrealmの初期化も行わない。
+
+`configured` は既存helperの設定receiptを確認した結果で、製品の接続成功や個別配布の完了ではない。proxyの後始末は `cleanup` で別に確認する。`unknown` や `cleanup=unconfirmed` では同じ承認JSONとIDを保持し、後着のDB処理やproxyの終了を確認する。自動再送・rollbackはしない。適用は専用の子プロセスで動かし、起動から150秒の期限や操作者の中断では、このCLIが作ったプロセス群だけを終了させる。既に送信したD1 batchの取り消しは保証しない。未終了proxyがある間は新しい実行を開始しない。結果不明の照合後、同じ承認の再適用は同じreceiptを確認するが、別IDへ置き換えない。
 
 ## 個別に導入する
 
