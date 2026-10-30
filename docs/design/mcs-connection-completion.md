@@ -29,6 +29,7 @@ MCSの調査基点は `bdda250e0f692faabb0ec29afe3159ec25e619be`。主作業ツ�
 | 4a. Hermesでの遠隔対処 | 現モードに対応する既存R5のP2部品を製品コマンド・更新/復旧ownerへ接続し、必要なP3の取得・適用・結果確認を実装する | 現在鍵・受入実装hash・登録証明・個別同意・一回grantを照合する合成試験。適用後のloaded版、失敗/中断時の同じjournal・結果不明を追跡し、standaloneだけの成功で代替しない |
 | 5. 初回の真正配布 | 非HTTPのauthority設定helperを信頼済み運用処理へ接続する。期待する旧hash/revision・承認ID・現在realmを照合し、用途別公開設定を既存Consoleから配る | 初回、再送、旧基線不一致、失効・取消・期限切れの合成試験と、承認された実導入でのstatus/ACK照合。真正なpinと外部基線を別に確認する |
 | 5a. R5適用authorityの運用 | 既存の `configureApplyAuthority` を非HTTPの運用callerへ接続する。公開pinsとowner・端末登録証拠を含むbinding hash、旧整数revision、承認ID、realmを照合する | 初回、再送、単調更新、旧基線・realm不一致の拒否、応答欠落後の同じreceipt照合、全tenantの未grant取消とgrant済みの保持。実設定・秘密鍵・端末証拠は別途確認する |
+| 5b. 鍵更新後の配布確認と後継資料の導入 | 現在鍵・device epochと保存済みACKを区別し、同じroot/enrollment/profileの次世代資料を旧証拠を保持して導入する。中央の既存発行・ACK APIを使い、元のID/bytesを上書きしない | R1のprepare/commitを通る合成鍵更新、旧ACKの保持、旧epoch拒否、現在head/前世代の照合、明示した次世代発行と現在鍵ACK、導入途中の障害とconsumer/未解決操作の保護。期限内外と3profileを確認する |
 | 6. 中央自身の障害確認 | 固定enumと10分単位の時刻だけを、D1とは独立した承認済みobserverへ渡す | D1障害、observer停止・遅延・ACK不明、自由文排除の試験。送信先と保持の運用条件は導入前に確定する |
 | 7. 相互接続と受入 | 現候補のCLI、validator、耐久receipt、中央認証・認可、provider、結果照合を通す | 隔離した合成相互接続、独立レビュー、候補hash固定。続いて許可された非PHIの実HTTP・Keychain・Macで機能ごとの結果を確認する |
 
@@ -87,3 +88,15 @@ Python 3.14.10、選択sourceの実行前後hash一致、両containerの正常�
 初回のGit blob照合はこの固定入力で停止したが、後続のverify完了記録を発行した手順ミスがあった。全211件の保存済みhashと、管理下210件の候補blobを再照合し、固定入力1件を別記録として結果票を訂正した。sourceや試験内容は変更せず、固定入力をstageしていない。
 
 実D1への適用、配備済み設定・実鍵・真正なowner/端末証拠の確認、MCS製品callerと実遠隔対処の受入は残る。
+
+## MCS側の設計返却と鍵更新後の追加不足
+
+MCSの設計タスク `release-v110-csdc-approved-connection-design-20261031` が完了し、成果 `csdc-connection-design-20261031.json` のSHA-256 `d52d9bbfb273cb4ad308c594084343d333b099f9fe1754253d88557737930a0b` を照合した。これはsourceを編集しない設計成果で、製品の実装担当・所有path・候補はまだ未確定との返却である。受動観測、接続診断、本人開始と同じ生存owner、REPORT/STATUSと因果結果、不足表示の5点を既存経路へ接続する計画である。初回表示だけを完成条件にはしない。
+
+設計で挙がった旧ACKの扱いを調べ、中央とMCSの追加不足を切り分けた。R1の鍵更新は `policy_epoch` を増やし、旧support/restart資料は現在のepochに合わなくなる。旧資料のACK/statusは、保存済みreceiptを再照合する前に拒否される。monitorでは過去receiptを再取得できるが、旧key IDを現在鍵のACKへ読み替えられない。中央の現在性の条件は維持する。
+
+中央には現在headのCASで次世代資料を発行する経路がある。一方、現MCSの `provision.py` は読取りと `prepare_import` で初回世代に限定し、既存slotと異なる資料を拒否する。登録後のmonitor再importも保留する。したがって、[初回設定手順](../runbooks/initial-provision.md)に記載した再発行は中央だけでは完了せず、MCSの後継導入が必要である。既存の同一資料の再承認は同じreceipt・ID・時刻を保持するため、新しい現在鍵ACKを自動生成する手段には使わない。工程5bでこの不足と回帰を追跡する。
+
+codex2の独立読取りでも、旧ACKの不変性と初回世代限定を確認した（連絡 `0927bceebd654d7fae2241fe3bc5564a`）。中央の実R1更新によるepochの変更を追加で共有し、期限内なら別IDだけで再ACKできるという案をsupport/restartへ一般化しないよう区別した。OracleはbrowserのGPT-6/Pro指定で開始したが、入力欄待ちのterminal errorとなり、回答は取得していない。
+
+中央のR1 prepare/commitと配布APIを通る3profile×旧import期限内外の合成6件を追加し、一括1097/1097、失敗・skip・中断0、79.1秒/上限90秒、211入力の前後hash一致を確認した。旧ACKを保持し、monitorの履歴再送とsupport/restartの旧epoch拒否を分け、同じroot/enrollmentで明示した次世代資料の現在鍵ACKを確認した。初回の新6件は試験用heartbeat時刻の小数秒が既存形式に合わず失敗し、秒単位形式へ修正して失敗分を確認後に一括を再実行した。中央の製品コード・受入条件は変更していない。結果は `test-results/provision-key-ack/result.json` にあり、MCSの後継導入や実環境の成功を示す試験ではない。

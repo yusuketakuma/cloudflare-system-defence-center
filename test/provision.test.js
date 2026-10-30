@@ -483,9 +483,9 @@ test('PROVISION shared global admission refusal leaves heartbeat reserved counte
   const r=await x.admin('/admin/v1/provisioning/issue',x.issueBody(enrollment));await refused(r,429);assert.equal(x.issuanceCount(),0);assert.deepEqual(x.budgets(),before);
 });
 
-async function currentDeviceAuth(x,o) {
+async function currentDeviceAuth(x,o,options={}) {
   const body=x.statusBody(o),raw=new TextEncoder().encode(JSON.stringify(body));
-  const request=await fleetRequest('/v2/provisioning/status',body,x.identity,{now:x.now()});
+  const request=await fleetRequest('/v2/provisioning/status',body,x.identity,{now:x.now(),...options});
   const auth=await verifyDevice(request,raw,x.env,x.s,x.repo,x.now());
   auth.allowed="d.state='active' AND c.status='active'";return auth;
 }
@@ -508,6 +508,61 @@ test('PROVISION optional support and restart gates each require their own curren
   fresh.db.beforeBatch=()=>fresh.configure(null,null,crypto.randomUUID());
   await assert.rejects(fresh.repo.commit(fresh.s.tenant,crypto.randomUUID(),fresh.now(),'legacy_authority_race',unchanged.sql,unchanged.args,[]),e=>e.status===409);
   assert.equal(fresh.db.sqlite.prepare("SELECT COUNT(*) n FROM request_commits WHERE result='legacy_authority_race'").get().n,0);
+});
+
+for(const profile of ['monitor','support','restart'])for(const afterDeadline of [false,true])
+test(`PROVISION ${profile} real key rotation preserves old ACK and restores current-key ACK by explicit renewal ${afterDeadline?'after':'within'} the old import window`,async t=>{
+  const x=await setup(t);let first;
+  if(profile==='monitor') {
+    const enrollment=await x.issued(),body=x.issueBody(enrollment);
+    first={body,...await ok(await x.admin('/admin/v1/provisioning/issue',body),201)};
+    await x.activate(enrollment);
+  } else {
+    await x.activate();first=await x.issue(profile);
+  }
+  const ack=x.ackBody(first),saved=await ok(await x.send('/v2/provisioning/ack',ack));
+  same(await ok(await x.send('/v2/provisioning/ack',ack)),saved);
+  const priorKey=x.identity.key_id,priorEpoch=x.db.sqlite.prepare('SELECT policy_epoch FROM devices WHERE device_id=?').get(x.identity.device_id).policy_epoch;
+  const rotation_id=crypto.randomUUID(),key='b7'.repeat(32);
+  const prepared=await ok(await x.send('/v2/keys/prepare',{rotation_id,key}));
+  x.identity={...x.identity,key_id:prepared.key_id};
+  await ok(await x.send('/v2/keys/commit',{rotation_id},x.identity,{key}));
+  assert.notEqual(x.identity.key_id,priorKey);
+  assert.equal(x.db.sqlite.prepare('SELECT policy_epoch FROM devices WHERE device_id=?').get(x.identity.device_id).policy_epoch,priorEpoch+1);
+  if(afterDeadline)x.setTime(first.bundle.import_expires_at);
+
+  // Real rotation advances the device epoch. A monitor replay still returns only its immutable historical receipt.
+  if(profile==='monitor') {
+    same(await ok(await x.send('/v2/provisioning/ack',ack,x.identity,{key})),saved);
+    assert.equal(saved.receipt.key_id,priorKey);
+    await refused(await x.send('/v2/provisioning/ack',{...ack,ack_id:crypto.randomUUID()},x.identity,{key}),409);
+  } else {
+    const auth=await currentDeviceAuth(x,first,{key});
+    await assert.rejects(provisionDeviceGuard(x.env,x.s,x.repo,auth,profile),e=>e.status===403);
+    await refused(await x.send('/v2/provisioning/ack',ack,x.identity,{key}),403);
+    await refused(await x.send('/v2/provisioning/status',x.statusBody(first,ack.local_receipt_id),x.identity,{key}),403);
+  }
+  assert.equal(x.ackCount(),1);
+  await ok(await x.send('/v2/heartbeats',fleetHeartbeat({observed_at:new Date(x.now()).toISOString().replace('.000Z','Z')}),x.identity,{key}));
+
+  const body={...first.body,issue_id:crypto.randomUUID(),expected_generation:first.bundle.generation,
+    expected_provision_id:first.bundle.provision_id};
+  const renewed=await ok(await x.admin('/admin/v1/provisioning/issue',body),201);
+  assert.equal(renewed.bundle.generation,first.bundle.generation+1);
+  assert.equal(renewed.bundle.previous_provision_id,first.bundle.provision_id);
+  assert.equal(renewed.bundle.root_id,first.bundle.root_id);
+  assert.equal(renewed.bundle.enrollment_id,first.bundle.enrollment_id);
+  if(profile!=='monitor') {
+    assert.equal(renewed.bundle.device_epoch,priorEpoch+1);
+    await assert.rejects(provisionDeviceGuard(x.env,x.s,x.repo,await currentDeviceAuth(x,renewed,{key}),profile),e=>e.status===403);
+  }
+  const freshAck=x.ackBody(renewed),fresh=await ok(await x.send('/v2/provisioning/ack',freshAck,x.identity,{key}));
+  assert.notEqual(freshAck.local_receipt_id,ack.local_receipt_id);
+  assert.equal(fresh.receipt.key_id,x.identity.key_id);
+  same(await ok(await x.send('/v2/provisioning/ack',freshAck,x.identity,{key})),fresh);
+  assert.equal(x.ackCount(),2);
+  same(JSON.parse(x.db.sqlite.prepare('SELECT result FROM provision_acks WHERE ack_id=?').get(ack.ack_id).result),saved.receipt);
+  if(profile!=='monitor')await provisionDeviceGuard(x.env,x.s,x.repo,await currentDeviceAuth(x,renewed,{key}),profile);
 });
 
 test('PROVISION a previously read support gate must still reject revocation at its enclosing operation CAS',async t=>{

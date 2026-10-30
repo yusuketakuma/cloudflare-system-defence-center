@@ -61,6 +61,14 @@ node fleet/provision-operator-cli.js --approval /path/to/public-approval.json --
 - 取消前に送信済みのbytesや中央grant後最大30秒のin-flight開始窓を即時回収したとは表示しない。外部Keychain writerと製品側開始境界の直列化はMCS所有者の受入事項。
 - 復元は先にquarantineし、DB外epochと独立した最新head/失効基線を照合する。DBとOSと基線の同時rollbackをローカルcounterだけで検出したと主張しない。基線が不明ならholdし、新しい個別承認へ戻る。
 
+### 鍵更新後の配布確認と現MCSの不足
+
+R1の鍵更新は現在鍵だけでなく、端末の `policy_epoch` も進める。旧support/restart資料の `device_epoch` は一致しなくなるため、旧資料のACK・statusは期限内でも拒否される。別のACK IDやlocal receipt IDを作るだけでは解決しない。monitorの同じACKの再送は過去のreceiptを返せるが、その中の旧key IDを現在鍵の確認済み証拠として使わない。
+
+中央は、同じroot・enrollment・用途と現在headを指定した次世代の個別発行、新しい資料に対する現在鍵ACKを受け付ける。旧receiptは不変のまま残す。R1のheartbeatにはこの配布ACK条件を追加しない。
+
+2026-10-31の調査対象MCSは、初回の `generation=1` と `previous_provision_id=null` だけを取り込み、異なる資料への入替を拒否する。また保存済みACKがあれば現在鍵を取得せずに `acknowledged` を返す。このため、上記の再発行を製品コマンドで導入し直す経路は未実装である。過去のACK有無と現在鍵での利用可否を区別し、既存receiptの書換えや登録のresetで代替しない。後継資料の導入には、旧証拠を保持した世代・bindingの検証と原子的な保存をMCS側で実装する必要がある。
+
 ## 実施済みと未実施の区別
 
 機械契約・中央保存・現在権限CAS・画面・合成試験を[結果票](../release/provision-results.json)に固定する。実D1 migration、真正actor/channel/pin配布、MCS caller、Cloudflare/Mac・復旧演習の証拠は別に取得する。配備・顧客有効化・追加課金はこの文書によって許可されない。
