@@ -137,4 +137,3 @@ export async function authorityOperatorMain(args) {
     console.error('PROVISION_OPERATOR_UNAVAILABLE');return 1;
   }
 }
-
