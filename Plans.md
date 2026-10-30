@@ -241,3 +241,9 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - Claudeの独立読取りと結果照合でblocking 0。指摘された実mergeのGit隔離を修正し、repo/global hookの非実行とPATH・作業先の固定を確認した。完了済みの通常更新journalは履歴を保持し、未完了journalは拒否する。登録証明は排他と読取り専用検査の後に取得する。
 - 製品source・試験・初回source manifestの正本はMCS側に置く。CSDCには[中央側記録](integrations/hermes-mcs/r5b-product/README.md)と非機密metadataだけを記録する。旧票と初回41pathの分類は変更しない。
 - 受入は合成環境でのP2に限定する。サービス/SDKは合成の境界、実鍵・実登録・実機・P3 CLI/実HTTP・MCS main統合・有効化・配備は未実施。結果unknownと未解決Jを保持し、後継資格を自動で有効化しない。lost_reap時の無期限保持に専用通知はなく、実carrierでの30秒開始余裕も未計測。MVP readyや実運用受入へ昇格しない。
+
+## 2026-10-31 現在のMCSとの接続・診断・遠隔対処
+
+- ユーザーの実装完了指示に基づき、[不足と実装計画](docs/design/mcs-connection-completion.md)を作成。現MCS `bdda250e` では接続エラー観測のprovider引渡し、接続診断の情報源、再起動の製品入口とREPORT/STATUS・後継照合が未接続。中央にも真正配布authorityの運用入口と障害observerの接続が残る。
+- ユーザーは今回のMCS側変更をMCSタブの通常登録で実装する例外を指定。引渡し `be2c29e9e0764caab1a0879a0623a9a2` は送信済み、受け手の担当・開始・成果は別に確認する。既報のschema・契約説明・helper fixtureの3件は現候補で修正済みのため重複実装しない。
+- 現地の非機密metadataでは監視が有効で登録状態とendpointの記録がある一方、配布・支援・再起動・診断同意の記録はない。実認証・通信成功や実機有効化の証拠にはしない。目標全体は未完了のまま保持する。
