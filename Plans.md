@@ -248,3 +248,4 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - ユーザーは今回のMCS側変更をMCSタブの通常登録で実装する例外を指定。引渡し `be2c29e9e0764caab1a0879a0623a9a2` は送信済み、受け手の担当・開始・成果は別に確認する。既報のschema・契約説明・helper fixtureの3件は現候補で修正済みのため重複実装しない。
 - 現地の非機密metadataでは監視が有効で登録状態とendpointの記録がある一方、配布・支援・再起動・診断同意の記録はない。実認証・通信成功や実機有効化の証拠にはしない。目標全体は未完了のまま保持する。
 - 現地のruntime_mode未指定とコードの既定を照合し、今回の端末はHermesモードと確認。standalone専用再起動だけへ完成条件を縮小せず、Hermesの稼働観測と既存R5/P3の更新・復旧ownerへの接続を計画へ追補した。MCSへ40a67217で共有。最初の引渡しは受領済み、担当取得・実装開始は未確認。
+- 中央の非HTTP運用CLIをe07a7cdで実装、45734a0で末尾空行のみ除去。公開JSONの検査は外部接続せず、明示applyだけで承認D1の専用proxyから既存authority helperへ接続。全head失効impact・旧基線・承認ID、unknown/cleanupの保持、専用子process groupの期限と実終了を確認。隔離一括1078/1078・fail/skip/cancel0、構文/source選択、独立review blocking0、文書推敲成功。実proxy/実D1適用・真正配布・MCS実接続は未実施、目標全体を完了にしない。
