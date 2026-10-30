@@ -28,6 +28,7 @@ MCSの調査基点は `bdda250e0f692faabb0ec29afe3159ec25e619be`。主作業ツ�
 | 4. 再起動の結果照合 | 既存REPORT/STATUSと保存receiptを接続し、実終了から同じlaunch系列の後継起動までを確認する | ACK喪失、同じID/hashの照合、無関係な後継、終了だけ・起動だけの試験。不足する証拠は `unknown` のまま保持する |
 | 4a. Hermesでの遠隔対処 | 現モードに対応する既存R5のP2部品を製品コマンド・更新/復旧ownerへ接続し、必要なP3の取得・適用・結果確認を実装する | 現在鍵・受入実装hash・登録証明・個別同意・一回grantを照合する合成試験。適用後のloaded版、失敗/中断時の同じjournal・結果不明を追跡し、standaloneだけの成功で代替しない |
 | 5. 初回の真正配布 | 非HTTPのauthority設定helperを信頼済み運用処理へ接続する。期待する旧hash/revision・承認ID・現在realmを照合し、用途別公開設定を既存Consoleから配る | 初回、再送、旧基線不一致、失効・取消・期限切れの合成試験と、承認された実導入でのstatus/ACK照合。真正なpinと外部基線を別に確認する |
+| 5a. R5適用authorityの運用 | 既存の `configureApplyAuthority` を非HTTPの運用callerへ接続する。公開pinsとowner・端末登録証拠を含むbinding hash、旧整数revision、承認ID、realmを照合する | 初回、再送、単調更新、旧基線・realm不一致の拒否、応答欠落後の同じreceipt照合、全tenantの未grant取消とgrant済みの保持。実設定・秘密鍵・端末証拠は別途確認する |
 | 6. 中央自身の障害確認 | 固定enumと10分単位の時刻だけを、D1とは独立した承認済みobserverへ渡す | D1障害、observer停止・遅延・ACK不明、自由文排除の試験。送信先と保持の運用条件は導入前に確定する |
 | 7. 相互接続と受入 | 現候補のCLI、validator、耐久receipt、中央認証・認可、provider、結果照合を通す | 隔離した合成相互接続、独立レビュー、候補hash固定。続いて許可された非PHIの実HTTP・Keychain・Macで機能ごとの結果を確認する |
 
@@ -72,3 +73,13 @@ MCS側は承認manifestの照合を終え、受動観測・不足表示と、製
 Python 3.14.10、選択sourceの実行前後hash一致、両containerの正常終了と削除を確認した。runnerのsource読取りと通信期限の回帰6件も成功し、独立レビューのblocking 3件は修正後0となった。結果は `test-results/mcs-interop/result.json`、手順は[隔離接続試験](../runbooks/mcs-isolated-interop.md)にある。
 
 これはself登録と合成データによるwire互換性の結果である。実HTTP・Mac/Keychain・診断の製品呼出元・遠隔修正の受入には使わず、上記のMCS実装と実行条件を引き続き追跡する。
+
+## R5適用authorityの運用候補
+
+工程4aの中央依存を調べ、`configureApplyAuthority` が試験以外から呼ばれていないことを確認した。MCSの製品callerだけを接続しても、現在authorityが必要な登録証明取得・計画・poll・grantは通らないため、工程5aを追加した。
+
+既存の非HTTP運用CLIへ、専用schemaの公開承認JSONによる適用authorityの設定を接続した。旧provision schemaとUUID revisionを維持し、新schemaの整数revisionと区別する。公開設定だけを受け取り、期待する旧hash/revision・承認ID・realmを既存helperへ渡す。結果不明とproxy後始末を分け、同じ承認の再照合を保持する。[手順](../runbooks/release-apply-authority.md)に、全tenantの未grant操作取消と、grant済み・結果不明の保持を記した。
+
+新7件を含む隔離一括1091/1091、失敗・skip・中断0、82.0秒/上限90秒、211pathの前後hash一致を確認した。初回の全体試験は90秒で停止し、container終了0だけでは試験完了を立証できないため受入しなかった。対象試験を確認した後、途中出力を保存する測定を加えて同じ90秒上限で再実行した。初回の停止原因は確定していない。結果は `test-results/apply-authority-operator/result.json` に保存した。
+
+候補は別担当の独立レビューへ提出中である。実D1への適用、配備済み設定・実鍵・真正なowner/端末証拠の確認、MCS製品callerと実遠隔対処の受入は残る。

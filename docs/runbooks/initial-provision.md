@@ -12,6 +12,8 @@
 
 ### 非HTTP運用CLI
 
+同じCLIで扱うR5適用authorityの公開承認JSONと更新の影響は、[R5適用authorityの設定](release-apply-authority.md)を参照する。以下は初回公開設定用のprovision authorityを扱う。
+
 `fleet/provision-operator-cli.js` は既定で公開承認JSONの検査だけを行う。検査やhelpではWranglerを読み込まず、外部通信・DB操作を開始しない。適用は信頼済み運用者が、承認されたCloudflare accountと外部基線を照合して実施する。
 
 承認JSONの必須項目は次のとおり。秘密値や資格情報を含めず、記載した項目以外は追加しない。

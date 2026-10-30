@@ -16,9 +16,10 @@ function fixedResult(line) {
     else if(value.state==='unknown')fields.push('cleanup');
     else if(value.state!=='validated-not-applied')return null;
     exactFields(value,fields);
+    const apply=value.impact==='supersede-release-apply-authority-all-tenants';
     if(!uuid(value.approval_id)||typeof value.policy_hash!=='string'||!/^[0-9a-f]{64}$/.test(value.policy_hash)
-      ||value.impact!=='revoke-all-active-provision-heads')return null;
-    if(value.state==='configured'&&!uuid(value.policy_revision))return null;
+      ||!apply&&value.impact!=='revoke-all-active-provision-heads')return null;
+    if(value.state==='configured'&&(apply?!(Number.isSafeInteger(value.policy_revision)&&value.policy_revision>0):!uuid(value.policy_revision)))return null;
     if(value.state!=='validated-not-applied'&&!['confirmed','unconfirmed'].includes(value.cleanup))return null;
     return value;
   } catch {return null;}
