@@ -13,7 +13,7 @@ docker pull python@sha256:882260454858956659f2dda9203ede3fae97ab6c9f7a0db7765863
 
 Python imageはLinux arm64のPython 3.14.10である。別のCPUやruntimeの確認へ、この結果を流用しない。中央は既存の隔離runnerと同じNode.js 22.16.0を使う。
 
-重い処理の実行枠を取得してから、CSDCのルートで実行する。
+このタブの実行担当を決め、同じ試験を並行実行せずにCSDCのルートで実行する。旧Herdrの実行枠・使用量による配分は使わない。
 
 ```sh
 python3 test/run_mcs_interop.py --mcs-checkout /path/to/mcs-checkout

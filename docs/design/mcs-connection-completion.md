@@ -100,3 +100,21 @@ MCSの設計タスク `release-v110-csdc-approved-connection-design-20261031` �
 codex2の独立読取りでも、旧ACKの不変性と初回世代限定を確認した（連絡 `0927bceebd654d7fae2241fe3bc5564a`）。中央の実R1更新によるepochの変更を追加で共有し、期限内なら別IDだけで再ACKできるという案をsupport/restartへ一般化しないよう区別した。OracleはbrowserのGPT-6/Pro指定で開始したが、入力欄待ちのterminal errorとなり、回答は取得していない。
 
 中央のR1 prepare/commitと配布APIを通る3profile×旧import期限内外の合成6件を追加し、一括1097/1097、失敗・skip・中断0、79.1秒/上限90秒、211入力の前後hash一致を確認した。旧ACKを保持し、monitorの履歴再送とsupport/restartの旧epoch拒否を分け、同じroot/enrollmentで明示した次世代資料の現在鍵ACKを確認した。初回の新6件は試験用heartbeat時刻の小数秒が既存形式に合わず失敗し、秒単位形式へ修正して失敗分を確認後に一括を再実行した。中央の製品コード・受入条件は変更していない。結果は `test-results/provision-key-ack/result.json` にあり、MCSの後継導入や実環境の成功を示す試験ではない。
+
+## 2026-11-03 再開時の現物照合
+
+接続・情報取得・エラー確認・遠隔修正を完成させる目標を再開した。以前のMCS checkout `~/.mcs-wt/main-consolidation-20261028` は現存しない。現在の稼働用 `~/.mcs` は `2673b767b9cba56a0ca169eeebe1d0c6c63143e6`、開発用 `~/.mcs-wt/v1.1.1` は `ba599c48e1d498c4e192af7e6e05c1380fbdda72` で、確認時は両方とも変更なしだった。以後の製品実装・検証は、MCSの規約どおり開発用worktreeで扱う。
+
+配布、Connector、再起動の結果処理、CLI、診断、Runtime、更新ownerに関係する10ファイルのSHA-256は、両checkoutで一致した。CSDCは `721bd0d0c209eac74248539c597d2c135777726d` のままで、中央の後継配布、現在鍵の照合、署名付き端末登録の照会、再起動・更新のREPORT/STATUSは実装済みである。今回の不足は次の製品経路に残る。
+
+| 工程 | 現在の不足と次の接続先 |
+| --- | --- |
+| 1. 観測と不足表示 | `mcs/ops/sdc_cli.py` は `connector.tick()` の返却値を使わず、診断providerへ `connector_observation` を渡していない。登録・配布・各同意の不足をまとめる表示も必要である。`adapters/sdc/connector.py` の状態時刻はcodeが変わったときだけ更新され、backoffでは通信しない。返却codeを現在時刻で包まず、実際の試行時刻と同じ観測の重複を区別する。Connectorと関連試験もMCS側の担当範囲を照合する |
+| 2. 接続・稼働診断 | `mcs/ops/sdc_support_diagnostics.py` の接続診断は `unknown` を返す。Hermesでも確認済みownerの観測へ接続されていない。元の時刻、現在owner、情報が欠けた場合と古い場合の扱いを保って接続する |
+| 3〜4. 再起動と結果 | `mcs_standalone/runtime.py` の `restart_execute()` と、`adapters/sdc/restart_execution.py` の `metadata_request()`・`record_metadata_ack()` に製品callerがない。同じ生存Runtimeの実行入口から既存REPORT/STATUSと因果結果の照合までを接続する |
+| 4a. Hermesの遠隔対処 | `mcs/ops/mcs_update.py` の更新pipelineは、現在はcapabilityから既存の適用・merge・post-mergeへ接続済みである。`release_apply_owner.py` も後継と結果不明を保持する。一方、`_prepare_native_plan()`・`_run_native_release()` に製品callerがない。既存本体を再実装せず、製品入口と現在性・本人開始・個別同意・結果照合を接続する |
+| 5b. 後継導入とACK | `adapters/sdc/provision.py` は初回世代と既存slotの同一bytesだけを受け付け、保存ACKを現在資格の確認より先に返す。後継資料の原子的な導入と現在鍵ACKを実装し、旧receipt・consumer・未解決操作を保持する |
+
+開発候補の選択した16ファイルを使い、既存の隔離接続試験を1回実行した。登録・heartbeat・応答喪失・保存障害・認証拒否・明示切断の6項目が成功し、sandbox controls、選択sourceの前後hash一致、両containerの正常終了・削除も確認した。旧結果を保存してから実行した。今回の結果は `test-results/mcs-connection-20261103/interop-result.json`、現物照合は同ディレクトリの `resume-audit.json` にある。CLI、診断provider、後継導入、遠隔実行、実HTTP・Mac・Keychainの受入はこの試験に含まれない。実装が変わらない中央1097件の一括試験は再実行していない。
+
+MCS製品実装は、既承認のMCSタブでの通常の担当登録を引き続き必要とする。現在の担当・所有ファイル・実装候補の返却は未確認である。独立したagmsgチーム間の直接送信は現行の公式手段にないため、今回の依頼はユーザー経由で引き継ぐ。別チームへの追加登録や旧codex2の自動移譲で代替しない。CSDC側は製品候補が固定された後に、上表の製品callerを使う隔離相互試験を追加する。中央mockによる代替や既存の現在性条件の緩和では目標を完了にしない。

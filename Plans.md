@@ -255,3 +255,10 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - b152011の独立レビューはcodex2がローカル候補に限りACCEPT、blocking 0（連絡88d734c3）。1091件とcontrols/runtime、現在commitの210path、Git管理外の固定試験入力1件のhashを照合した。レビュー登録時のfile_hashesはnullで、その時点との比較は未検証。初回Git照合が固定入力で停止した後にverify完了を発行した手順ミスは、全211件を再照合して結果票へ訂正した。実D1・実鍵・配備・実操作とMCS製品経路は未受入。
 - MCS側の設計完了と未実装の返却8a61fa65を受領。指定成果のhashを照合し、旧ACKと現在鍵の不一致に加えて、現MCSが初回世代しかimportできない不足を確認した。R1鍵更新はdevice epochも増やすため、旧support/restart資料は期限内でもACK/statusが拒否される。中央の次世代発行と製品側の後継導入を分け、[計画の工程5b](docs/design/mcs-connection-completion.md)へ追加。製品sourceは変更せず、旧receipt・登録のresetや現在性条件の緩和で代替しない。
 - 3profile×旧import期限内外の合成6件を追加し、中央R1鍵更新から旧ACK保持・旧epoch拒否・明示次世代発行と現在鍵ACKまで確認。一括1097/1097、失敗・skip・中断0、79.1秒/90秒、211入力前後hash一致。初回の新6件は試験時刻の形式を訂正し、失敗分確認後の一括で成功した。独立読取り0927bceeも旧ACK/初回import限定を確認。Oracleは入力欄待ちで回答なし。MCS製品側の後継導入・診断・実行結果接続は未実装で、目標全体は継続する。
+
+## 2026-11-03 接続完成目標の再開
+
+- CSDCは `721bd0d`、旧MCS checkoutは不在。現在の稼働root `2673b767` と開発WT `ba599c48` は確認時に変更なしで、関連10ファイルのhashも一致した。[計画の現物照合](docs/design/mcs-connection-completion.md#2026-11-03-再開時の現物照合)へ、現在の製品経路と残る実装を記録した。
+- 更新pipelineは既存本体へ接続済みだが、native plan/runの製品caller、接続観測のprovider引渡し、Hermes診断、再起動入口とREPORT/STATUS、後継配布の導入・現在鍵ACKは未接続。backoffを新しい通信観測へ読み替えないため、Connectorと関連試験もMCS側の担当範囲を照合する。
+- 開発候補の選択sourceで隔離接続6項目が成功。controls、実行前後hash一致、container正常終了・削除を確認し、旧結果も保存した。証跡は `test-results/mcs-connection-20261103/`。実装不変の中央1097件は再実行せず、製品caller・診断・遠隔修正・実環境の受入は未完了のまま追跡する。
+- 現行規約に従い、MCSの承認済み実装の担当・所有ファイル・候補SHAはユーザー経由で確認する。独立チーム間の直接送信、別チーム登録、旧codex2の自動移譲は行わない。目標はactiveで、製品候補の返却後に中央の相互接続試験を追加する。
