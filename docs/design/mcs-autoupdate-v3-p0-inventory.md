@@ -1,0 +1,56 @@
+# MCS自動更新v3 — P0 棚卸し記録
+
+作成: 2026-11-10 / 実施者: Devin（csdcタブ単独）/ 仕様: `~/dev/csdc-autoupdate-spec/hermes_csdc_autoupdate_devin_v3_1/`（v3.1指示・技術v3.0、SHA256SUMS全件一致確認済み）
+
+## 基準と現行HEAD
+
+| repo | 基準SHA（package指定） | 現行HEAD | 基準との関係 | 開発worktree/branch |
+|---|---|---|---|---|
+| cloudflare-system-defence-center | `239642c2c25b4a5e01d713e45bc7f680f3a37cda` | main `e3e730f` | 基準は祖先、+28 commit | `/Users/yusuke/workspace/csdc-autoupdate-v3` @ `feat/mcs-autoupdate-v3-central`（`a2aefef` TypeError修正を先行commit） |
+| hermes-mcs | `e85763b5addaabee516f6f69b8ea7465f26fe9d8` | `5337981c`（detached） | 基準は祖先、+126 commit | `/Users/yusuke/.mcs-wt/auto-update-v2-20261110` @ `feat/mcs-autoupdate-v3-client` |
+
+- 両repoとも基準SHAへ強制resetしない。main checkout `/Users/yusuke/workspace/csdc` は `AGENTS.md` のユーザー既存変更のみ残し、fleet sourceはHEADへ復帰済み。`/Users/yusuke/.mcs` は稼働checkoutで開発に使わない。
+- MCS側worktreeには旧v2資料（`docs/specs/auto-update-v2.md`、`docs/dev-records/auto-update-v2-task-map.md`）が未追跡で残る。v3のW01〜W15分解は本v3 task ID（C0〜C8/M1〜M9/I1〜I7）へ置き換える。
+
+## CSDC側の既存実装（再利用対象・CEN01対応）
+
+- `fleet/releases/`: `contracts.js`（trust/attestation/state/plan/preconditions・hash DAG・blockers）、`signatures.js`（root/attestation PS256検証）、`state.js`、`wire.js`、`apply.js`+`apply-wire.js`+`apply-signatures.js`（v1個別承認apply系）、`registration.js`。v3はこれらを変更せず共存させる。
+- `fleet/support/`: `broker.js`（route dispatch）、`operations.js`/`restarts.js`/`configurations.js`/`transfers.js`（4family未解決枠の正本）、`cases.js`/`consent.js`/`receipts.js`/`preview.js`、各 `*-wire.js`/`*-signatures.js`/`*-state.js`/`*-contracts.js`/`*-maintenance.js`。
+- `fleet/repository.js`（tenant scoped commit・`db.batch`・request_commits短期guard）、`fleet/tenancy.js`、`fleet/access.js`（Access/MFA）、`fleet/console.js`/`console-ui.js`（CSRF・membership）。
+- migrationは `0019_release_apply.sql` まで。v3追加は `0020_mcs_auto_*.sql` 以降の新規fileのみ（既存migration不変）。
+- 未解決枠guardは migration `0009_support_operations.sql`・`0013_support_restarts.sql`・`0016_support_transfers.sql`・`0017_support_configurations.sql`・`0019_release_apply.sql` に存在（CEN06の4family＋関連）。
+- `integrations/hermes-mcs/` は歴史patch記録。新実装先ではない。
+- wrangler設定は `wrangler.example.jsonc`・`fleet/wrangler.web.example.jsonc` の例のみ（実配備設定はrepo外管理）。
+
+## MCS側の既存実装（再利用対象）
+
+- `adapters/sdc/`: `storage.py`（`NAMES`/`LIMITS`にrelease-owner系file登録済み: release-owner.json/.lock、release-owner-activation.json、release-entry.lock、release-bootstrap.json、release-planning.json、release-plan.json、release-change.json、release-successor.json、release-authority.lock）、`release_state.py`、`release_apply_contract.py`、`support_contract.py`、`transport.py`、`contracts/`（v1 schema/vector mirror）。
+- `mcs/ops/`: `update_apply.py`、`update_cli.py`（facade `mcs_update.py` 経由）、`mcs_update.py`、`release_apply_owner.py`、`release_apply_checks.py`、`release_owner_source.py`、`sdc_support_signatures.py`（purpose/pins機構）、`update_services.py`。
+- `mcs/core/`: `writer_lock.py`、`error_codes.py`（固定エラーコード、v3統合候補）。
+- `deployment/sdc-release-owner.json` 存在。v3の `sdc-release-lock.json`/`sdc-update-control.json` は未存在。
+- v3新設予定の未存在file: `adapters/sdc/release_auto_contract.py`・`release_auto_state.py`・`release_auto_transport.py`、`mcs/ops/release_auto_bridge.py`・`release_auto_owner.py`、`mcs/core/runtime_entry.py`、`mcs/ops/release_runtime_proof.py`（旧v2案の名前。v3 task mapで再確定）。
+
+## 旧版・試作の所在
+
+- CSDC: `docs/specs/remote-support-v2.1.md`、`docs/specs/bidirectional-support-v2.1.md`（旧support仕様）、`integrations/hermes-mcs/r5b-product/`（p1 patch群・受入記録）。v3 APIは旧v2提案と互換と称さない（SPEC §8）。
+- MCS: 上記worktreeのv2文書、`docs/dev-records/auto-update-plan.md`（旧計画）。
+- 旧`CODEX_START_HERE.md`・Codex/Claude分担・agmsg送信指示は v3.1 により失効。
+
+## ローカル差分の状態
+
+- csdc main checkout: `AGENTS.md` のみ変更（本task開始前からのユーザー既存差分。内容未確認・保持）。
+- csdc開発worktree: `a2aefef`（release契約TypeError→固定4xx、1099/1099・npm check済み）をfeature branchへcommit済み。
+- MCS開発worktree: HEAD `5337981c`、未追跡は旧v2文書2件のみ。実装差分なし。
+- その他のMCS worktree多数（別タスク用）。本taskは `auto-update-v2-20261110` のみ使用。
+
+## v3で新設が必要な主な対象（P0時点のgap）
+
+- CSDC: `contracts/mcs-auto/v3/`（契約正本）、`fleet/releases/auto/`（contracts/broker/authorization/repository/rollout/health/publication/artifact-store/signatures/admin）、`fleet/migrations/0020+`、`/v3/mcs/releases/*`・`/v3/mcs/publications/*`・`/admin/v3/mcs/*` route、device-slot共通guard、tenant/global slot、publication OIDC、16MiB chunk object store、Console rollout/policy UI。
+- MCS: `adapters/sdc/contracts/mcs-auto/v3/`（byte一致mirror）、`release_auto_*` 契約/state/transport、owner v3状態（intent/SPENT/terminal/outbox・容量予約）、bridge/全入口loader/Q、prepare/drain、v3 capability→共通effect、quarantine/activation/generation、recovery世代、health/rollout binding、publisher workflow、tagged lock/source manifest。
+- flag: `MCS_AUTO_ENABLED`/`MCS_ROLLOUT_ENABLED`/`MCS_PUBLICATION_ENABLED`/`MCS_AUTO_ENROLLMENT_ENABLED` 全て既定false。
+
+## 未確認・ブロッカー
+
+- 実D1 migration適用・実鍵・実機・実GitHub/Cloudflareは全て未実施（I7・別承認）。
+- `03_CONTRACTS.md` のSEM規則・`08_STAGED_ROLLOUT.md` のROL/TX規則はC0で精読してから実装へ入る。
+- CSDC `Plans.md` のv3工程登録は本記録と同じcommitで行う。

@@ -262,3 +262,38 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 更新pipelineは既存本体へ接続済みだが、native plan/runの製品caller、接続観測のprovider引渡し、Hermes診断、再起動入口とREPORT/STATUS、後継配布の導入・現在鍵ACKは未接続。backoffを新しい通信観測へ読み替えないため、Connectorと関連試験もMCS側の担当範囲を照合する。
 - 開発候補の選択sourceで隔離接続6項目が成功。controls、実行前後hash一致、container正常終了・削除を確認し、旧結果も保存した。証跡は `test-results/mcs-connection-20261103/`。実装不変の中央1097件は再実行せず、製品caller・診断・遠隔修正・実環境の受入は未完了のまま追跡する。
 - 現行規約に従い、MCSの承認済み実装の担当・所有ファイル・候補SHAはユーザー経由で確認する。独立チーム間の直接送信、別チーム登録、旧codex2の自動移譲は行わない。目標はactiveで、製品候補の返却後に中央の相互接続試験を追加する。
+
+## 2026-11-10 hermes-mcs×CSDC 署名付き自動更新・段階配信 v3（Devin単独）
+
+ユーザーの明示指示と `~/dev/csdc-autoupdate-spec/hermes_csdc_autoupdate_devin_v3_1/`（v3.1 Devin専任指示・技術仕様v3.0、SHA256SUMS検証済み）に基づく新工程。実装者はcsdcタブのDevinのみ。Codex/Claude/agmsgへの委任なし。仕様書・契約・安全条件はpackage正本、進捗は本節を正本とする。[P0棚卸し](docs/design/mcs-autoupdate-v3-p0-inventory.md)を先行記録。
+
+- 基準: CSDC `239642c2`（現行main `e3e730f`、+28）/ MCS `e85763b5`（現行 `5337981c`、+126）。強制resetなし。
+- worktree: CSDC `/Users/yusuke/workspace/csdc-autoupdate-v3` @ `feat/mcs-autoupdate-v3-central`、MCS `/Users/yusuke/.mcs-wt/auto-update-v2-20261110` @ `feat/mcs-autoupdate-v3-client`。
+- 先行commit `a2aefef`: release契約のcaller所有入力を固定4xxへ揃える（全1099試験・npm check成功）。
+
+| task_id | role | repo | base_sha | owned_paths | dependencies | contract_digest | state | test_evidence | handoff |
+|---|---|---|---|---|---|---|---|---|---|
+| P0 | inventory | both | 上記 | docs/design/mcs-autoupdate-v3-p0-inventory.md | なし | 未確定 | done | 本節・棚卸し文書 | C0 |
+| C0 | contract freeze | csdc正本+MCS mirror | e3e730f / 5337981c | contracts/mcs-auto/v3/, adapters/sdc/contracts/mcs-auto/v3/ | P0 | 7c97c21d34dee7328a532536bb07185836614c822963b56efa9102704e45c1c3 | in_progress | CONTRACT_MANIFEST照合予定 | C1〜C8/M1 |
+| C1 | JS validator/署名用途/strict bytes | csdc | a2aefef | fleet/releases/auto/contracts.js等, test/ | C0 | 同上 | pending | — | C2〜C6 |
+| C2 | migration/repository/dedupe/budget/slot | csdc | C1後 | fleet/migrations/0020+, fleet/releases/auto/repository.js | C0 | 同上 | pending | — | C3〜C6 |
+| C3 | standing consent preview/confirm/revoke | csdc | C1,C2後 | fleet/releases/auto/{authorization,admin}.js等 | C1,C2 | 同上 | pending | — | C6,C8 |
+| C4 | publication OIDC/reservation/fencing/chunk | csdc | C1,C2後 | fleet/releases/auto/{publication,artifact-store}.js | C1,C2 | 同上 | pending | — | C6,I5 |
+| C5 | cohort freeze/rank/assignment/stage policy | csdc | C1,C2後 | fleet/releases/auto/rollout.js | C1,C2 | 同上 | pending | — | C6,C7 |
+| C6 | select/metadata/start/status/cancel/result/signing CAS | csdc | C3,C4,C5後 | fleet/releases/auto/{broker,signatures}.js, apply.js guard | C3,C4,C5 | 同上 | pending | — | C7,C8,I2,I3 |
+| C7 | health/ready evaluator/scheduler pause/Console | csdc | C5,C6後 | fleet/releases/auto/health.js, console*.js | C5,C6 | 同上 | pending | — | C8,I3 |
+| C8 | 運用status/監査/限定result auth/retention/flag OFF | csdc | C6,C7後 | fleet/releases/auto/admin.js等, wrangler例 | C6,C7 | 同上 | pending | — | I6 |
+| M1 | Python validator/transport/署名用途/mirror | mcs | 5337981c | adapters/sdc/release_auto_*, contracts mirror | C0 | 同上 | pending | — | M2,M4,M8,I1 |
+| M2 | v1保全/owner v3状態/intent/SPENT/terminal/outbox | mcs | C0後 | adapters/sdc/release_auto_state.py, mcs/ops/release_auto_owner.py | C0 | 同上 | pending | — | M3〜M7,I4 |
+| M3 | bridge/全入口loader/Q/config/authority lock DAG | mcs | P0,C0後 | mcs/ops/release_auto_bridge.py, mcs/core/runtime_entry.py等 | P0,C0 | 同上 | pending | — | M4,M5,M7 |
+| M4 | prepare/drain/R外network/撤回CAS/停止予算 | mcs | M1,M2,M3後 | mcs/ops/release_auto_*.py | M1,M2,M3 | 同上 | pending | — | M5 |
+| M5 | v3 capability→共通effect、forward-only bail分離 | mcs | M2,M3,M4後 | mcs/ops/update_apply.py等 | M2,M3,M4 | 同上 | pending | — | M6 |
+| M6 | quarantine/activation/generation/pycache/loaded proof | mcs | M5後 | mcs/ops/release_runtime_proof.py等 | M5 | 同上 | pending | — | M7,M8 |
+| M7 | recovery entrypoint/support世代/旧sidecar移行 | mcs | M2,M3,M6後 | mcs/ops/release_auto_owner.py等 | M2,M3,M6 | 同上 | pending | — | I4 |
+| M8 | health/rollout binding/status表示/same result再送 | mcs | M1,M2,M6後 | adapters/sdc/release_auto_transport.py等 | M1,M2,M6 | 同上 | pending | — | I3 |
+| M9 | tagged lock/source manifest/publisher workflow/release notes | mcs | C0,C4後 | deployment/, .github/workflows/, docs/ | C0,C4 | 同上 | pending | — | I5 |
+| I1〜I6 | 製品間統合（契約/中央↔端末/段階/連続/公開/最終） | both | 各task後 | test/, integration相当の隔離試験 | C1+C6,M1〜M9 | 同上 | pending | — | I7は別承認 |
+
+- flag `MCS_AUTO_ENABLED`/`MCS_ROLLOUT_ENABLED`/`MCS_PUBLICATION_ENABLED`/`MCS_AUTO_ENROLLMENT_ENABLED` は全て既定falseを維持。AUTO_ELIGIBLE=false。
+- v1 semantics（個別TTY承認・SPENT/UNKNOWN・DB復元同意・send/billing/attempt budget・安全gate）は変更しない。
+- 実施禁止: push/PR/merge/tag/Release公開/Cloudflare本番配備/D1 migration/鍵・権限変更/実機更新・再起動/実データ変更/有料資源。
