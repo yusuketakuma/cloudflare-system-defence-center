@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fleetDatabase, NOW } from './support.js';
+import { digest } from '../src/security.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { reservePublication, PUBLICATION_LEASE_MS } from '../fleet/releases/auto/publication.js';
+import { finalizePublication, reservePublication, PUBLICATION_LEASE_MS, RESERVED_ASSETS, BUNDLE_ASSET } from '../fleet/releases/auto/publication.js';
+import { hashAutoV3 } from '../fleet/releases/auto/contracts.js';
+import { hashReleaseCore, RELEASE_POLICY_CEILINGS } from '../fleet/releases/contracts.js';
 
 const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
 const H = 'a'.repeat(64);
@@ -12,7 +15,7 @@ const OPTS = { now: NOW, stream: STREAM, publisherIdentity: 'publisher-test' };
 
 function setup(t) {
   const db = fleetDatabase(); t.after(() => db.close());
-  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0025_mcs_auto_publication_request.sql']) db.sqlite.exec(sql(m));
+  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0025_mcs_auto_publication_request.sql', '0027_mcs_auto_publication_finalize.sql']) db.sqlite.exec(sql(m));
   return { db, repo: new AutoRepository(db, () => NOW, { tenant: 'self' }) };
 }
 
@@ -57,4 +60,205 @@ test('reserve: 既存stream→seq/fencing増分、同tag別requestは409、upstr
   const req4 = buildRequest({ request_id: 'd'.repeat(64), upstream_run_id: 5,
     source: { ...req2.source, tag: 'v3.3.0' } });
   await assert.rejects(reservePublication(req4, { repo: x.repo, ...OPTS }), e => e.status === 400);
+});
+
+// ---- finalize (C4後半) ----
+const b64u = b => btoa(String.fromCharCode(...b)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const decodePayload = env => JSON.parse(Buffer.from(env.payload.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - env.payload.length % 4) % 4), 'base64').toString('utf8'));
+
+async function signing() {
+  const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const spki = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey));
+  const kid = await digest(spki);
+  return { kid, privateJwk: await crypto.subtle.exportKey('jwk', pair.privateKey),
+    pins: [{ kid, purposes: ['mcs-auto-compatibility-v3', 'mcs-publication-plan-v3'], spki: b64u(spki), not_before: 0, expires_at: 4102444800000 }] };
+}
+
+const CORE = {
+  schema_version: 'sdc.release.core.v1',
+  product: 'hermes-mcs', trust_domain: 'td', environment: 'synthetic', stream_id: 'st',
+  code_seq: 1, commit: 'd'.repeat(40),
+  artifact: { format: 'git-bundle-v2', object_format: 'sha1', sha256: '9'.repeat(64), size: 5000 },
+  lock_sha256: '0'.repeat(64),
+  platforms: [{ os: 'macos', cpu: 'arm64', python: [3, 14] }],
+  minimum_updater: [3, 13, 0],
+  schema: { accepts_installed: [1, 2], target: 2, migration: 'none', rollback_requires_db_restore: false },
+  apply: { quiesce_required: true, restart_required: true },
+  recovery: { code_rollback: 'previous_release', db_recovery: 'separate_approval' },
+};
+const RELEASE_POLICY = { download_origin: 'https://releases.example.com', ...RELEASE_POLICY_CEILINGS };
+const CFG = '1'.repeat(64), DAT = '2'.repeat(64), CTL = '3'.repeat(64), PROF = '4'.repeat(64);
+const PROFILE = { profile_id: 'auto-mini', profile_sha256: PROF, runtime_mode: 'standalone', os: 'macos', cpu: 'arm64', python: [3, 14], control_closure_sha256: CTL };
+
+const LANES = ['lint-test', 'hygiene', 'standalone-sdk', 'incident-gates', 'macos', 'hermes-integration'];
+function acceptanceFixture(req) {
+  return { schema_version: 'mcs.release-acceptance.v3', acceptance_id: req.acceptance_id, source: req.source,
+    mode: 'full_run', policy_sha256: H,
+    lanes: LANES.map(lane => ({ lane, source_commit: req.source.commit, environment_digest: H, suite_digest: H,
+      evidence_sha256: H, measured_result: 'success', coverage: 'executed', reused_from_commit: null,
+      impact_review_sha256: null, resolution_evidence_sha256: null, job_ref: null, unexecuted_reason: null })),
+    release_checks_digest: H, unresolved_product_failures: [], accepted: true, accepted_at: NOW, approved_actor: 'release-operator' };
+}
+
+function compatPayload(release, over = {}) {
+  return { schema_version: 'mcs.compatibility.v3',
+    scope: { product: 'hermes-mcs', environment: 'synthetic', trust_domain: 'td', stream_id: 'st' },
+    target: release, profile: PROFILE,
+    bases: [{ base_release_id: '6'.repeat(64), base_commit: '7'.repeat(40), base_schema: 2,
+      base_profile_sha256: PROF, config_contract_sha256: CFG, data_contract_sha256: DAT, control_closure_sha256: CTL }],
+    target_schema: 2, allowed_class: 'code-only-compatible',
+    config_contract_sha256: CFG, data_contract_sha256: DAT, classification_evidence_sha256: '8'.repeat(64),
+    db_migration: false, runtime_change: false, configuration_change: false, authorization_expansion: false,
+    issued_at: NOW, ...over };
+}
+
+function seedObject(x, publicationId, sha, size, { status = 'ready', retention = 'release' } = {}) {
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_objects(publication_id,object_sha256,manifest_raw,manifest_sha256,size,status,revision,evidence_sha256,retention_class)
+    VALUES(?,?,?,?,?,?,?,?,?)`)
+    .run(publicationId, sha, '{"chunks":[]}', H, size, status, 1, null, retention);
+}
+
+async function finalizeFixture(t) {
+  const x = setup(t);
+  const core = CORE;
+  const releaseId = await hashReleaseCore(core);
+  const release = { release_id: releaseId, code_seq: core.code_seq, source_commit: core.commit,
+    artifact_sha256: core.artifact.sha256, artifact_size: core.artifact.size };
+  const accId = crypto.randomUUID();
+  const acceptance = acceptanceFixture(buildRequest({ acceptance_id: accId }));
+  const req = buildRequest({ acceptance_id: accId, acceptance_sha256: await hashAutoV3('release-acceptance', acceptance) });
+  const reservation = await reservePublication(req, { repo: x.repo, ...OPTS });
+  seedObject(x, reservation.publication_id, core.artifact.sha256, core.artifact.size);
+  const finalizeReq = { schema_version: 'mcs.publication-finalize-request.v3', publication_id: reservation.publication_id,
+    expected_revision: reservation.revision, fencing_token: reservation.fencing_token,
+    release_core_json: JSON.stringify(core), compatibility_payloads: [compatPayload(release)],
+    candidate_assets: [{ name: BUNDLE_ASSET, sha256: core.artifact.sha256, size: core.artifact.size, media_type: 'application/octet-stream' }] };
+  const opts = { repo: x.repo, now: NOW, signing: await signing(), publisherIdentity: 'publisher-test',
+    resolveAcceptance: async id => id === accId ? acceptance : null,
+    resolveAttestation: async () => new TextEncoder().encode('{"schema_version":"sdc.release.attestation.v1","note":"synthetic"}'),
+    releasePolicy: RELEASE_POLICY };
+  return { x, core, release, acceptance, req, reservation, finalizeReq, opts, accId };
+}
+
+test('finalize: asset集合を固定し署名PublishPlanを返す。replayは同一envelope、異requestは409', async t => {
+  const f = await finalizeFixture(t);
+  const env = await finalizePublication(f.finalizeReq, f.opts);
+  assert.equal(env.purpose, 'mcs-publication-plan-v3'); assert.equal(env.alg, 'PS256');
+  const plan = decodePayload(env);
+  assert.equal(plan.schema_version, 'mcs.publish-plan.v3');
+  assert.equal(plan.phase, 'packaged'); assert.equal(plan.revision, 2);
+  assert.equal(plan.fencing_token, f.reservation.fencing_token);
+  assert.deepEqual(plan.profile_sha256s, [PROF]);
+  assert.deepEqual(plan.assets.map(a => a.name).sort(),
+    [BUNDLE_ASSET, 'compatibility.json', 'release-acceptance.json', 'release-attestation.initial.json', 'release-core.json'].sort());
+  const pub = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_publications').get();
+  assert.equal(pub.phase, 'packaged'); assert.equal(pub.revision, 2);
+  assert.equal(pub.core_digest, await hashReleaseCore(f.core));
+  assert.equal(pub.target_digest, f.core.artifact.sha256);
+  assert.equal(pub.asset_set_sha256, plan.asset_set_sha256);
+  assert.equal(pub.finalize_request_hash.length, 64);
+  assert.ok(pub.finalize_response_raw.length > 0);
+  const assets = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_publication_assets ORDER BY asset_name').all();
+  assert.equal(assets.length, 4);
+  for (const a of assets) {
+    const spec = plan.assets.find(x => x.name === a.asset_name);
+    assert.equal(a.object_sha256, spec.sha256); assert.equal(a.size, spec.size);
+  }
+  const compatAsset = JSON.parse(assets.find(a => a.asset_name === 'compatibility.json').bytes);
+  assert.equal(compatAsset.length, 1); assert.equal(compatAsset[0].purpose, 'mcs-auto-compatibility-v3');
+  const replay = await finalizePublication(f.finalizeReq, f.opts);
+  assert.deepEqual({ ...replay }, env); // strictJSON経由のnull-prototypeを通常objectへ写してbyte一致を確認
+  const other = { ...f.finalizeReq, candidate_assets: [...f.finalizeReq.candidate_assets,
+    { name: 'notes.png', sha256: 'b'.repeat(64), size: 10, media_type: 'image/png' }] };
+  await assert.rejects(finalizePublication(other, f.opts), e => e.status === 409 && e.code === 'PUBLICATION_CONFLICT');
+});
+
+test('finalize: core/compatibility/asset/acceptanceの束縛違反を拒否', async t => {
+  { // coreのscope不一致はv1 validatorが拒否
+    const f = await finalizeFixture(t);
+    const bad = { ...f.finalizeReq, release_core_json: JSON.stringify({ ...f.core, trust_domain: 'other' }) };
+    await assert.rejects(finalizePublication(bad, f.opts), e => e.status === 400);
+  }
+  { // code_seq不一致はpublicationとの束縛違反
+    const f = await finalizeFixture(t);
+    const bad = { ...f.finalizeReq, release_core_json: JSON.stringify({ ...f.core, code_seq: 9 }) };
+    await assert.rejects(finalizePublication(bad, f.opts), e => e.status === 409 && e.code === 'CORE_MISMATCH');
+  }
+  { // compatibilityのscope不一致
+    const f = await finalizeFixture(t);
+    const compat = compatPayload(f.release, { scope: { product: 'hermes-mcs', environment: 'synthetic', trust_domain: 'other', stream_id: 'st' } });
+    const bad = { ...f.finalizeReq, compatibility_payloads: [compat] };
+    await assert.rejects(finalizePublication(bad, f.opts), e => e.status === 409 && e.code === 'COMPATIBILITY_SCOPE');
+  }
+  { // compatibilityのtarget不一致
+    const f = await finalizeFixture(t);
+    const compat = compatPayload({ ...f.release, code_seq: 99 });
+    const bad = { ...f.finalizeReq, compatibility_payloads: [compat] };
+    await assert.rejects(finalizePublication(bad, f.opts), e => e.status === 409 && e.code === 'COMPATIBILITY_TARGET');
+  }
+  { // SEM09: baseのcontract hash不一致はcode-only主張の破綻
+    const f = await finalizeFixture(t);
+    const compat = compatPayload(f.release);
+    compat.bases[0].config_contract_sha256 = 'b'.repeat(64);
+    const bad = { ...f.finalizeReq, compatibility_payloads: [compat] };
+    await assert.rejects(finalizePublication(bad, f.opts), e => e.status === 409 && e.code === 'COMPATIBILITY_BASE');
+  }
+  { // 同一profileの重複envelopeは拒否
+    const f = await finalizeFixture(t);
+    const compat2 = compatPayload(f.release, { classification_evidence_sha256: 'c'.repeat(64) });
+    const bad = { ...f.finalizeReq, compatibility_payloads: [f.finalizeReq.compatibility_payloads[0], compat2] };
+    await assert.rejects(finalizePublication(bad, f.opts), e => e.status === 409 && e.code === 'COMPATIBILITY_DUPLICATE');
+  }
+  { // bundle欠落は拒否
+    const f = await finalizeFixture(t);
+    const img = { name: 'notes.png', sha256: 'b'.repeat(64), size: 10, media_type: 'image/png' };
+    seedObject(f.x, f.reservation.publication_id, img.sha256, img.size);
+    const bad = { ...f.finalizeReq, candidate_assets: [img] };
+    await assert.rejects(finalizePublication(bad, f.opts), e => e.status === 400 && e.code === 'ASSET_MISSING');
+  }
+  { // bundleのdigest不一致はcore.artifactとの束縛違反
+    const f = await finalizeFixture(t);
+    const bad = { ...f.finalizeReq, candidate_assets: [{ name: BUNDLE_ASSET, sha256: 'b'.repeat(64), size: f.core.artifact.size, media_type: 'application/octet-stream' }] };
+    await assert.rejects(finalizePublication(bad, f.opts), e => e.status === 409 && e.code === 'ASSET_MISMATCH');
+  }
+  { // reserved metadata名をcandidateへ混ぜるのは拒否
+    const f = await finalizeFixture(t);
+    const bad = { ...f.finalizeReq, candidate_assets: [...f.finalizeReq.candidate_assets,
+      { name: RESERVED_ASSETS.core, sha256: 'b'.repeat(64), size: 10, media_type: 'application/json' }] };
+    await assert.rejects(finalizePublication(bad, f.opts), e => e.status === 400 && e.code === 'ASSET_INVALID');
+  }
+  { // 未verify objectは拒否
+    const f = await finalizeFixture(t);
+    const img = { name: 'notes.png', sha256: 'b'.repeat(64), size: 10, media_type: 'image/png' };
+    const bad = { ...f.finalizeReq, candidate_assets: [...f.finalizeReq.candidate_assets, img] };
+    await assert.rejects(finalizePublication(bad, f.opts), e => e.status === 409 && e.code === 'ASSET_NOT_READY');
+  }
+  { // acceptanceがreservationのhash/id/sourceへ束縛されない場合は拒否
+    const f = await finalizeFixture(t);
+    const opts = { ...f.opts, resolveAcceptance: async () => ({ ...f.acceptance, approved_actor: 'other-actor' }) };
+    await assert.rejects(finalizePublication(f.finalizeReq, opts), e => e.status === 409 && e.code === 'ACCEPTANCE_MISMATCH');
+  }
+  { // materials resolver未配線はfail-closed
+    const f = await finalizeFixture(t);
+    const opts = { ...f.opts, resolveAcceptance: undefined };
+    await assert.rejects(finalizePublication(f.finalizeReq, opts), e => e.status === 503 && e.code === 'PUBLICATION_MATERIALS_UNAVAILABLE');
+  }
+});
+
+test('finalize: publisher/revision/fencing/lease/stateをCASで拒否', async t => {
+  const f = await finalizeFixture(t);
+  await assert.rejects(finalizePublication(f.finalizeReq, { ...f.opts, publisherIdentity: 'other-publisher' }),
+    e => e.status === 403 && e.code === 'SCOPE_DENIED');
+  await assert.rejects(finalizePublication({ ...f.finalizeReq, expected_revision: 99 }, f.opts),
+    e => e.status === 409 && e.code === 'STATE_CONFLICT');
+  await assert.rejects(finalizePublication({ ...f.finalizeReq, fencing_token: 99 }, f.opts),
+    e => e.status === 409 && e.code === 'STATE_CONFLICT');
+  await assert.rejects(finalizePublication(f.finalizeReq, { ...f.opts, now: NOW + PUBLICATION_LEASE_MS + 1 }),
+    e => e.status === 409 && e.code === 'LEASE_EXPIRED');
+  await assert.rejects(finalizePublication({ ...f.finalizeReq, publication_id: crypto.randomUUID() }, f.opts),
+    e => e.status === 404 && e.code === 'PUBLICATION_NOT_FOUND');
+  // finalize成功後はphase=packaged。異requestの再finalizeはhash照合で409
+  await finalizePublication(f.finalizeReq, f.opts);
+  const other = { ...f.finalizeReq, release_core_json: JSON.stringify({ ...f.core, lock_sha256: 'e'.repeat(64) }) };
+  await assert.rejects(finalizePublication(other, f.opts), e => e.status === 409 && e.code === 'PUBLICATION_CONFLICT');
 });

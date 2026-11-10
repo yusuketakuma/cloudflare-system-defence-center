@@ -1,7 +1,10 @@
-import { HttpError } from '../../../src/security.js';
-import { hashAutoV3, parseAutoInput, canonicalAuto } from './contracts.js';
+import { HttpError, digest, strictJSON } from '../../../src/security.js';
+import { canonical } from '../../support/contracts.js';
+import { AUTO_LIMITS, hashAutoV3, parseAutoInput, canonicalAuto, validateAutoValue } from './contracts.js';
 import { derivedUuid } from './consent.js';
 import { autoAttemptId } from './repository.js';
+import { signAutoPayload } from './signatures.js';
+import { validateReleaseCore, hashReleaseCore } from '../contracts.js';
 
 // CEN09/TX-PUBLISH前半: BuildRequestをimmutable publication予約へ固定する。
 // stream行のcode_seq/highest_reservedを同じcommit guard内で採番し、同tagの再利用を拒否する。
@@ -85,4 +88,164 @@ export async function reservePublication(body, { repo, now, stream: streamCfg, p
     throw error;
   }
   return reservation(request, { ...await publication(repo, publicationId) }, now);
+}
+
+// 固定asset名(MCS spec §5と一致)。candidate_assetsはbundle/説明画像だけ、
+// 4metadata名は中央が認証済み材料から生成して固定する。任意sign APIではない。
+export const RESERVED_ASSETS = Object.freeze({
+  core: 'release-core.json', attestation: 'release-attestation.initial.json',
+  compatibility: 'compatibility.json', acceptance: 'release-acceptance.json',
+});
+export const BUNDLE_ASSET = 'hermes-mcs.bundle';
+const IMAGE_MEDIA = new Set(['image/png', 'image/svg+xml']);
+
+const sha256Bytes = async bytes => digest(bytes);
+
+// publisher専用面のwire上限(api-contract max_request_bytes=131072)。
+// 端末transportのAUTO_LIMITS.input_bytes(16KiB)は広げず、finalizeだけが使う。
+const PUBLISHER_REQUEST_BYTES = 131072;
+const encoder = new TextEncoder();
+function parsePublisherInput(raw, definition) {
+  let v = raw;
+  if (typeof v === 'string' || v instanceof Uint8Array) {
+    const size = typeof v === 'string' ? encoder.encode(v).length : v.byteLength;
+    check(Number.isSafeInteger(size) && size > 0 && size <= PUBLISHER_REQUEST_BYTES, 400, 'CONTRACT_INVALID');
+    let text;
+    try {
+      text = typeof v === 'string' ? v : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(v);
+      v = strictJSON(text, AUTO_LIMITS.depth);
+    } catch { throw new HttpError(400, 'CONTRACT_INVALID'); }
+  }
+  return validateAutoValue(v, { definition });
+}
+
+/** POST /v3/mcs/publications/finalize: core検査→compatibility署名→asset集合固定→PublishPlan署名。 */
+export async function finalizePublication(body, { repo, now, signing, publisherIdentity,
+  resolveAcceptance, resolveAttestation, releasePolicy }) {
+  const request = parsePublisherInput(body, 'PublicationFinalizeRequest');
+  check(request.expected_revision >= 1 && request.fencing_token >= 1, 400, 'CONTRACT_INVALID');
+  const pub = await publication(repo, request.publication_id);
+  check(pub, 404, 'PUBLICATION_NOT_FOUND');
+  check(pub.publisher_identity === publisherIdentity, 403, 'SCOPE_DENIED');
+  // 同一requestのretryは保存済みenvelopeをそのまま返す。異bytesは409で新規finalizeを拒否する。
+  const finalizeHash = await hashAutoV3('publication-finalize-request', request);
+  if (pub.finalize_request_hash !== null) {
+    check(pub.finalize_request_hash === finalizeHash, 409, 'PUBLICATION_CONFLICT');
+    check(typeof pub.finalize_response_raw === 'string', 409, 'PUBLICATION_STATE');
+    return validateAutoValue(strictJSON(pub.finalize_response_raw, AUTO_LIMITS.depth), { definition: 'SignedEnvelope' });
+  }
+  check(pub.phase === 'reserved', 409, 'PUBLICATION_PHASE');
+  check(pub.revision === request.expected_revision && pub.fencing_token === request.fencing_token, 409, 'STATE_CONFLICT');
+  check(pub.lease_expires_at > now, 409, 'LEASE_EXPIRED');
+  check(typeof pub.request_raw === 'string', 409, 'PUBLICATION_STATE');
+  const buildRequest = validateAutoValue(JSON.parse(pub.request_raw), { definition: 'BuildRequest' });
+  // v1 core: 既存validatorでscope/artifact/lock/profile/schemaを検査。trust署名はattestation経路が担う。
+  let core;
+  try { core = JSON.parse(request.release_core_json); } catch { throw new HttpError(400, 'CONTRACT_INVALID'); }
+  const expected = { product: pub.product, trust_domain: pub.trust_domain, environment: pub.environment, stream_id: pub.stream_id };
+  validateReleaseCore(core, { expected, policy: releasePolicy });
+  check(core.code_seq === pub.code_seq && core.commit === pub.source_commit, 409, 'CORE_MISMATCH');
+  const releaseId = await hashReleaseCore(core);
+  const release = { release_id: releaseId, code_seq: pub.code_seq, source_commit: pub.source_commit,
+    artifact_sha256: core.artifact.sha256, artifact_size: core.artifact.size };
+  validateAutoValue(release, { definition: 'ReleaseRef' });
+  // compatibility: scope/targetをpublicationへ束縛し、payloadごとに専用purposeで署名する。
+  // schema既に1..4件・禁止flag全false・allowed_class固定を保証する。profileは重複不可(1profile=1envelope)。
+  // SEM09: code-only-compatibleはschema/profile/config/data/controlがbase→targetで不変の主張。
+  // 各baseの対応hashがpayload/profileの値と一致することを中央で再照合する。
+  const compatEnvelopes = [];
+  const profileShas = new Set();
+  for (const compat of request.compatibility_payloads) {
+    check(sameAutoScope(compat.scope, expected), 409, 'COMPATIBILITY_SCOPE');
+    check(canonical(compat.target) === canonical(release), 409, 'COMPATIBILITY_TARGET');
+    check(compat.target_schema === core.schema.target, 409, 'COMPATIBILITY_TARGET');
+    check(!profileShas.has(compat.profile.profile_sha256), 409, 'COMPATIBILITY_DUPLICATE');
+    profileShas.add(compat.profile.profile_sha256);
+    check(compat.bases.every(b => b.base_schema === compat.target_schema
+      && b.base_profile_sha256 === compat.profile.profile_sha256
+      && b.config_contract_sha256 === compat.config_contract_sha256
+      && b.data_contract_sha256 === compat.data_contract_sha256
+      && b.control_closure_sha256 === compat.profile.control_closure_sha256), 409, 'COMPATIBILITY_BASE');
+    compatEnvelopes.push(await signAutoPayload(compat, { purpose: 'mcs-auto-compatibility-v3', ...signing, now }));
+  }
+  // candidate_assets: bundleちょうど1件(core.artifactへdigest/size束縛)と説明画像だけ。
+  // reserved名との衝突と未verify objectを拒否する。
+  const candidates = request.candidate_assets;
+  const reservedNames = new Set(Object.values(RESERVED_ASSETS));
+  let bundleFound = false;
+  for (const a of candidates) {
+    const isBundle = a.name === BUNDLE_ASSET;
+    check(!reservedNames.has(a.name) && (isBundle ? a.media_type === 'application/octet-stream'
+      : IMAGE_MEDIA.has(a.media_type)), 400, 'ASSET_INVALID');
+    if (isBundle) {
+      check(a.sha256 === core.artifact.sha256 && a.size === core.artifact.size, 409, 'ASSET_MISMATCH');
+      bundleFound = true;
+    }
+    const obj = await repo.db.prepare(`SELECT status,retention_class,size FROM mcs_auto_objects
+      WHERE publication_id=? AND object_sha256=?`).bind(pub.publication_id, a.sha256).first();
+    check(obj && obj.status === 'ready' && obj.retention_class === 'release' && obj.size === a.size, 409, 'ASSET_NOT_READY');
+  }
+  check(bundleFound, 400, 'ASSET_MISSING');
+  // 4metadata: 中央が認証済み材料から生成。acceptance/attestationは注入resolver経由
+  // (registry/collector・restricted signerは別C4項目。未配線は503でfail-closed)。
+  check(typeof resolveAcceptance === 'function' && typeof resolveAttestation === 'function',
+    503, 'PUBLICATION_MATERIALS_UNAVAILABLE');
+  const acceptanceRaw = await resolveAcceptance(buildRequest.acceptance_id);
+  check(acceptanceRaw !== null && acceptanceRaw !== undefined, 503, 'PUBLICATION_MATERIALS_UNAVAILABLE');
+  const acceptance = validateAutoValue(acceptanceRaw, { definition: 'ReleaseAcceptance' });
+  check(acceptance.acceptance_id === buildRequest.acceptance_id
+    && canonical(acceptance.source) === canonical(buildRequest.source)
+    && await hashAutoV3('release-acceptance', acceptance) === pub.acceptance_sha256, 409, 'ACCEPTANCE_MISMATCH');
+  const attestationBytes = await resolveAttestation();
+  check(attestationBytes instanceof Uint8Array || typeof attestationBytes === 'string', 503, 'PUBLICATION_MATERIALS_UNAVAILABLE');
+  const attestationAssetBytes = typeof attestationBytes === 'string' ? encoder.encode(attestationBytes) : attestationBytes;
+  // 4metadata assetは全てJSON。.json契約のためUTF-8往復可能なbytesだけを受け付け、
+  // canonical textをD1へ保存する(planのsha256照合とpublish jobのbytes取得に必要)。
+  let attestationText;
+  try { attestationText = new TextDecoder('utf-8', { fatal: true }).decode(attestationAssetBytes); }
+  catch { throw new HttpError(400, 'ASSET_INVALID'); }
+  const metadataText = [
+    [RESERVED_ASSETS.core, canonical(core)],
+    [RESERVED_ASSETS.attestation, attestationText],
+    [RESERVED_ASSETS.compatibility, canonical(compatEnvelopes)],
+    [RESERVED_ASSETS.acceptance, canonicalAuto(acceptance, { definition: 'ReleaseAcceptance' })],
+  ];
+  const metadata = [], assetWrites = [];
+  for (const [name, text] of metadataText) {
+    const bytes = encoder.encode(text);
+    check(bytes.byteLength >= 1 && bytes.byteLength <= 1048576, 400, 'ASSET_INVALID');
+    const sha = await sha256Bytes(bytes);
+    metadata.push({ name, sha256: sha, size: bytes.byteLength, media_type: 'application/json' });
+    assetWrites.push([`INSERT INTO mcs_auto_publication_assets(publication_id,asset_name,object_sha256,size,bytes)
+      SELECT ?,?,?,?,? WHERE $COMMIT`, [pub.publication_id, name, sha, bytes.byteLength, text]]);
+  }
+  const assets = [...candidates, ...metadata].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  check(new Set(assets.map(a => a.name)).size === assets.length, 409, 'ASSET_DUPLICATE');
+  const assetSetSha = await hashAutoV3('asset-set', assets);
+  const plan = validateAutoValue({
+    schema_version: 'mcs.publish-plan.v3', publication_id: pub.publication_id, request: buildRequest,
+    release, profile_sha256s: [...profileShas].sort(), assets, asset_set_sha256: assetSetSha,
+    github_release_id: pub.github_release_id, revision: pub.revision + 1, fencing_token: pub.fencing_token,
+    phase: 'packaged', issued_at: now, expires_at: pub.lease_expires_at,
+  }, { definition: 'PublishPlan' });
+  const envelope = await signAutoPayload(plan, { purpose: 'mcs-publication-plan-v3', ...signing, now });
+  // CEN07: sign後に現在状態をguardで再検証するCAS。負けたら署名bytesは破棄する。
+  const guard = `EXISTS(SELECT 1 FROM mcs_auto_publications WHERE publication_id=? AND phase='reserved'
+      AND revision=? AND fencing_token=? AND lease_expires_at>? AND finalize_request_hash IS NULL)`;
+  const guardArgs = [pub.publication_id, pub.revision, pub.fencing_token, now];
+  const responseRaw = canonical(envelope);
+  await repo.commit('self', autoAttemptId(), now, 'publication_finalize', guard, guardArgs, [
+    [`UPDATE mcs_auto_publications SET phase='packaged',revision=revision+1,core_digest=?,target_digest=?,asset_set_sha256=?,
+       finalize_request_hash=?,finalize_response_raw=?,updated_at=$NOW
+      WHERE publication_id=? AND phase='reserved' AND revision=? AND fencing_token=? AND lease_expires_at>?
+        AND finalize_request_hash IS NULL AND $COMMIT`,
+      [releaseId, core.artifact.sha256, assetSetSha, finalizeHash, responseRaw,
+        pub.publication_id, pub.revision, pub.fencing_token, now]],
+    ...assetWrites], {});
+  return envelope;
+}
+
+function sameAutoScope(a, b) {
+  return a.product === b.product && a.environment === b.environment
+    && a.trust_domain === b.trust_domain && a.stream_id === b.stream_id;
 }
