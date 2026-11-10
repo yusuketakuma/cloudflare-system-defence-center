@@ -194,8 +194,9 @@ export async function verifyObject(body, { repo, store, now }) {
   await repo.commit('self', request.request_id, now, 'object_verify', guard, guardArgs,
     [[`UPDATE mcs_auto_objects SET status='ready',evidence_sha256=?,revision=revision+1 WHERE publication_id=? AND object_sha256=? AND status='incomplete' AND $COMMIT`,
       [evidenceSha, request.publication_id, obj.object_sha256]],
-     [`UPDATE mcs_auto_publications SET phase='uploaded',revision=revision+1,updated_at=$NOW WHERE publication_id=? AND phase='reserved' AND $COMMIT`,
-      [request.publication_id]]],
+     [`UPDATE mcs_auto_publications SET phase='uploaded',revision=revision+1,updated_at=$NOW WHERE publication_id=? AND phase='reserved'
+        AND NOT EXISTS(SELECT 1 FROM mcs_auto_objects WHERE publication_id=? AND status!='ready') AND $COMMIT`,
+      [request.publication_id, request.publication_id]]],
     {});
   return receipt(request, request.publication_id, request.manifest_sha256, obj.object_sha256, obj.size, 'ready', now);
 }
