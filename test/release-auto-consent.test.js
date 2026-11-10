@@ -222,18 +222,60 @@ test('broker: flag OFFは404、ONで署名device requestがpreview発行まで�
   const { policy, sha } = await seedPolicy(x); seedEnrollment(x);
   const { body: pbody } = await propose(x, { policy, sha });
   const sign = await signing();
-  const env = { ...x.env, SUPPORT_HOST: 'support.invalid', SUPPORT_ENABLED: 'true',
+  x.db.sqlite.prepare('UPDATE realm_settings SET initialized=1,quarantine=0,realm_epoch=?').run(REALM);
+  const env = { ...x.env, SUPPORT_HOST: 'support.invalid', SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true',
+    REALM_EPOCH: REALM,
     MCS_AUTO_ENABLED: 'true', MCS_AUTO_ENROLLMENT_ENABLED: 'true',
     MCS_AUTO_SIGNING_KID: sign.kid, MCS_AUTO_PRIVATE_KEY: JSON.stringify(sign.privateJwk), MCS_AUTO_PINNED_KEYS: JSON.stringify(sign.pins) };
   const broker = createSupportBroker(() => NOW);
   const ident = { device_id: DEVICE, key_id: KEY_ID };
-  const off = await broker.fetch(await fleetRequest('/v3/mcs/releases/consent-preview', {}, ident, { now: NOW, host: 'support.invalid' }), { ...env, MCS_AUTO_ENABLED: 'false' });
-  assert.equal(off.status, 404);
   const previewReq = { schema_version: 'mcs.consent-preview-request.v3', request_id: uuid(), request_nonce: H,
     scope: SCOPE, profile_sha256: PROFILE.profile_sha256, central_proposal_id: pbody.proposal_id };
+  const off = await broker.fetch(await fleetRequest('/v3/mcs/releases/consent-preview', previewReq, ident, { now: NOW, host: 'support.invalid' }), { ...env, MCS_AUTO_ENABLED: 'false' });
+  assert.equal(off.status, 404);
   const res = await broker.fetch(await fleetRequest('/v3/mcs/releases/consent-preview', previewReq, ident, { now: NOW, host: 'support.invalid' }), env);
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.equal(data.purpose, 'mcs-auto-consent-preview-v3');
   assert.ok(data.preview_id === undefined); // envelopeはpayload内にpreviewを持つ
+});
+
+// CEN03/R19: v3 routeは既存SUPPORT_ENABLED/RELEASE_ENABLED/REALM_EPOCHと
+test('broker: 必須flag OFF/未設定・realm quarantineをcommit前に拒否する', async t => {
+  const x = setup(t); await seedCredential(x);
+  CIPHERTEXT = x.db.sqlite.prepare('SELECT ciphertext FROM device_credentials').get().ciphertext;
+  const { policy, sha } = await seedPolicy(x); seedEnrollment(x);
+  const { body: pbody } = await propose(x, { policy, sha });
+  const sign = await signing();
+  x.db.sqlite.prepare('UPDATE realm_settings SET initialized=1,quarantine=0,realm_epoch=?').run(REALM);
+  const env = { ...x.env, SUPPORT_HOST: 'support.invalid', SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true',
+    REALM_EPOCH: REALM,
+    MCS_AUTO_ENABLED: 'true', MCS_AUTO_ENROLLMENT_ENABLED: 'true',
+    MCS_AUTO_SIGNING_KID: sign.kid, MCS_AUTO_PRIVATE_KEY: JSON.stringify(sign.privateJwk), MCS_AUTO_PINNED_KEYS: JSON.stringify(sign.pins) };
+  const broker = createSupportBroker(() => NOW);
+  const ident = { device_id: DEVICE, key_id: KEY_ID };
+  const previewReq = { schema_version: 'mcs.consent-preview-request.v3', request_id: uuid(), request_nonce: H,
+    scope: SCOPE, profile_sha256: PROFILE.profile_sha256, central_proposal_id: pbody.proposal_id };
+  const hit = async e => broker.fetch(await fleetRequest('/v3/mcs/releases/consent-preview', previewReq, ident, { now: NOW, host: 'support.invalid' }), e);
+  const receipts = () => x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_enrollment_receipts WHERE kind='preview'").get().c;
+  const before = receipts();
+  // 各必須flagのOFF/未設定はいずれもroute非公開(404)で mutation 前に止まる
+  for (const key of ['MCS_AUTO_ENABLED', 'MCS_AUTO_ENROLLMENT_ENABLED', 'SUPPORT_ENABLED', 'RELEASE_ENABLED']) {
+    for (const value of ['false', undefined]) {
+      const e = { ...env }; if (value === undefined) delete e[key]; else e[key] = value;
+      assert.equal((await hit(e)).status, 404, `${key}=${value}`);
+    }
+  }
+  // REALM_EPOCH未設定/不正は設定不備として503
+  for (const value of [undefined, 'bad epoch!']) {
+    const e = { ...env }; if (value === undefined) delete e.REALM_EPOCH; else e.REALM_EPOCH = value;
+    assert.equal((await hit(e)).status, 503, `REALM_EPOCH=${value}`);
+  }
+  // realm quarantineはdevice scope解決時点で拒否されreceiptは増えない
+  x.db.sqlite.prepare('UPDATE realm_settings SET quarantine=1').run();
+  assert.equal((await hit(env)).status, 403);
+  x.db.sqlite.prepare('UPDATE realm_settings SET quarantine=0').run();
+  assert.equal(receipts(), before);
+  // 全flag正常なら200
+  assert.equal((await hit(env)).status, 200);
 });

@@ -1,6 +1,6 @@
 import { HttpError, readJSON, strictJSON } from '../../../src/security.js';
 import { boundary, scope, response, verifyDevice } from '../../crypto.js';
-import { resolveDeviceScope } from '../../tenancy.js';
+import { credentialRealmGuard, resolveDeviceScope, tenantRealmGuard } from '../../tenancy.js';
 import { AutoRepository } from './repository.js';
 import { issueConsentPreview, confirmConsent, revokeConsent, proposeEnrollment } from './consent.js';
 import { previewPolicy, actionPolicy } from './admin.js';
@@ -8,9 +8,22 @@ import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnost
 
 // CEN03: v3 auto routeは全flag既定OFF。MCS_AUTO_ENABLEDがdevice面、
 // MCS_AUTO_ENROLLMENT_ENABLEDがconsent/enrollment面を開く。OFF時はroute非公開(404)。
+// 既存SUPPORT_ENABLED/RELEASE_ENABLEDとREALM_EPOCH設定も必須で、
+// RELEASE_APPLY_ENABLEDでは代替しない。realm quarantineはcredentialRealmGuardが
+// commit毎に再検査し、flag OFF後の過去結果受領は別経路の限定認証で扱う。
+const REALM_EPOCH_FORMAT = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/;
+
+// v3 contract文書はrequest_idを業務相関の正本として持つため、transport用idを注入しない。
+// fleet/crypto.jsはprovision契約の凍結sourceなので、v3側で応答を分ける。
+export function contractResponse(status, data) {
+  return Response.json(data, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" } });
+}
 function enabled(env, enrollment = false) {
-  if (env.MCS_AUTO_ENABLED !== 'true' || (enrollment && env.MCS_AUTO_ENROLLMENT_ENABLED !== 'true'))
+  if (env.MCS_AUTO_ENABLED !== 'true' || env.SUPPORT_ENABLED !== 'true' || env.RELEASE_ENABLED !== 'true'
+    || (enrollment && env.MCS_AUTO_ENROLLMENT_ENABLED !== 'true'))
     throw new HttpError(404, 'NOT_FOUND');
+  if (typeof env.REALM_EPOCH !== 'string' || !REALM_EPOCH_FORMAT.test(env.REALM_EPOCH))
+    throw new HttpError(503, 'CONFIG_UNAVAILABLE');
 }
 
 function autoSigning(env) {
@@ -47,8 +60,11 @@ export function createAutoBroker(clock = () => Date.now(), { observer = createPl
       const auth = await verifyDevice(request, raw, env, s, repo, now);
       auth.allowed = "d.state='active' AND c.status='active' AND d.installation_id=? AND d.environment=?";
       auth.allowedArgs = [s.installation, s.environment];
+      // CEN03: 既存realm gate(quarantine=0・realm_epoch一致)を全device commitへ維持する。
+      auth.realmGuard = credentialRealmGuard(env, s);
       const data = await DEVICE_ROUTES[path](body, { repo, s, auth, now, signing: autoSigning(env) });
-      return response(200, data, id);
+      // 署名envelopeは閉じた契約文書。transport用request_idを外側へ足さない。
+      return contractResponse(200, data);
     } catch (error) {
       await reportPlatformFailure(observer, 'mcs-auto', error, env, clock());
       return response(error instanceof HttpError ? error.status : 503,
@@ -64,13 +80,25 @@ const ADMIN_ROUTES = {
   '/admin/v3/mcs/policies/revoke': actionPolicy,
 };
 
+// CEN03: realm quarantineをauto admin commitへも一律適用する。
+// support brokerのprovisionDeviceGuard包みと同じく、guardへANDするだけでhandler個別条件は変えない。
+// tenantRealmGuardがinitialized/quarantine/realm_epochとcustomer contract条件を担う。
+
 /** Console admin mutation面。identityはaccessIdentity+verifyCSRF済みの{issuer,subject,expiresAt,csrfExpiresAt}。 */
 export async function autoAdminMutation(path, body, env, s, repo, admin, id, now) {
   enabled(env, true);
   const handler = ADMIN_ROUTES[path];
   if (!handler) throw new HttpError(400, 'UNKNOWN_ROUTE');
   const auto = repo instanceof AutoRepository ? repo : new AutoRepository(env.FLEET_DB, repo.now, { tenant: s.tenant, globalLimits: true });
-  const data = await handler(body, { repo: auto, s, admin, now, env });
+  const realm = tenantRealmGuard(env, s);
+  // 入口でrealm状態を読取り拒否し、commit guard側でも同条件を再検査する(race安全)。
+  if (!await auto.db.prepare(`SELECT 1 AS ok WHERE ${realm.sql}`).bind(...realm.args).first())
+    throw new HttpError(403, 'SCOPE_DENIED');
+  const commit = auto.commit.bind(auto);
+  const wrapped = Object.create(auto);
+  wrapped.commit = (tenant, cid, cn, code, guard, args, writes, options) =>
+    commit(tenant, cid, cn, code, `(${guard}) AND (${realm.sql})`, [...args, ...realm.args], writes, options);
+  const data = await handler(body, { repo: wrapped, s, admin, now, env });
   return { status: 200, data };
 }
 

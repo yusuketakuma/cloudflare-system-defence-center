@@ -10,7 +10,7 @@ import { adminScopeGuard, lookupMembership } from './tenancy.js';
 import { requestTenantStop } from './retention.js';
 import { setNotificationPolicy, NOTIFICATION_CONSENT } from './notifications.js';
 import { supportAdminMutation } from './support/broker.js';
-import { autoAdminMutation } from './releases/auto/broker.js';
+import { autoAdminMutation, contractResponse } from './releases/auto/broker.js';
 import { caseGuard, readCase } from './support/cases.js';
 import { readOperations } from './support/operations.js';
 import { SUPPORT_CONSENT, DIAGNOSTIC_IDS, PURPOSE_CODES, actorRef } from './support/contracts.js';
@@ -376,7 +376,7 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
       // global rollout policyはself operator_owner専用。grantの最終判定はcommit guardが担う。
       if(relative.startsWith('/admin/v3/mcs/policies/')&&(s.tenant!=='self'||membership!=='operator_owner'))throw new HttpError(403,'SCOPE_DENIED');
       const result=await autoAdminMutation(relative,body,env,s,repo,identity,id,now);
-      return response(result.status,result.data,id);
+      return contractResponse(result.status,result.data);
     }
     if(relative==='/admin/v1/tenant/stop') {
       const result=await requestTenantStop(body,env,s,repo,identity,id,now);
@@ -509,6 +509,13 @@ export function createConsole(clock=()=>Date.now(),fetcher=fetch,{observer=null}
         if(path.startsWith('/admin/v1/support/')) {
           if((path.startsWith('/admin/v1/support/restarts/')||path.startsWith('/admin/v1/support/configurations/')||path.startsWith('/admin/v1/support/releases/'))&&raw[0]===239&&raw[1]===187&&raw[2]===191)throw new HttpError(400,'INVALID_JSON');
           const result=await supportAdminMutation(path,body,env,s,base,identity,id,now,{requestHash:await digest(raw),request});return result instanceof Response?result:response(result.status,result.data,id);
+        }
+        if(path.startsWith('/admin/v3/mcs/')) {
+          if(request.headers.has('range')||raw[0]===239&&raw[1]===187&&raw[2]===191)throw new HttpError(400,'INVALID_JSON');
+          // R18: self operator向けv3 admin面。Access/MFA/CSRFは上流で済み、
+          // policyのself+operator_owner+専用grant最終判定はhandlerのcommit guardが担う。
+          const result=await autoAdminMutation(path,body,env,s,repo,identity,id,now);
+          return contractResponse(result.status,result.data);
         }
         const result=await adminMutation(path,body,env,s,repo,identity,id,now);return response(result.status,result.data,id);
       }
