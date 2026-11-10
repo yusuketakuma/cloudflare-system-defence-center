@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fleetDatabase, NOW, KEY, fleetEnv } from './support.js';
+import { digest } from '../src/security.js';
+import { encryptKey, bytes } from '../fleet/crypto.js';
+import { canonical } from '../fleet/support/contracts.js';
+import { AutoRepository } from '../fleet/releases/auto/repository.js';
+import { proposeEnrollment, issueConsentPreview, confirmConsent, revokeConsent } from '../fleet/releases/auto/consent.js';
+import { hashAutoV3 } from '../fleet/releases/auto/contracts.js';
+
+const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
+const H = 'a'.repeat(64);
+const TENANT = 'self', INSTALL = 'self', ENV_NAME = 'synthetic', STREAM = 'st', REALM = 'realm-1';
+const DEVICE = crypto.randomUUID(), KEY_ID = crypto.randomUUID();
+const S = { tenant: TENANT, installation: INSTALL, environment: ENV_NAME, stream: STREAM };
+const SCOPE = { product: 'hermes-mcs', tenant: TENANT, installation: INSTALL, device_id: DEVICE, realm_epoch: REALM, environment: ENV_NAME, stream_id: STREAM };
+const PROFILE = { profile_id: 'auto-mini', profile_sha256: H, runtime_mode: 'standalone', os: 'macos', cpu: 'arm64', python: [3, 14], control_closure_sha256: H };
+const uuid = () => crypto.randomUUID();
+const b64u = b => btoa(String.fromCharCode(...b)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const decodePayload = env => JSON.parse(Buffer.from(env.payload.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - env.payload.length % 4) % 4), 'base64').toString('utf8'));
+
+async function signing() {
+  const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const spki = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey));
+  const kid = await digest(spki);
+  return { kid, privateJwk: await crypto.subtle.exportKey('jwk', pair.privateKey),
+    pins: [{ kid, purposes: ['mcs-auto-consent-preview-v3', 'mcs-auto-consent-receipt-v3'], spki: b64u(spki), not_before: 0, expires_at: 4102444800000 }] };
+}
+
+function setup(t) {
+  const db = fleetDatabase(); t.after(() => db.close());
+  for (const m of ['0018_releases.sql', '0019_release_apply.sql', '0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql']) db.sqlite.exec(sql(m));
+  const env = fleetEnv(db), repo = new AutoRepository(db, () => NOW, { tenant: TENANT });
+  db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES(?,?,?,'synthetic','Synthetic','active',?)")
+    .run(TENANT, DEVICE, INSTALL, NOW);
+  return { db, env, repo };
+}
+
+async function seedCredential(x) {
+  const ciphertext = await encryptKey(x.env, { tenant: TENANT, environment: ENV_NAME }, DEVICE, KEY_ID, KEY);
+  x.db.sqlite.prepare(`INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at,realm_epoch)
+    VALUES(?,?,?,1,'active',?,?,?,?,?)`).run(TENANT, DEVICE, KEY_ID, ciphertext, x.env.KEK_ID, await digest(bytes(KEY)), NOW, REALM);
+}
+
+let CIPHERTEXT;
+function auth(nonce) {
+  return { device: DEVICE, key: KEY_ID, epoch: 1, credential: { ciphertext: CIPHERTEXT }, signedAt: NOW, nonce, requestHash: H, allowed: "d.state='active' AND c.status='active'" };
+}
+
+async function seedPolicy(t, { expires = NOW + 86400000 } = {}) {
+  const policy = { schema_version: 'mcs.rollout-policy.v3', policy_id: uuid(), policy_revision: 1, expires_at: expires };
+  const sha = await digest(canonical(policy));
+  t.db.sqlite.prepare(`INSERT INTO mcs_auto_policy_versions(policy_id,policy_revision,policy_raw,policy_sha256,approved_actor_ref,approval_receipt_sha256,valid_from,valid_until,active)
+    VALUES(?,1,?,?,?,?,?,NULL,1)`).run(policy.policy_id, canonical(policy), sha, H, H, NOW - 1);
+  return { policy, sha };
+}
+
+function seedEnrollment(t, { revision = 1, state = 'pending' } = {}) {
+  t.db.sqlite.prepare(`INSERT INTO mcs_auto_enrollments(tenant_id,installation_id,device_id,realm_epoch,product,trust_domain,environment,stream_id,
+    consent_id,consent_sha256,consent_raw,profile_sha256,profile_raw,local_consent_epoch,central_policy_epoch,state,qualification_id,qualification_sha256,pilot_opt_in,enrollment_revision,expires_at,updated_at)
+    VALUES(?,?,?,?,'hermes-mcs','td',?,?,NULL,NULL,NULL,?,?,1,1,?,NULL,NULL,0,?,NULL,?)`)
+    .run(TENANT, INSTALL, DEVICE, REALM, ENV_NAME, STREAM, PROFILE.profile_sha256, canonical(PROFILE), state, revision, NOW);
+}
+
+function proposalBody({ policy, sha, revision = 1, consentExpires = NOW + 86400000 } = {}) {
+  return {
+    schema_version: 'mcs.enrollment-proposal-request.v3', request_id: uuid(), request_nonce: H,
+    proposal_id: uuid(), scope: SCOPE, profile_sha256: PROFILE.profile_sha256,
+    rollout_policy_id: policy.policy_id, rollout_policy_sha256: sha,
+    expected_enrollment_revision: revision, timezone: 'Asia/Tokyo',
+    windows: [{ weekday: 0, start_minute: 120, end_minute: 240 }],
+    max_prepare_seconds: 60, max_prepare_attempts_24h: 2, max_prepare_seconds_24h: 120,
+    early_adopter: false, consent_expires_at: consentExpires,
+  };
+}
+
+const admin = { issuer: 'https://synthetic.cloudflareaccess.com', subject: 'tenant-admin-1', expiresAt: NOW + 60000, csrfExpiresAt: NOW + 60000 };
+
+async function propose(t, { policy, sha, revision = 1, consentExpires } = {}) {
+  const body = proposalBody({ policy, sha, revision, consentExpires });
+  t.db.sqlite.prepare("INSERT OR IGNORE INTO admin_memberships VALUES(?,?,'tenant-admin-1','tenant_admin',1)").run(TENANT, admin.issuer);
+  const receipt = await proposeEnrollment(body, { repo: t.repo, s: S, admin, now: NOW });
+  return { body, receipt };
+}
+
+async function getPreview(t, pbody, overrides = {}) {
+  const req = { schema_version: 'mcs.consent-preview-request.v3', request_id: uuid(), request_nonce: H,
+    scope: SCOPE, profile_sha256: PROFILE.profile_sha256, central_proposal_id: pbody.proposal_id, ...overrides };
+  const env = await issueConsentPreview(req, { repo: t.repo, s: S, auth: auth(uuid()), now: NOW, signing: await signing() });
+  const preview = decodePayload(env);
+  return { env, preview, previewSha: await hashAutoV3('consent-preview', preview) };
+}
+
+function consentFrom(preview, overrides = {}) {
+  return {
+    schema_version: 'mcs.standing-consent.v3', consent_id: uuid(), scope: SCOPE, profile: PROFILE,
+    allowed_class: 'code-only-compatible', timezone: preview.timezone, windows: preview.windows,
+    max_prepare_seconds: preview.max_prepare_seconds, max_prepare_count_24h: preview.max_prepare_attempts_24h,
+    max_prepare_seconds_24h: preview.max_prepare_seconds_24h, local_consent_epoch: preview.local_consent_epoch,
+    policy_epoch: preview.policy_epoch, central_policy_id: preview.central_policy_id,
+    central_policy_sha256: preview.central_policy_sha256, confirmation_receipt_id: uuid(),
+    confirmed_at: NOW, expires_at: NOW + 86400000, enabled: true, early_adopter: false,
+    rollout_policy_sha256: preview.rollout_policy_sha256, ...overrides,
+  };
+}
+
+test('consent flow: propose→preview→confirm→revoke が一連で成功する', async t => {
+  const x = setup(t); await seedCredential(x);
+  const { policy, sha } = await seedPolicy(x); seedEnrollment(x);
+  CIPHERTEXT = x.db.sqlite.prepare('SELECT ciphertext FROM device_credentials').get().ciphertext;
+  const sign = await signing();
+  const { body: pbody, receipt: preceipt } = await propose(x, { policy, sha });
+  assert.equal(preceipt.enrollment_revision, 2);
+  assert.equal(preceipt.proposal_sha256.length, 64);
+  const { env: previewEnv, preview, previewSha } = await getPreview(x, pbody);
+  assert.equal(previewEnv.purpose, 'mcs-auto-consent-preview-v3');
+  const consent = consentFrom(preview);
+  const confirmReq = { schema_version: 'mcs.consent-confirm-request.v3', request_id: uuid(), request_nonce: H,
+    preview_id: preview.preview_id, preview_sha256: previewSha, consent };
+  const confirmEnv = await confirmConsent(confirmReq, { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  assert.equal(confirmEnv.purpose, 'mcs-auto-consent-receipt-v3');
+  const row = x.db.sqlite.prepare('SELECT state,consent_id,enrollment_revision FROM mcs_auto_enrollments').get();
+  assert.equal(row.state, 'active'); assert.equal(row.consent_id, consent.consent_id); assert.equal(row.enrollment_revision, 2);
+  const revokeReq = { schema_version: 'mcs.consent-revoke-request.v3', request_id: uuid(), request_nonce: H,
+    scope: SCOPE, consent_id: consent.consent_id, previous_local_consent_epoch: 1, new_local_consent_epoch: 2,
+    local_revocation_receipt_id: uuid(), observed_at: NOW };
+  const revokeEnv = await revokeConsent(revokeReq, { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  assert.equal(revokeEnv.purpose, 'mcs-auto-consent-receipt-v3');
+  assert.equal(x.db.sqlite.prepare('SELECT state,local_consent_epoch FROM mcs_auto_enrollments').get().state, 'revoked');
+});
+
+test('consent negatives: revision競合・scope違い・preview期限・consent不一致・revoke epoch違いを拒否', async t => {
+  const x = setup(t); await seedCredential(x);
+  const { policy, sha } = await seedPolicy(x); seedEnrollment(x);
+  CIPHERTEXT = x.db.sqlite.prepare('SELECT ciphertext FROM device_credentials').get().ciphertext;
+  const sign = await signing();
+  await assert.rejects(propose(x, { policy, sha, revision: 99 }), e => e.status === 409);
+  const { body: pbody } = await propose(x, { policy, sha });
+  await assert.rejects(issueConsentPreview(
+    { schema_version: 'mcs.consent-preview-request.v3', request_id: uuid(), request_nonce: H,
+      scope: { ...SCOPE, tenant: 'other' }, profile_sha256: PROFILE.profile_sha256, central_proposal_id: pbody.proposal_id },
+    { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }), e => e.status === 403);
+  const { preview, previewSha } = await getPreview(x, pbody);
+  const baseConsent = consentFrom(preview);
+  await assert.rejects(confirmConsent(
+    { schema_version: 'mcs.consent-confirm-request.v3', request_id: uuid(), request_nonce: H,
+      preview_id: preview.preview_id, preview_sha256: previewSha,
+      consent: consentFrom(preview, { windows: [{ weekday: 1, start_minute: 0, end_minute: 60 }] }) },
+    { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }), e => e.status === 409);
+  await assert.rejects(confirmConsent(
+    { schema_version: 'mcs.consent-confirm-request.v3', request_id: uuid(), request_nonce: H,
+      preview_id: preview.preview_id, preview_sha256: previewSha, consent: baseConsent },
+    { repo: x.repo, s: S, auth: auth(uuid()), now: NOW + 300001, signing: sign }), e => e.status === 409);
+  await confirmConsent(
+    { schema_version: 'mcs.consent-confirm-request.v3', request_id: uuid(), request_nonce: H,
+      preview_id: preview.preview_id, preview_sha256: previewSha, consent: baseConsent },
+    { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  await assert.rejects(revokeConsent(
+    { schema_version: 'mcs.consent-revoke-request.v3', request_id: uuid(), request_nonce: H,
+      scope: SCOPE, consent_id: baseConsent.consent_id, previous_local_consent_epoch: 1, new_local_consent_epoch: 3,
+      local_revocation_receipt_id: uuid(), observed_at: NOW },
+    { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }), e => e.status === 409);
+});
