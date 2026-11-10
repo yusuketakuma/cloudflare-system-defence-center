@@ -809,10 +809,12 @@
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
     "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b",
     "11c0c99",
-    "948e26dc"
+    "948e26dc",
+    "c5bd36c",
+    "11f8e82e"
    ],
    "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
-   "notes": "FileIdentity UInt64 decimalstring lossless照合・inode=\"0\"拒否に加え、UInt64Decimalの末尾LF/空白を型契約共通経路で拒否しinode非零を解析後整数値で判定（R10補足・r11修正済み）"
+   "notes": "FileIdentity UInt64 decimalstring lossless照合・inode=\"0\"拒否に加え、UInt64Decimalの末尾LF/空白をdef実体同一性でroot/$ref/入れ子全経路拒否しinode非零を解析後整数値で判定（R10補足・r11/r17-r19修正済み）"
   },
   {
    "id": "AT040",
