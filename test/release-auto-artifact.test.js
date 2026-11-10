@@ -73,7 +73,7 @@ test('artifact flow: manifest→chunk PUT→verify でobjectがreadyになる', 
     { repo: x.repo, store: x.store, now: NOW });
   assert.equal(v.state, 'ready');
   const pub = x.db.sqlite.prepare('SELECT phase,revision FROM mcs_auto_publications').get();
-  assert.equal(pub.phase, 'uploaded'); assert.equal(pub.revision, 4);
+  assert.equal(pub.phase, 'reserved'); assert.equal(pub.revision, 3);
   assert.equal(x.db.sqlite.prepare('SELECT status FROM mcs_auto_objects').get().status, 'ready');
   // 再verifyは冪等
   const v2 = await verifyObject(

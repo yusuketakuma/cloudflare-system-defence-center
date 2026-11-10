@@ -19,7 +19,7 @@ CREATE TABLE mcs_auto_publications (
  publisher_policy_sha256 TEXT NOT NULL CHECK(length(publisher_policy_sha256)=64 AND publisher_policy_sha256 NOT GLOB '*[^0-9a-f]*'),
  publisher_identity TEXT NOT NULL CHECK(length(publisher_identity) BETWEEN 1 AND 256),
  acceptance_sha256 TEXT NOT NULL CHECK(length(acceptance_sha256)=64 AND acceptance_sha256 NOT GLOB '*[^0-9a-f]*'),
- phase TEXT NOT NULL CHECK(phase IN ('reserved','uploaded','finalized','registered','suspended')),
+ phase TEXT NOT NULL CHECK(phase IN ('reserved','packaged','draft_created','assets_complete','published_unverified','registered','conflict')),
  revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>=1),
  fencing_token INTEGER NOT NULL CHECK(typeof(fencing_token)='integer' AND fencing_token>=1),
  code_seq INTEGER NOT NULL CHECK(typeof(code_seq)='integer' AND code_seq>=1),

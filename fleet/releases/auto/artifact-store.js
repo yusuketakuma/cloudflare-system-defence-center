@@ -37,7 +37,7 @@ export async function registerObjectManifest(body, { repo, now }) {
   const chunks = chunkSpec(request);
   const manifestSha = await hashAutoV3('object-manifest', request);
   const pub = await publication(repo, request.publication_id);
-  check(pub && pub.phase !== 'suspended' && pub.fencing_token === request.fencing_token
+  check(pub && pub.phase === 'reserved' && pub.fencing_token === request.fencing_token
     && pub.revision === request.expected_revision && pub.lease_expires_at > now, 409, 'FENCING_CONFLICT');
   const prior = await repo.db.prepare('SELECT * FROM mcs_auto_objects WHERE publication_id=? AND manifest_sha256=?')
     .bind(request.publication_id, manifestSha).first();
@@ -55,7 +55,7 @@ export async function registerObjectManifest(body, { repo, now }) {
        SELECT ?,?,?,?,?,?,0 WHERE $COMMIT`,
       [request.publication_id, request.sha256, c.index, c.sha256, c.size, r2Key(request.publication_id, request.sha256, c.index, c.sha256)]]),
   ];
-  const guard = `EXISTS(SELECT 1 FROM mcs_auto_publications WHERE publication_id=? AND fencing_token=? AND revision=? AND phase!='suspended' AND lease_expires_at>$NOW)
+  const guard = `EXISTS(SELECT 1 FROM mcs_auto_publications WHERE publication_id=? AND fencing_token=? AND revision=? AND phase='reserved' AND lease_expires_at>$NOW)
     AND NOT EXISTS(SELECT 1 FROM mcs_auto_objects WHERE publication_id=? AND (object_sha256=? OR manifest_sha256=?))`;
   const guardArgs = [request.publication_id, request.fencing_token, request.expected_revision,
     request.publication_id, request.sha256, manifestSha];
@@ -80,7 +80,7 @@ export async function putObjectChunk({ publicationId, objectSha256, index, manif
   const obj = await objectRow(repo, publicationId, objectSha256);
   check(obj && obj.manifest_sha256 === manifestSha256, 404, 'OBJECT_NOT_FOUND');
   const pub = await publication(repo, publicationId);
-  check(pub && pub.fencing_token === fencingToken && pub.phase !== 'suspended' && pub.lease_expires_at > now, 409, 'FENCING_CONFLICT');
+  check(pub && pub.fencing_token === fencingToken && pub.phase === 'reserved' && pub.lease_expires_at > now, 409, 'FENCING_CONFLICT');
   const manifest = JSON.parse(obj.manifest_raw);
   const spec = manifest.chunks.find(c => c.index === index);
   check(spec, 404, 'CHUNK_NOT_FOUND');
@@ -94,7 +94,7 @@ export async function putObjectChunk({ publicationId, objectSha256, index, manif
     // TX順序: 遅いobject store書込みを先に行い、D1側はguard付きCASでuploaded=1へ進める。
     // commit失敗時のorphanはspec上許容(存在だけで採用しない)。
     await store.put(key, bytes, { sha256: spec.sha256 });
-    const guard = `EXISTS(SELECT 1 FROM mcs_auto_publications WHERE publication_id=? AND fencing_token=? AND phase!='suspended' AND lease_expires_at>$NOW)
+    const guard = `EXISTS(SELECT 1 FROM mcs_auto_publications WHERE publication_id=? AND fencing_token=? AND phase='reserved' AND lease_expires_at>$NOW)
       AND EXISTS(SELECT 1 FROM mcs_auto_chunks WHERE publication_id=? AND object_sha256=? AND chunk_index=? AND chunk_sha256=? AND uploaded=0)`;
     const guardArgs = [publicationId, fencingToken, publicationId, objectSha256, index, spec.sha256];
     await repo.commit('self', requestId, now, 'object_chunk', guard, guardArgs,
@@ -171,7 +171,7 @@ export async function verifyObject(body, { repo, store, now }) {
   }
   const pub = await publication(repo, request.publication_id);
   check(pub && pub.fencing_token === request.fencing_token && pub.revision === request.expected_revision
-    && pub.phase !== 'suspended' && pub.lease_expires_at > now, 409, 'FENCING_CONFLICT');
+    && pub.phase === 'reserved' && pub.lease_expires_at > now, 409, 'FENCING_CONFLICT');
   const rows = await chunkRows(repo, request.publication_id, obj.object_sha256);
   const manifest = JSON.parse(obj.manifest_raw);
   check(rows.length === manifest.chunks.length && rows.every(c => c.uploaded === 1), 409, 'CHUNKS_INCOMPLETE');
@@ -187,16 +187,13 @@ export async function verifyObject(body, { repo, store, now }) {
   check(whole === obj.object_sha256 && total === obj.size, 409, 'OBJECT_HASH_MISMATCH');
   const evidenceSha = await hashAutoV3('object-evidence', { manifest_sha256: request.manifest_sha256, object_sha256: obj.object_sha256, size: total, chunks: rows.length });
   const guard = `EXISTS(SELECT 1 FROM mcs_auto_objects WHERE publication_id=? AND manifest_sha256=? AND status='incomplete')
-    AND EXISTS(SELECT 1 FROM mcs_auto_publications WHERE publication_id=? AND fencing_token=? AND revision=? AND phase!='suspended' AND lease_expires_at>$NOW)
+    AND EXISTS(SELECT 1 FROM mcs_auto_publications WHERE publication_id=? AND fencing_token=? AND revision=? AND phase='reserved' AND lease_expires_at>$NOW)
     AND NOT EXISTS(SELECT 1 FROM mcs_auto_chunks WHERE publication_id=? AND object_sha256=? AND uploaded=0)`;
   const guardArgs = [request.publication_id, request.manifest_sha256, request.publication_id,
     request.fencing_token, request.expected_revision, request.publication_id, obj.object_sha256];
   await repo.commit('self', request.request_id, now, 'object_verify', guard, guardArgs,
     [[`UPDATE mcs_auto_objects SET status='ready',evidence_sha256=?,revision=revision+1 WHERE publication_id=? AND object_sha256=? AND status='incomplete' AND $COMMIT`,
-      [evidenceSha, request.publication_id, obj.object_sha256]],
-     [`UPDATE mcs_auto_publications SET phase='uploaded',revision=revision+1,updated_at=$NOW WHERE publication_id=? AND phase='reserved'
-        AND NOT EXISTS(SELECT 1 FROM mcs_auto_objects WHERE publication_id=? AND status!='ready') AND $COMMIT`,
-      [request.publication_id, request.publication_id]]],
+      [evidenceSha, request.publication_id, obj.object_sha256]]],
     {});
   return receipt(request, request.publication_id, request.manifest_sha256, obj.object_sha256, obj.size, 'ready', now);
 }
