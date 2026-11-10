@@ -275,7 +275,7 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 
 | task_id | role | repo | base_sha | owned_paths | dependencies | contract_digest | state | test_evidence | handoff |
 |---|---|---|---|---|---|---|---|---|---|
-| P0 | inventory | both | 上記 | docs/design/mcs-autoupdate-v3-p0-inventory.md | なし | 未確定 | done | 本節・棚卸し文書 | C0 |
+| P0 | inventory | both | 上記 | docs/design/mcs-autoupdate-v3-p0-inventory.md, MCS docs/dev-records/p0-auto-update-inventory.md | なし | 未確定 | partial | r41指摘を受けMCS側へP0-a〜d詳細棚卸しを生成（更新経路caller・writer_lock/runtime・実lock DAG G→U→R→A→O・Store filename表）。`_run_native_release` dormant・Q未実装・release-owner.json v1/v3共有を記録。未確認項目は推測せず列挙。C0の前提としては受理、M3着手前の残確認は継続 | C0,M3 |
 | C0 | contract freeze | csdc正本+MCS mirror | e3e730f / 5337981c | contracts/mcs-auto/v3/, adapters/sdc/contracts/mcs-auto/v3/ | P0 | 7c97c21d34dee7328a532536bb07185836614c822963b56efa9102704e45c1c3 | done | csdc 8f5ccb0 / mcs 9838e27a、manifest 26entry sha256一致・diff -r byte一致 | C1〜C8/M1 |
 | C1 | JS validator/署名用途/strict bytes | csdc | a2aefef→732cae5→8689acd | fleet/releases/auto/{contracts,contracts-schema,signatures}.js, test/release-auto-{contracts,signatures-interop}.test.js, test/fixtures/, test/gen-auto-v3-fixture-js.mjs | C0 | 同上 | done | node --test 7/7、全回帰pass。positive17適合・negative11/15拒否(ReleaseAcceptance4件はC4で固定)・署名round-trip/改竄/purpose違い/expected改竄拒否。8689acdでpin spkiをrsaEncryption OID前提へ修正(DER解析→JWK import、privateJwk引数化) | C2〜C6 |
 | C2 | migration/repository/dedupe/budget/slot | csdc | C1後→a25450b | fleet/migrations/0020+0021, fleet/releases/auto/repository.js, test/release-auto-repository.test.js | C0 | 同上 | partial | migration24table適用確認・repository test 4/4 pass。auto→旧family競合guard・slot原子性・durable dedupe実装済。旧family→auto guard組込みとstart予約TX本体はC6 | C3〜C6 |
