@@ -279,9 +279,12 @@ export async function revokeConsent(body, { repo, s, auth, now, signing }) {
   check(receipt.expires_at > now, 409, 'RECEIPT_EXPIRED');
   validateAutoValue(receipt, { definition: 'ConsentReceipt' });
   const envelope = await signAutoPayload(receipt, { purpose: 'mcs-auto-consent-receipt-v3', ...signing, now });
-  const guard = `EXISTS(SELECT 1 FROM mcs_auto_enrollments WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=? AND state='active' AND consent_id=? AND local_consent_epoch=?)
+  // R6: UPDATEのCAS条件(central_policy_epoch/enrollment_revision)をguardへも揃え、
+  // read→署名→commit間の世代進行でUPDATE 0行のままreceiptだけ残るのを防ぐ。
+  const guard = `EXISTS(SELECT 1 FROM mcs_auto_enrollments WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=? AND state='active' AND consent_id=? AND local_consent_epoch=? AND central_policy_epoch=? AND enrollment_revision=?)
     AND NOT EXISTS(SELECT 1 FROM mcs_auto_enrollment_receipts WHERE tenant_id=? AND device_id=? AND request_id=? AND kind='revoke')`;
   const guardArgs = [s.tenant, scope.installation, scope.device_id, scope.realm_epoch, request.consent_id, request.previous_local_consent_epoch,
+    enrollment.central_policy_epoch, enrollment.enrollment_revision,
     s.tenant, auth.device, request.request_id];
   const writes = [
     [`UPDATE mcs_auto_enrollments SET state='revoked',local_consent_epoch=?,updated_at=$NOW

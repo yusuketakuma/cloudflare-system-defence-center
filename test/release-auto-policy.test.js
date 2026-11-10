@@ -107,3 +107,21 @@ test('policy admin R5: tenant_admin・grant失効・非self tenantを拒否', as
   const customer = { tenant: 'tenant-a', installation: 'inst-a', environment: 'synthetic' };
   await assert.rejects(previewPolicy(previewReq(policy), { repo: x.repo, s: customer, admin, now: NOW, env: ENV }), e => e.status === 403);
 });
+
+test('policy admin R7: grant期限を跨ぐcommitをcommit guardが拒否', async t => {
+  const x = setup(t);
+  const policy = rolloutPolicy(1);
+  // 事前検査(now=NOW)は通るが、commit時点($NOW)では失効しているgrantを作る
+  x.db.sqlite.prepare("UPDATE admin_scope_grants SET expires_at=? WHERE permission='release.rollout.manage'").run(NOW + 100);
+  const adminLong = { ...admin, expiresAt: NOW + 3600000, csrfExpiresAt: NOW + 3600000 };
+  const origBatch = x.db.batch.bind(x.db);
+  const origClock = x.db.clock;
+  x.db.batch = async stmts => {
+    x.db.clock = () => NOW + 100000;
+    try { return await origBatch(stmts); } finally { x.db.clock = origClock; }
+  };
+  await assert.rejects(previewPolicy(previewReq(policy), { repo: x.repo, s: S, admin: adminLong, now: NOW, env: ENV }),
+    e => [401, 403, 409].includes(e.status));
+  x.db.batch = origBatch;
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_policy_previews').get().c, 0);
+});

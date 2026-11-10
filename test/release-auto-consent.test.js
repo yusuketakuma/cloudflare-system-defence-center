@@ -164,6 +164,58 @@ test('consent negatives: revision競合・scope違い・preview期限・consent�
     { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }), e => e.status === 409);
 });
 
+test('consent R1-R4/R6: stale policy・receipt TTL・replay hash・confirm/revoke世代raceを検証', async t => {
+  const x = setup(t); await seedCredential(x);
+  const { policy, sha } = await seedPolicy(x); seedEnrollment(x);
+  CIPHERTEXT = x.db.sqlite.prepare('SELECT ciphertext FROM device_credentials').get().ciphertext;
+  const sign = await signing();
+  const { body: pbody } = await propose(x, { policy, sha });
+  const { preview, previewSha } = await getPreview(x, pbody);
+  const consent = consentFrom(preview);
+  const confirmReq = () => ({ schema_version: 'mcs.consent-confirm-request.v3', request_id: uuid(), request_nonce: H,
+    preview_id: preview.preview_id, preview_sha256: previewSha, consent });
+  const opts = () => ({ repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  // R1: preview後にactive policyを失効させるとconfirmはPOLICY_STALEで拒否
+  x.db.sqlite.prepare('UPDATE mcs_auto_policy_versions SET active=0').run();
+  await assert.rejects(confirmConsent(confirmReq(), opts()), e => e.status === 409);
+  x.db.sqlite.prepare('UPDATE mcs_auto_policy_versions SET active=1').run();
+  // R2系: commit直前にenrollment_revisionが進むとguardが拒否しreceiptを残さない
+  const rev = x.db.sqlite.prepare('SELECT enrollment_revision FROM mcs_auto_enrollments').get().enrollment_revision;
+  const origBatch = x.db.batch.bind(x.db);
+  x.db.batch = async stmts => {
+    x.db.sqlite.prepare('UPDATE mcs_auto_enrollments SET enrollment_revision=enrollment_revision+1').run();
+    try { return await origBatch(stmts); }
+    finally { x.db.sqlite.prepare('UPDATE mcs_auto_enrollments SET enrollment_revision=?').run(rev); }
+  };
+  const raced = confirmReq();
+  await assert.rejects(confirmConsent(raced, opts()), e => e.status === 409);
+  x.db.batch = origBatch;
+  assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_enrollment_receipts WHERE kind='confirm'").get().c, 0);
+  assert.equal(x.db.sqlite.prepare('SELECT state FROM mcs_auto_enrollments').get().state, 'pending');
+  // 正常confirm: R3 receipt期限は300秒上限(consent本体の24hより十分短い)
+  const confirmEnv = await confirmConsent(confirmReq(), opts());
+  const receipt = decodePayload(confirmEnv);
+  assert.ok(receipt.expires_at - receipt.issued_at <= 300000);
+  assert.ok(receipt.expires_at - receipt.issued_at > 0);
+  // R4: 同一request_idでbodyが違うreplayはCONFIRM_CONFLICT
+  const conflictReq = { ...confirmReq(), request_id: receipt.request_id, consent: { ...consent, consent_id: uuid() } };
+  await assert.rejects(confirmConsent(conflictReq, opts()), e => e.status === 409);
+  // R6: revokeのcommit直前にenrollment_revisionが進むとguardが拒否しreceipt/stateを残さない
+  const revokeReq = { schema_version: 'mcs.consent-revoke-request.v3', request_id: uuid(), request_nonce: H,
+    scope: SCOPE, consent_id: consent.consent_id, previous_local_consent_epoch: 1, new_local_consent_epoch: 2,
+    local_revocation_receipt_id: uuid(), observed_at: NOW };
+  const rev2 = x.db.sqlite.prepare('SELECT enrollment_revision FROM mcs_auto_enrollments').get().enrollment_revision;
+  x.db.batch = async stmts => {
+    x.db.sqlite.prepare('UPDATE mcs_auto_enrollments SET enrollment_revision=enrollment_revision+1').run();
+    try { return await origBatch(stmts); }
+    finally { x.db.sqlite.prepare('UPDATE mcs_auto_enrollments SET enrollment_revision=?').run(rev2); }
+  };
+  await assert.rejects(revokeConsent(revokeReq, { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }), e => e.status === 409);
+  x.db.batch = origBatch;
+  assert.equal(x.db.sqlite.prepare('SELECT state FROM mcs_auto_enrollments').get().state, 'active');
+  assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_enrollment_receipts WHERE kind='revoke'").get().c, 0);
+});
+
 test('broker: flag OFFは404、ONで署名device requestがpreview発行まで到達する', async t => {
   const x = setup(t); await seedCredential(x);
   CIPHERTEXT = x.db.sqlite.prepare('SELECT ciphertext FROM device_credentials').get().ciphertext;

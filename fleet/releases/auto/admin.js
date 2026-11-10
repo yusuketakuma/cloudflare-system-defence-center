@@ -10,10 +10,13 @@ const PREVIEW_TTL = 300000;
 const MEMBERSHIP = `EXISTS(SELECT 1 FROM admin_memberships WHERE tenant_id=? AND issuer=? AND subject=? AND active=1 AND role IN ('tenant_admin','operator_owner'))`;
 // CEN02/07: global policy表はself operator_owner + release.rollout.manage grantの両方を要求する。
 // tenant_adminは自tenantの同意系のみで、global policyを変更できない。
+// R7: commit guardは$NOWでcommit時点のgrant期限を再評価する。読取り事前検査だけが
+// 要求開始時のnowを通常bindで使い、2つのSQLを分離する。
 const POLICY_GUARD = `EXISTS(SELECT 1 FROM admin_memberships m WHERE m.tenant_id='self' AND m.issuer=? AND m.subject=? AND m.active=1 AND m.role='operator_owner')
   AND EXISTS(SELECT 1 FROM admin_scope_grants g JOIN tenant_contracts c ON c.tenant_id=g.tenant_id
     WHERE g.tenant_id='self' AND g.issuer=? AND g.subject=? AND g.permission='release.rollout.manage'
-    AND g.revoked_at IS NULL AND g.not_before<=? AND g.expires_at>? AND g.policy_epoch=c.policy_epoch AND g.realm_epoch=?)`;
+    AND g.revoked_at IS NULL AND g.not_before<=$NOW AND g.expires_at>$NOW AND g.policy_epoch=c.policy_epoch AND g.realm_epoch=?)`;
+const POLICY_GUARD_READ = POLICY_GUARD.replaceAll('$NOW', '?');
 
 const policyHead = (repo, policyId) => repo.db.prepare(
   'SELECT * FROM mcs_auto_policy_versions WHERE policy_id=? ORDER BY policy_revision DESC LIMIT 1').bind(policyId).first();
@@ -27,9 +30,9 @@ const adminAuth = (s, admin) => ({ issuer: admin.issuer, subject: admin.subject,
   csrfExpiresAt: admin.csrfExpiresAt, guard: adminGuard(s, admin) });
 const policyAuth = (s, admin, env, now) => ({ issuer: admin.issuer, subject: admin.subject, expiresAt: admin.expiresAt,
   csrfExpiresAt: admin.csrfExpiresAt,
-  guard: { sql: POLICY_GUARD, args: [admin.issuer, admin.subject, admin.issuer, admin.subject, now, now, env?.REALM_EPOCH ?? null] } });
+  guard: { sql: POLICY_GUARD, args: [admin.issuer, admin.subject, admin.issuer, admin.subject, env?.REALM_EPOCH ?? null] } });
 // commit guardはrace安全な最終防衛。入口では同じ条件を読取り専用で先に検査し403で早期拒否する。
-const policyPermitted = (repo, admin, env, now) => repo.db.prepare(`SELECT 1 AS ok WHERE ${POLICY_GUARD}`)
+const policyPermitted = (repo, admin, env, now) => repo.db.prepare(`SELECT 1 AS ok WHERE ${POLICY_GUARD_READ}`)
   .bind(admin.issuer, admin.subject, admin.issuer, admin.subject, now, now, env?.REALM_EPOCH ?? null).first();
 
 function policyReceipt(request, policyId, policySha, revision, status, acceptedAt) {
