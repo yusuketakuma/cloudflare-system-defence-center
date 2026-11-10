@@ -47,6 +47,11 @@ function scopeMatches(scope, s) {
     && scope.environment === s.environment;
 }
 
+// R32/CEN08: scope.realm_epochは本文の自己申告ではなく、device credentialの
+// 登録realm正本へ束縛する。非legacyではresolveDeviceScopeが
+// credential.realm_epoch==env.REALM_EPOCHを検査済み。legacyでは登録値が正本。
+const realmBound = (scope, credential) => !!credential && credential.realm_epoch === scope.realm_epoch;
+
 // credential scopeにはstream_idが無いため、enrollment行の登録値と照合する
 function enrollmentMatches(enrollment, scope) {
   return enrollment && enrollment.stream_id === scope.stream_id && enrollment.environment === scope.environment;
@@ -75,6 +80,13 @@ export async function proposeEnrollment(body, { repo, s, admin, now, env }) {
   // commit guard側でも同じadminScopeGuardを再評価する(race安全)。
   await lookupMembership(repo.db, s, admin, env, { permission: 'fleet.manage', device: scope.device_id });
   const deviceGuard = adminScopeGuard(env, s, admin, { permission: 'fleet.manage', device: scope.device_id });
+  // R32: 本文realm_epochを対象deviceの登録credential realmへ束縛する。
+  // body/enrollment行のrealm_epochは自己申告なので現行realmの判定に使わない。
+  const cred = await repo.one(s.tenant,
+    `SELECT realm_epoch FROM device_credentials WHERE tenant_id=? AND device_id=?
+     ORDER BY CASE WHEN status='active' THEN 0 ELSE 1 END, generation DESC LIMIT 1`,
+    [scope.device_id]);
+  check(cred && cred.realm_epoch === scope.realm_epoch, 403, 'SCOPE_DENIED');
   const proposalSha = await hashAutoV3('enrollment-proposal', request);
   const prior = await repo.one(s.tenant, 'SELECT * FROM mcs_auto_enrollment_proposals WHERE tenant_id=? AND proposal_id=?',
     [request.proposal_id]);
@@ -126,7 +138,8 @@ export async function proposeEnrollment(body, { repo, s, admin, now, env }) {
 export async function issueConsentPreview(body, { repo, s, auth, now, signing }) {
   const request = parseAutoInput(body, { definition: 'ConsentPreviewRequest' });
   const scope = request.scope;
-  check(scopeMatches(scope, s) && scope.device_id === auth.device, 403, 'SCOPE_DENIED');
+  check(scopeMatches(scope, s) && scope.device_id === auth.device
+    && realmBound(scope, auth.credential), 403, 'SCOPE_DENIED');
   const previewId = await derivedUuid('consent-preview-id', {
     request_id: request.request_id, request_nonce: request.request_nonce,
     central_proposal_id: request.central_proposal_id, scope: canonical(scope),
@@ -192,7 +205,8 @@ export async function confirmConsent(body, { repo, s, auth, now, signing }) {
   const previewSha = await hashAutoV3('consent-preview', preview);
   check(previewSha === request.preview_sha256 && previewSha === previewRow.body_sha256, 409, 'PREVIEW_MISMATCH');
   const consent = validateAutoValue(request.consent, { definition: 'StandingConsent' });
-  check(scopeMatches(consent.scope, s) && consent.scope.device_id === auth.device, 403, 'SCOPE_DENIED');
+  check(scopeMatches(consent.scope, s) && consent.scope.device_id === auth.device
+    && realmBound(consent.scope, auth.credential), 403, 'SCOPE_DENIED');
   // SEM10: consentはpreview・proposal・現在epoch・実確認receipt・有効期限と一致する。
   check(canonical(consent.scope) === canonical(preview.scope)
     && canonical(consent.profile) === canonical(preview.profile)
@@ -280,7 +294,8 @@ export async function confirmConsent(body, { repo, s, auth, now, signing }) {
 export async function revokeConsent(body, { repo, s, auth, now, signing }) {
   const request = parseAutoInput(body, { definition: 'ConsentRevokeRequest' });
   const scope = request.scope;
-  check(scopeMatches(scope, s) && scope.device_id === auth.device, 403, 'SCOPE_DENIED');
+  check(scopeMatches(scope, s) && scope.device_id === auth.device
+    && realmBound(scope, auth.credential), 403, 'SCOPE_DENIED');
   const requestSha = await hashAutoV3('consent-revoke-request', request);
   const prior = await storedReceipt(repo, s.tenant, auth.device, request.request_id, 'revoke');
   if (prior) return replay(prior, row => check(row.body_sha256 === requestSha, 409, 'REVOKE_CONFLICT'));

@@ -46,7 +46,7 @@ async function seedCredential(x) {
 
 let CIPHERTEXT;
 function auth(nonce) {
-  return { device: DEVICE, key: KEY_ID, epoch: 1, credential: { ciphertext: CIPHERTEXT }, signedAt: NOW, nonce, requestHash: H, allowed: "d.state='active' AND c.status='active'" };
+  return { device: DEVICE, key: KEY_ID, epoch: 1, credential: { ciphertext: CIPHERTEXT, realm_epoch: REALM }, signedAt: NOW, nonce, requestHash: H, allowed: "d.state='active' AND c.status='active'" };
 }
 
 const STAGES = ['self', 'pilot', 'pct10', 'pct50', 'general']
@@ -321,7 +321,7 @@ test('consent R24: policy product_scopeがscopeと不一致なら提案・同意
 // R27: device限定のfleet.manage grantは対象device以外へのproposeを拒否し、
 // 入口通過後のgrant失効もcommit guardで拒否する。
 test('consent R27: device限定grantの対象外device拒否とcommit時再検査', async t => {
-  const x = setup(t);
+  const x = setup(t); await seedCredential(x);
   const { policy, sha } = await seedPolicy(x);
   const deviceY = crypto.randomUUID();
   const scopeY = { ...SCOPE, device_id: deviceY };
@@ -353,4 +353,32 @@ test('consent R27: device限定grantの対象外device拒否とcommit時再検�
     e => e.status === 403);
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals').get().c, 1);
   assert.equal(revision(), 2);
+});
+
+// R32/CEN08: scope.realm_epochはdevice credentialの登録realm正本へ束縛する。
+// realm移行後に残ったOld pending enrollmentへ、New credential/権限で
+// Old本文のproposal/previewを作らせない。
+test('consent R32: 本文realm_epochを登録credential realmへ束縛する', async t => {
+  const x = setup(t); await seedCredential(x);
+  seedEnrollment(x);
+  const { policy, sha } = await seedPolicy(x);
+  const OLD = 'realm-old';
+  // credentialはNew(REALM)登録済み、Old pending enrollment行が残存する状態
+  x.db.sqlite.prepare('UPDATE mcs_auto_enrollments SET realm_epoch=?').run(OLD);
+  const oldScope = { ...SCOPE, realm_epoch: OLD };
+  // admin propose: Old本文は登録credential realmと不一致で拒否、書込み無し
+  await assert.rejects(propose(x, { policy, sha, scope: oldScope }),
+    e => e.status === 403 && e.code === 'SCOPE_DENIED');
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals').get().c, 0);
+  assert.equal(x.db.sqlite.prepare('SELECT enrollment_revision FROM mcs_auto_enrollments').get().enrollment_revision, 1);
+  // device preview: New credentialでOld本文を指定しても拒否、receipt無し
+  const previewReq = { schema_version: 'mcs.consent-preview-request.v3', request_id: uuid(), request_nonce: H,
+    scope: oldScope, profile_sha256: PROFILE.profile_sha256, central_proposal_id: uuid() };
+  await assert.rejects(issueConsentPreview(previewReq, { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: await signing() }),
+    e => e.status === 403 && e.code === 'SCOPE_DENIED');
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_receipts').get().c, 0);
+  // New realmへ戻したenrollmentへの正規proposeは成功する(positive)
+  x.db.sqlite.prepare('UPDATE mcs_auto_enrollments SET realm_epoch=?').run(REALM);
+  const { receipt } = await propose(x, { policy, sha });
+  assert.equal(receipt.enrollment_revision, 2);
 });
