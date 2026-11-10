@@ -125,3 +125,30 @@ test('policy admin R7: grant期限を跨ぐcommitをcommit guardが拒否', asyn
   x.db.batch = origBatch;
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_policy_previews').get().c, 0);
 });
+
+test('policy admin R8 TX01: 同一業務request_idの過去commitがguard拒否を迂回しない', async t => {
+  const x = setup(t);
+  const policy = rolloutPolicy(1);
+  const preview = await previewPolicy(previewReq(policy), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await actionPolicy(await actionReq(preview, 'approve'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const revPreview = await previewPolicy(previewReq(policy, 'revoke', 1), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const actionRequest = await actionReq(revPreview, 'revoke');
+  // 旧実装がcommit IDへ使っていた業務request_idと同じ値の過去commit行をseedする
+  x.db.sqlite.prepare("INSERT INTO request_commits(tenant_id,request_id,result,created_at) VALUES('self',?,'{}',?)")
+    .run(actionRequest.request_id, NOW - 1000);
+  // action読取り後・batch前にpolicy headを進め、commit guardのEXISTSを不成立にする
+  const origBatch = x.db.batch.bind(x.db);
+  x.db.batch = async stmts => {
+    x.db.sqlite.prepare('UPDATE mcs_auto_policy_versions SET policy_revision=policy_revision+1 WHERE policy_id=?').run(policy.policy_id);
+    return origBatch(stmts);
+  };
+  await assert.rejects(actionPolicy(actionRequest, { repo: x.repo, s: S, admin, now: NOW, env: ENV }), e => e.status === 409);
+  x.db.batch = origBatch;
+  // guard不成立の試行はaction/receipt/auditを残さず、seedしたhead変更以外を書かない
+  assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_policy_actions WHERE action='revoke'").get().c, 0);
+  assert.equal(x.db.sqlite.prepare('SELECT policy_revision FROM mcs_auto_policy_versions').get().policy_revision, 2);
+  assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM audit_events WHERE action='MCS_AUTO_POLICY_REVOKED'").get().c, 0);
+  // 新しいcommit IDで成功した試行は業務request_idをrequest_commitsへ残さない
+  assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM request_commits WHERE tenant_id='self' AND request_id=?")
+    .get(actionRequest.request_id).c, 1);
+});

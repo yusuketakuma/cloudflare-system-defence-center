@@ -3,6 +3,7 @@ import { canonical } from '../../support/contracts.js';
 import { uuid } from '../../crypto.js';
 import { hashAutoV3, parseAutoInput, canonicalAuto, validateAutoValue } from './contracts.js';
 import { signAutoPayload } from './signatures.js';
+import { autoAttemptId } from './repository.js';
 
 // CEN08 standing consent: enrollment proposal→署名preview→confirm/revoke。
 // receiptsは mcs_auto_enrollment_receipts へ kind別に耐久保存する。
@@ -96,7 +97,7 @@ export async function proposeEnrollment(body, { repo, s, admin, now }) {
       [s.tenant, scope.installation, scope.device_id, scope.realm_epoch, enrollment.enrollment_revision]],
   ];
   const membership = `EXISTS(SELECT 1 FROM admin_memberships WHERE tenant_id=? AND issuer=? AND subject=? AND active=1 AND role IN ('tenant_admin','operator_owner'))`;
-  await repo.commit(s.tenant, request.request_id, now, 'enrollment_proposal', guard, guardArgs, writes,
+  await repo.commit(s.tenant, autoAttemptId(), now, 'enrollment_proposal', guard, guardArgs, writes,
     { admin: { issuer: admin.issuer, subject: admin.subject, expiresAt: admin.expiresAt, csrfExpiresAt: admin.csrfExpiresAt,
       guard: { sql: membership, args: [s.tenant, admin.issuer, admin.subject] } },
       audit: { action: 'MCS_AUTO_ENROLLMENT_PROPOSED', resource: `${scope.tenant}/${scope.device_id}` } });
@@ -142,7 +143,7 @@ export async function issueConsentPreview(body, { repo, s, auth, now, signing })
   validateAutoValue(preview, { definition: 'ConsentPreview' });
   const previewSha = await hashAutoV3('consent-preview', preview);
   const envelope = await signAutoPayload(preview, { purpose: 'mcs-auto-consent-preview-v3', ...signing, now });
-  await repo.commit(s.tenant, request.request_id, now, 'consent_preview',
+  await repo.commit(s.tenant, autoAttemptId(), now, 'consent_preview',
     `EXISTS(SELECT 1 FROM mcs_auto_enrollment_proposals WHERE tenant_id=? AND proposal_id=? AND expires_at>$NOW)
      AND EXISTS(SELECT 1 FROM mcs_auto_enrollments WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=? AND state='pending' AND consent_id IS NULL)
      AND NOT EXISTS(SELECT 1 FROM mcs_auto_enrollment_receipts WHERE tenant_id=? AND device_id=? AND request_id=? AND kind='preview')`,
@@ -245,7 +246,7 @@ export async function confirmConsent(body, { repo, s, auth, now, signing }) {
       [s.tenant, auth.device, request.request_id, 'confirm', requestSha, canonical(consent.scope), consentSha, canonical(envelope), now]],
   ];
   try {
-    await repo.commit(s.tenant, request.request_id, now, 'consent_confirm', guard, guardArgs, writes,
+    await repo.commit(s.tenant, autoAttemptId(), now, 'consent_confirm', guard, guardArgs, writes,
       { auth, audit: { action: 'MCS_AUTO_CONSENT_CONFIRMED', resource: auth.device } });
   } catch (error) {
     const row = await storedReceipt(repo, s.tenant, auth.device, request.request_id, 'confirm');
@@ -297,7 +298,7 @@ export async function revokeConsent(body, { repo, s, auth, now, signing }) {
       [s.tenant, auth.device, request.request_id, 'revoke', requestSha, canonical(scope), enrollment.consent_sha256, canonical(envelope), now]],
   ];
   try {
-    await repo.commit(s.tenant, request.request_id, now, 'consent_revoke', guard, guardArgs, writes,
+    await repo.commit(s.tenant, autoAttemptId(), now, 'consent_revoke', guard, guardArgs, writes,
       { auth, audit: { action: 'MCS_AUTO_CONSENT_REVOKED', resource: auth.device } });
   } catch (error) {
     const row = await storedReceipt(repo, s.tenant, auth.device, request.request_id, 'revoke');

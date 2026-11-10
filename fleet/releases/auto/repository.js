@@ -4,6 +4,11 @@ import { FleetRepository } from '../../repository.js';
 // durable dedupeは request_commits(24h)を越えて mcs_auto_start_requests/mcs_auto_operations のPKで行う。
 export class AutoRepository extends FleetRepository {}
 
+// TX01: request_commitsのcommit IDは試行ごとに新規発行する。業務request_idの
+// durable dedupe/replayは専用table(receipts/previews/actions/operations)側で行い、
+// 過去commit行を$COMMITの根拠にしない。
+export const autoAttemptId = () => crypto.randomUUID();
+
 // 旧familyの未解決device operation。state集合は各migrationのCHECKと一致。
 // 新しいdevice変更familyを追加したらここへ足し、旧family側guardにもmcs_auto_operationsを含める(C6)。
 export const AUTO_UNRESOLVED_PHASES = ['signing_reserved', 'grant_issued', 'started', 'reported', 'unknown'];

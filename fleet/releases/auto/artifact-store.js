@@ -1,5 +1,6 @@
 import { HttpError, digest } from '../../../src/security.js';
 import { hashAutoV3, parseAutoInput, canonicalAuto, validateAutoValue } from './contracts.js';
+import { autoAttemptId } from './repository.js';
 
 // CEN09: 固定16MiB content-addressed chunkのmanifest固定・PUT・検証。
 // chunk bytesは注入されたobject store(R2相当)へ置き、D1はmanifest/chunk台帳だけを持つ。
@@ -60,7 +61,7 @@ export async function registerObjectManifest(body, { repo, now }) {
   const guardArgs = [request.publication_id, request.fencing_token, request.expected_revision,
     request.publication_id, request.sha256, manifestSha];
   try {
-    await repo.commit('self', request.request_id, now, 'object_manifest', guard, guardArgs, writes, {});
+    await repo.commit('self', autoAttemptId(), now, 'object_manifest', guard, guardArgs, writes, {});
   } catch (error) {
     const done = await repo.db.prepare('SELECT * FROM mcs_auto_objects WHERE publication_id=? AND manifest_sha256=?')
       .bind(request.publication_id, manifestSha).first();
@@ -97,7 +98,7 @@ export async function putObjectChunk({ publicationId, objectSha256, index, manif
     const guard = `EXISTS(SELECT 1 FROM mcs_auto_publications WHERE publication_id=? AND fencing_token=? AND phase='reserved' AND lease_expires_at>$NOW)
       AND EXISTS(SELECT 1 FROM mcs_auto_chunks WHERE publication_id=? AND object_sha256=? AND chunk_index=? AND chunk_sha256=? AND uploaded=0)`;
     const guardArgs = [publicationId, fencingToken, publicationId, objectSha256, index, spec.sha256];
-    await repo.commit('self', requestId, now, 'object_chunk', guard, guardArgs,
+    await repo.commit('self', autoAttemptId(), now, 'object_chunk', guard, guardArgs,
       [[`UPDATE mcs_auto_chunks SET uploaded=1 WHERE publication_id=? AND object_sha256=? AND chunk_index=? AND chunk_sha256=? AND uploaded=0 AND $COMMIT`,
         [publicationId, objectSha256, index, spec.sha256]]], {});
   } else {
@@ -191,7 +192,7 @@ export async function verifyObject(body, { repo, store, now }) {
     AND NOT EXISTS(SELECT 1 FROM mcs_auto_chunks WHERE publication_id=? AND object_sha256=? AND uploaded=0)`;
   const guardArgs = [request.publication_id, request.manifest_sha256, request.publication_id,
     request.fencing_token, request.expected_revision, request.publication_id, obj.object_sha256];
-  await repo.commit('self', request.request_id, now, 'object_verify', guard, guardArgs,
+  await repo.commit('self', autoAttemptId(), now, 'object_verify', guard, guardArgs,
     [[`UPDATE mcs_auto_objects SET status='ready',evidence_sha256=?,revision=revision+1 WHERE publication_id=? AND object_sha256=? AND status='incomplete' AND $COMMIT`,
       [evidenceSha, request.publication_id, obj.object_sha256]]],
     {});

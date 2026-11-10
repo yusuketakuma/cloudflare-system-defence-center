@@ -2,6 +2,7 @@ import { HttpError, digest } from '../../../src/security.js';
 import { canonical } from '../../support/contracts.js';
 import { hashAutoV3, parseAutoInput, canonicalAuto, validateAutoValue } from './contracts.js';
 import { derivedUuid } from './consent.js';
+import { autoAttemptId } from './repository.js';
 
 // CEN admin: RolloutPolicyのpreview→approve/revoke。policy_versionsはglobal正本、
 // previews/actionsはtenant帰属のdurable記録。revokeはactiveを落とすだけでbytesを改変しない。
@@ -86,7 +87,7 @@ export async function previewPolicy(body, { repo, s, admin, now, env }) {
   const guardArgs = current === 0 ? [policy.policy_id, previewId]
     : request.action === 'approve' ? [policy.policy_id, current, previewId]
     : [policy.policy_id, current, policySha, previewId];
-  await repo.commit(s.tenant, request.request_id, now, 'policy_preview', guard, guardArgs,
+  await repo.commit(s.tenant, autoAttemptId(), now, 'policy_preview', guard, guardArgs,
     [[`INSERT INTO mcs_auto_policy_previews(preview_id,action,policy_id,policy_sha256,policy_revision,policy_raw,actor_ref,expected_policy_revision,preview_raw,expires_at,created_at)
        SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE $COMMIT`,
       [previewId, request.action, policy.policy_id, policySha, policy.policy_revision, policyRaw, ref, current,
@@ -155,7 +156,7 @@ export async function actionPolicy(body, { repo, s, admin, now, env }) {
       ? [request.preview_id, policy.policy_id, current, s.tenant, request.request_id]
       : [request.preview_id, policy.policy_id, current, policySha, s.tenant, request.request_id];
   try {
-    await repo.commit(s.tenant, request.request_id, now, 'policy_action', guard, guardArgs, writes,
+    await repo.commit(s.tenant, autoAttemptId(), now, 'policy_action', guard, guardArgs, writes,
       { admin: policyAuth(s, admin, env, now), audit: { action: request.action === 'approve' ? 'MCS_AUTO_POLICY_APPROVED' : 'MCS_AUTO_POLICY_REVOKED', resource: policy.policy_id } });
   } catch (error) {
     const done = await storedAction(repo, s.tenant, request.request_id);

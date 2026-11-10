@@ -1,6 +1,7 @@
 import { HttpError } from '../../../src/security.js';
 import { hashAutoV3, parseAutoInput, canonicalAuto } from './contracts.js';
 import { derivedUuid } from './consent.js';
+import { autoAttemptId } from './repository.js';
 
 // CEN09/TX-PUBLISH前半: BuildRequestをimmutable publication予約へ固定する。
 // stream行のcode_seq/highest_reservedを同じcommit guard内で採番し、同tagの再利用を拒否する。
@@ -77,7 +78,7 @@ export async function reservePublication(body, { repo, now, stream: streamCfg, p
     AND NOT EXISTS(SELECT 1 FROM mcs_auto_publications WHERE publication_id=?)`;
   const guardArgs = [...streamArgs, request.source.repository_id, request.source.tag, publicationId];
   try {
-    await repo.commit('self', requestHash, now, 'publication_reserve', guard, guardArgs, writes, {});
+    await repo.commit('self', autoAttemptId(), now, 'publication_reserve', guard, guardArgs, writes, {});
   } catch (error) {
     const done = await publication(repo, publicationId);
     if (done && done.request_hash === requestHash) return reservation(request, done, now);
