@@ -656,7 +656,7 @@
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
     "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
    ],
-   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
    "notes": "metadata期限の契約検査はあるが、新START不可・業務継続の製品適用は未完"
   },
   {
@@ -687,7 +687,7 @@
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
     "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
    ],
-   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
    "notes": "署名pinがkid/not_before/expires_at/purposesを持ち複数pin対応。旧/新threshold chainと拒否の製品検証は未完"
   },
   {
@@ -717,7 +717,7 @@
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
     "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
    ],
-   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
    "notes": "strictJSON/parseAutoInputがduplicate key・NaN・-0・bool/int・未知propertyを拒否。JS/Python両側でvector検証"
   },
   {
@@ -748,7 +748,7 @@
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
     "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
    ],
-   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
    "notes": "purpose/domain不一致・v1→v2再解釈を署名verifyが拒否。purpose mismatch試験あり"
   },
   {
@@ -778,7 +778,7 @@
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
     "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
    ],
-   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
    "notes": "16KiB envelope/input上限は契約試験済み。catalogのprofile分離と8KiB payload境界の製品側適用は未完"
   },
   {
@@ -807,10 +807,12 @@
    ],
    "commits": [
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
-    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b",
+    "11c0c99",
+    "948e26dc"
    ],
-   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
-   "notes": "FileIdentity UInt64 decimalstring lossless照合・inode=\"0\"拒否（R10）。JS/Python semantic walk適用済み"
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "notes": "FileIdentity UInt64 decimalstring lossless照合・inode=\"0\"拒否に加え、UInt64Decimalの末尾LF/空白を型契約共通経路で拒否しinode非零を解析後整数値で判定（R10補足・r11修正済み）"
   },
   {
    "id": "AT040",
@@ -871,7 +873,7 @@
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
     "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
    ],
-   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
    "notes": "closed DTO+allowlistでbackup/config/path混入を拒否。契約vectorで検証"
   },
   {
@@ -1584,7 +1586,7 @@
    ],
    "required_execution": "product_integration",
    "macos_native_required": false,
-   "status": "synthetic_covered",
+   "status": "partial",
    "implementation": [
     "adapters/sdc/release_auto_state.py",
     "adapters/sdc/release_auto_migration.py",
@@ -1601,7 +1603,7 @@
     "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
    ],
    "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
-   "notes": "ACKはrevisionのみ前進・execution_revision不変の分類をstate試験で検証"
+   "notes": "ACKはrevisionのみ前進・execution_revision不変のstate単体分類を検証済み。遅延ACKと新grant witness競合に対する正規grant判定までの実行証跡は未整備のためpartial（r13指摘）"
   },
   {
    "id": "AT078",
@@ -2114,7 +2116,7 @@
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
     "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
    ],
-   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
    "notes": "schema_version/purpose/path不一致は契contract層で拒否。v2 payloadのv3経路拒否はroute実装後に再検証"
   },
   {
@@ -2148,7 +2150,7 @@
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
     "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
    ],
-   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
    "notes": "JS↔Python PS256/purpose/hash相互検証vector（gen_auto_v3_signature_fixture.py生成fixture）"
   },
   {
@@ -2960,7 +2962,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "synthetic_covered",
+   "status": "partial",
    "implementation": [
     "fleet/releases/auto/admin.js",
     "fleet/migrations/0023_mcs_auto_policy_admin.sql",
@@ -2980,7 +2982,7 @@
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
    ],
    "evidence": "node --test test/release-auto-policy.test.js test/release-auto-console.test.js test/migration-0024.test.js",
-   "notes": "policy actionの同request_id異bytes→409 ACTION_CONFLICT・同bytes→同receiptをpolicy/console試験で検証"
+   "notes": "policy actionの同request_id異bytes→409・同bytes→同receiptは検証済みだが、対象はrollout stage遷移(C5未実装)でありpolicy管理試験では代替不可のためpartial（r13指摘）"
   },
   {
    "id": "AT137",
