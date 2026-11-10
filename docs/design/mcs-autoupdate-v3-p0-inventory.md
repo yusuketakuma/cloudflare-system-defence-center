@@ -55,7 +55,7 @@
 
 - **P0-a**: 更新経路の全callerをfile/function/profile/親process/lock/data変更/送信/再起動/借用FDで記録。`mcs_update.py`のsubcommand全種・`mcs_update.sh` cron・`mcs_cli update`→`mcs_upgrade.py`・post-merge子（G/U/R FD継承）・独立recovery（org.mcs.recovery）を網羅。**`_run_native_release`はproduction caller不在（testのみ）でdormant**と記録。
 - **P0-b**: `writer_lock.py`全API（acquire_run_lock/unlocked_transport/wait_run_lock/writer_blocked/updater_state/code_stamp）と37 fileのcaller分類、SQLite境界（ledger.py+30+接続元）、通知sender、課金admission（llm_admission）、OCR、backup/offsite（update marker skip実装済）、手動CLI全command、profile別（hermes/standalone/lineworks）runtime一覧。extract-drainerは**3 worker**（固定2ではない）と明記。
-- **P0-c**: `config_edit._edit_lock`の実配置を`mcs/ops/setup/config_edit.py`へ解決（`mcs/ops/config_edit.py`は不存在）。実測lock順序 `G→U→R→A→O`（`_run_native_release`内）が仕様の`G→U→R→A`+`A→M→O`と整合。**Q(`runtime-entry.lock`)は未実装**。C lockとrelease lockの逆順edgeは静的grepで未検出だが、動的caller網羅はM3継続と明記。
+- **P0-c**: `config_edit._edit_lock`の実配置を`mcs/ops/setup/config_edit.py`へ解決（`mcs/ops/config_edit.py`は不存在）。同一`config.json.edit.lock`への第2取得経路として`mcs/core/provider_settings.py`の`_edit_lock_at`/`_verify_lock`を記録（r46の参照先と一致）。実測lock順序 `G→U→R→A→O`（`_run_native_release`内）が仕様の`G→U→R→A`+`A→M→O`と整合。**Q(`runtime-entry.lock`)は未実装**。C lockとrelease lockの逆順edgeは静的grepで未検出だが、動的caller網羅はM3継続と明記。
 - **P0-d**: `storage.py NAMES/LIMITS`全35 nameのfilename表を生成。**`release-owner.json`はv1(`mcs.release-owner.v1`)とv3(`mcs.release-owner.v3`)で同名共有**、`release-start-intent.json`/`release-migration-v3.json`はv3新設。`deployment/sdc-release-lock.json`欠損は「実profile準備待ち」。
 - 未確認項目（`_run_native_release`の外部trigger、A→M→O同一process nesting、lineworks adapterのrun.lock遵守、実機profile差分、C lock動的交差）は推測で埋めず列挙。
 
