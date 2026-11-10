@@ -179,6 +179,52 @@ async function candidateOffer(repo, s, auth, request, rollout, signing, now) {
   };
 }
 
+// metadata応答は16KiB device transport上限に収める。中央assetは1MiBまで
+// 保存し得るため、返却前に直列化サイズを再検査してfail-closedにする。
+function boundResponse(value) {
+  const text = canonical(value);
+  check(new TextEncoder().encode(text).length <= AUTO_LIMITS.input_bytes, 409, 'METADATA_TOO_LARGE');
+  return value;
+}
+
+/** POST /v3/mcs/releases/metadata: release_id/profile_sha256/kindへ束縛した既存metadataを返す。 */
+export async function metadataRelease(body, { repo, s, auth, now, signing }) {
+  const request = parseAutoInput(body, { definition: 'MetadataRequest' });
+  const scope = request.scope;
+  check(scopeMatches(scope, s) && scope.device_id === auth.device, 403, 'SCOPE_DENIED');
+  check(realmBound(scope, auth.credential), 403, 'SCOPE_DENIED');
+  const enrollment = await repo.one(s.tenant,
+    'SELECT * FROM mcs_auto_enrollments WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=?',
+    [scope.installation, scope.device_id, scope.realm_epoch]);
+  check(enrollment && enrollment.state === 'active' && enrollment.product === 'hermes-mcs'
+    && enrollment.environment === scope.environment && enrollment.stream_id === scope.stream_id, 404, 'ENROLLMENT_NOT_FOUND');
+  // metadataは登録済みpublicationの不変証拠。scopeはenrollment正本のtrust_domainへ束縛する。
+  const pub = await repo.db.prepare(
+    `SELECT * FROM mcs_auto_publications WHERE core_digest=? AND product='hermes-mcs' AND trust_domain=? AND environment=? AND stream_id=? AND phase='registered'`)
+    .bind(request.release_id, enrollment.trust_domain, scope.environment, scope.stream_id).first();
+  check(pub, 404, 'RELEASE_NOT_FOUND');
+  if (request.kind === 'attestation') {
+    const value = await assetJson(repo, pub.publication_id, 'release-attestation.initial.json');
+    check(value && typeof value === 'object' && !Array.isArray(value), 404, 'METADATA_NOT_FOUND');
+    return boundResponse(value);
+  }
+  const productScope = { product: 'hermes-mcs', environment: pub.environment, trust_domain: pub.trust_domain, stream_id: pub.stream_id };
+  const release = await releaseRef(await assetJson(repo, pub.publication_id, 'release-core.json'), pub);
+  const bytes = await assetJson(repo, pub.publication_id, 'compatibility.json');
+  check(Array.isArray(bytes), 404, 'METADATA_NOT_FOUND');
+  for (const envelope of bytes) {
+    const payload = await verifyAutoEnvelope(envelope, {
+      purpose: 'mcs-auto-compatibility-v3', pins: signing.pins, now,
+      expected: { schema_version: 'mcs.compatibility.v3' },
+    });
+    if (canonical(payload.scope) !== canonical(productScope)) continue;
+    if (payload.target.release_id !== request.release_id) continue;
+    if (payload.profile.profile_sha256 !== request.profile_sha256) continue;
+    return boundResponse(envelope);
+  }
+  throw new HttpError(404, 'METADATA_NOT_FOUND');
+}
+
 /** POST /v3/mcs/releases/select: scope/consent/rollout束縛の署名Offerを発行する。 */
 export async function selectRelease(body, { repo, s, auth, now, signing }) {
   const request = parseAutoInput(body, { definition: 'SelectionRequest' });

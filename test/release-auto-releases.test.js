@@ -6,7 +6,7 @@ import { digest } from '../src/security.js';
 import { encryptKey, bytes } from '../fleet/crypto.js';
 import { canonical } from '../fleet/support/contracts.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { selectRelease } from '../fleet/releases/auto/releases.js';
+import { selectRelease, metadataRelease } from '../fleet/releases/auto/releases.js';
 import { hashAutoV3, canonicalAuto, validateAutoValue } from '../fleet/releases/auto/contracts.js';
 import { hashReleaseCore, hashReleaseManifest } from '../fleet/releases/contracts.js';
 import { signAutoPayload, verifyAutoEnvelope } from '../fleet/releases/auto/signatures.js';
@@ -296,4 +296,39 @@ test('select: wave非activeやstage不一致はCOHORT_WAIT', async t => {
   const env = await selectRelease(selectReq({ consentId }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
   const offer = await offerOf(env, sign);
   assert.equal(offer.status, 'none'); assert.equal(offer.reason, 'COHORT_WAIT');
+});
+
+function metaReq({ releaseId, kind = 'attestation', profileSha = PROFILE.profile_sha256, scope = SCOPE } = {}) {
+  return { schema_version: 'mcs.metadata-request.v3', request_id: uuid(), request_nonce: H2, scope,
+    release_id: releaseId, profile_sha256: profileSha, kind };
+}
+
+test('metadata: attestation kindは保存済みattestationを返す', async t => {
+  const { x, sign, releaseId } = await fullFixture(t);
+  const res = await metadataRelease(metaReq({ releaseId, kind: 'attestation' }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  assert.equal(res.schema_version, 'sdc.release.attestation.v1');
+});
+
+test('metadata: compatibility kindはprofile一致の署名envelopeを返す', async t => {
+  const { x, sign, releaseId } = await fullFixture(t);
+  const res = await metadataRelease(metaReq({ releaseId, kind: 'compatibility' }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  const payload = await verifyAutoEnvelope(res, { purpose: 'mcs-auto-compatibility-v3', pins: sign.pins, now: NOW, expected: { schema_version: 'mcs.compatibility.v3' } });
+  assert.equal(payload.profile.profile_sha256, PROFILE.profile_sha256);
+  assert.equal(payload.target.release_id, releaseId);
+  // profile不一致は404
+  await assert.rejects(() => metadataRelease(metaReq({ releaseId, kind: 'compatibility', profileSha: H2 }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }),
+    e => e.status === 404);
+  // 未知releaseは404
+  await assert.rejects(() => metadataRelease(metaReq({ releaseId: '0'.repeat(64), kind: 'attestation' }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }),
+    e => e.status === 404);
+});
+
+test('metadata: enrollment無し・scope不一致は拒否', async t => {
+  const { x, sign, releaseId } = await fullFixture(t);
+  x.db.sqlite.prepare("UPDATE mcs_auto_enrollments SET state='revoked'").run();
+  await assert.rejects(() => metadataRelease(metaReq({ releaseId }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }),
+    e => e.status === 404);
+  const bad = metaReq({ releaseId, scope: { ...SCOPE, device_id: uuid() } });
+  await assert.rejects(() => metadataRelease(bad, { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }),
+    e => e.status === 403);
 });

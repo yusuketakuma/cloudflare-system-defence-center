@@ -5,7 +5,7 @@ import { AutoRepository } from './repository.js';
 import { issueConsentPreview, confirmConsent, revokeConsent, proposeEnrollment } from './consent.js';
 import { previewPolicy, actionPolicy } from './admin.js';
 import { createRollout } from './rollout.js';
-import { selectRelease } from './releases.js';
+import { selectRelease, metadataRelease } from './releases.js';
 import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
 
 // CEN03: v3 auto routeは全flag既定OFF。MCS_AUTO_ENABLEDがdevice面、
@@ -41,6 +41,7 @@ function autoSigning(env) {
 
 const DEVICE_ROUTES = {
   '/v3/mcs/releases/select': selectRelease,
+  '/v3/mcs/releases/metadata': metadataRelease,
   '/v3/mcs/releases/consent-preview': issueConsentPreview,
   '/v3/mcs/releases/consent-confirm': confirmConsent,
   '/v3/mcs/releases/consent-revoke': revokeConsent,
