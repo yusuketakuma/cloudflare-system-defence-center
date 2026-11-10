@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fleetDatabase, NOW, KEY, fleetEnv } from './support.js';
+import { fleetDatabase, NOW, KEY, fleetEnv, fleetRequest } from './support.js';
 import { digest } from '../src/security.js';
 import { encryptKey, bytes } from '../fleet/crypto.js';
 import { canonical } from '../fleet/support/contracts.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
 import { proposeEnrollment, issueConsentPreview, confirmConsent, revokeConsent } from '../fleet/releases/auto/consent.js';
 import { hashAutoV3 } from '../fleet/releases/auto/contracts.js';
+import { createSupportBroker } from '../fleet/support/broker.js';
 
 const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
 const H = 'a'.repeat(64);
@@ -161,4 +162,26 @@ test('consent negatives: revision競合・scope違い・preview期限・consent�
       scope: SCOPE, consent_id: baseConsent.consent_id, previous_local_consent_epoch: 1, new_local_consent_epoch: 3,
       local_revocation_receipt_id: uuid(), observed_at: NOW },
     { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }), e => e.status === 409);
+});
+
+test('broker: flag OFFは404、ONで署名device requestがpreview発行まで到達する', async t => {
+  const x = setup(t); await seedCredential(x);
+  CIPHERTEXT = x.db.sqlite.prepare('SELECT ciphertext FROM device_credentials').get().ciphertext;
+  const { policy, sha } = await seedPolicy(x); seedEnrollment(x);
+  const { body: pbody } = await propose(x, { policy, sha });
+  const sign = await signing();
+  const env = { ...x.env, SUPPORT_HOST: 'support.invalid', SUPPORT_ENABLED: 'true',
+    MCS_AUTO_ENABLED: 'true', MCS_AUTO_ENROLLMENT_ENABLED: 'true',
+    MCS_AUTO_SIGNING_KID: sign.kid, MCS_AUTO_PRIVATE_KEY: JSON.stringify(sign.privateJwk), MCS_AUTO_PINNED_KEYS: JSON.stringify(sign.pins) };
+  const broker = createSupportBroker(() => NOW);
+  const ident = { device_id: DEVICE, key_id: KEY_ID };
+  const off = await broker.fetch(await fleetRequest('/v3/mcs/releases/consent-preview', {}, ident, { now: NOW, host: 'support.invalid' }), { ...env, MCS_AUTO_ENABLED: 'false' });
+  assert.equal(off.status, 404);
+  const previewReq = { schema_version: 'mcs.consent-preview-request.v3', request_id: uuid(), request_nonce: H,
+    scope: SCOPE, profile_sha256: PROFILE.profile_sha256, central_proposal_id: pbody.proposal_id };
+  const res = await broker.fetch(await fleetRequest('/v3/mcs/releases/consent-preview', previewReq, ident, { now: NOW, host: 'support.invalid' }), env);
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.purpose, 'mcs-auto-consent-preview-v3');
+  assert.ok(data.preview_id === undefined); // envelopeはpayload内にpreviewを持つ
 });
