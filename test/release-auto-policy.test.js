@@ -13,6 +13,7 @@ const TENANT = 'self';
 const S = { tenant: TENANT, installation: 'self', environment: 'synthetic' };
 const POLICY_ID = crypto.randomUUID();
 const uuid = () => crypto.randomUUID();
+const ENV = { REALM_EPOCH: 'realm-policy-test' };
 const admin = { issuer: 'https://synthetic.cloudflareaccess.com', subject: 'tenant-admin-1', expiresAt: NOW + 60000, csrfExpiresAt: NOW + 60000 };
 const STAGES = ['self', 'pilot', 'pct10', 'pct50', 'general']
   .map((stage, i) => ({ stage, cumulative_basis_points: [100, 500, 1000, 5000, 10000][i], soak_ms: 3600000, min_new_verified: 0, requires_manual_advance: i < 4 }));
@@ -31,8 +32,12 @@ function rolloutPolicy(revision = 1, over = {}) {
 
 function setup(t) {
   const db = fleetDatabase(); t.after(() => db.close());
-  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql']) db.sqlite.exec(sql(m));
-  db.sqlite.prepare("INSERT INTO admin_memberships VALUES(?,?,'tenant-admin-1','tenant_admin',1)").run(TENANT, admin.issuer);
+  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql']) db.sqlite.exec(sql(m));
+  db.sqlite.prepare("INSERT INTO admin_memberships VALUES(?,?,'tenant-admin-1','operator_owner',1)").run(TENANT, admin.issuer);
+  db.sqlite.prepare("INSERT INTO tenant_contracts(tenant_id,created_at,updated_at) VALUES('self',?,?)").run(NOW, NOW);
+  db.sqlite.prepare(`INSERT INTO admin_scope_grants(tenant_id,grant_id,issuer,subject,installation_id,environment,scope_kind,device_id,permission,policy_epoch,realm_epoch,not_before,expires_at,created_at)
+    VALUES('self',?,?,'tenant-admin-1','self','synthetic','installation',NULL,'release.rollout.manage',1,?,?,?,?)`)
+    .run(crypto.randomUUID(), admin.issuer, ENV.REALM_EPOCH, NOW - 1, NOW + 86400000, NOW);
   return { db, repo: new AutoRepository(db, () => NOW, { tenant: TENANT }) };
 }
 
@@ -51,16 +56,16 @@ const actionReq = async (preview, action) => ({
 test('policy admin: preview→approve→revoke が一連で成功する', async t => {
   const x = setup(t);
   const policy = rolloutPolicy(1);
-  const preview = await previewPolicy(previewReq(policy), { repo: x.repo, s: S, admin, now: NOW });
+  const preview = await previewPolicy(previewReq(policy), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
   assert.equal(preview.action, 'approve'); assert.equal(preview.expected_policy_revision, 0);
   assert.equal(preview.policy_sha256, await hashAutoV3('rollout-policy', policy));
-  const receipt = await actionPolicy(await actionReq(preview, 'approve'), { repo: x.repo, s: S, admin, now: NOW });
+  const receipt = await actionPolicy(await actionReq(preview, 'approve'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
   assert.equal(receipt.status, 'active'); assert.equal(receipt.policy_revision, 1);
   const row = x.db.sqlite.prepare('SELECT policy_revision,active,policy_sha256 FROM mcs_auto_policy_versions').get();
   assert.equal(row.active, 1); assert.equal(row.policy_sha256, preview.policy_sha256);
   // revoke: 同じpolicy bytesのheadを対象にする
-  const revPreview = await previewPolicy(previewReq(policy, 'revoke', 1), { repo: x.repo, s: S, admin, now: NOW });
-  const revReceipt = await actionPolicy(await actionReq(revPreview, 'revoke'), { repo: x.repo, s: S, admin, now: NOW });
+  const revPreview = await previewPolicy(previewReq(policy, 'revoke', 1), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const revReceipt = await actionPolicy(await actionReq(revPreview, 'revoke'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
   assert.equal(revReceipt.status, 'revoked');
   assert.equal(x.db.sqlite.prepare('SELECT active FROM mcs_auto_policy_versions').get().active, 0);
 });
@@ -69,18 +74,36 @@ test('policy admin negatives: revision競合・preview hash違い・actor違い�
   const x = setup(t);
   const policy = rolloutPolicy(1);
   // expected revision不一致
-  await assert.rejects(previewPolicy(previewReq(policy, 'approve', 5), { repo: x.repo, s: S, admin, now: NOW }), e => e.status === 409);
-  const preview = await previewPolicy(previewReq(policy), { repo: x.repo, s: S, admin, now: NOW });
+  await assert.rejects(previewPolicy(previewReq(policy, 'approve', 5), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), e => e.status === 409);
+  const preview = await previewPolicy(previewReq(policy), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
   // preview_sha256改竄
   const bad = await actionReq(preview, 'approve'); bad.preview_sha256 = H;
-  await assert.rejects(actionPolicy(bad, { repo: x.repo, s: S, admin, now: NOW }), e => e.status === 409);
-  // 別actorはpreviewを確定できない
+  await assert.rejects(actionPolicy(bad, { repo: x.repo, s: S, admin, now: NOW, env: ENV }), e => e.status === 409);
+  // 別actor(同じく権限保持のoperator_owner)はpreviewを確定できない
   const other = { ...admin, subject: 'other-admin' };
-  x.db.sqlite.prepare("INSERT INTO admin_memberships VALUES(?,?,'other-admin','tenant_admin',1)").run(TENANT, admin.issuer);
-  await assert.rejects(actionPolicy(await actionReq(preview, 'approve'), { repo: x.repo, s: S, admin: other, now: NOW }), e => e.status === 409);
+  x.db.sqlite.prepare("INSERT INTO admin_memberships VALUES(?,?,'other-admin','operator_owner',1)").run(TENANT, admin.issuer);
+  x.db.sqlite.prepare(`INSERT INTO admin_scope_grants(tenant_id,grant_id,issuer,subject,installation_id,environment,scope_kind,device_id,permission,policy_epoch,realm_epoch,not_before,expires_at,created_at)
+    VALUES('self',?,?,'other-admin','self','synthetic','installation',NULL,'release.rollout.manage',1,?,?,?,?)`)
+    .run(crypto.randomUUID(), admin.issuer, ENV.REALM_EPOCH, NOW - 1, NOW + 86400000, NOW);
+  await assert.rejects(actionPolicy(await actionReq(preview, 'approve'), { repo: x.repo, s: S, admin: other, now: NOW, env: ENV }), e => e.status === 409);
   // 期限切れpreview
-  await assert.rejects(actionPolicy(await actionReq(preview, 'approve'), { repo: x.repo, s: S, admin, now: NOW + 300001 }), e => e.status === 404);
+  await assert.rejects(actionPolicy(await actionReq(preview, 'approve'), { repo: x.repo, s: S, admin, now: NOW + 300001, env: ENV }), e => e.status === 404);
   // 正常approve後、同revisionの再approveはpreview段階で拒頭
-  await actionPolicy(await actionReq(preview, 'approve'), { repo: x.repo, s: S, admin, now: NOW });
-  await assert.rejects(previewPolicy(previewReq(policy), { repo: x.repo, s: S, admin, now: NOW }), e => e.status === 409);
+  await actionPolicy(await actionReq(preview, 'approve'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await assert.rejects(previewPolicy(previewReq(policy), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), e => e.status === 409);
+});
+
+test('policy admin R5: tenant_admin・grant失効・非self tenantを拒否', async t => {
+  const x = setup(t);
+  const policy = rolloutPolicy(1);
+  // self tenant_admin( operator_ownerでもgrant保持でもない)はglobal policyを操作できない
+  const tenantAdmin = { ...admin, subject: 'policy-tenant-admin' };
+  x.db.sqlite.prepare("INSERT INTO admin_memberships VALUES(?,?,'policy-tenant-admin','tenant_admin',1)").run(TENANT, admin.issuer);
+  await assert.rejects(previewPolicy(previewReq(policy), { repo: x.repo, s: S, admin: tenantAdmin, now: NOW, env: ENV }), e => [403, 409].includes(e.status));
+  // grant失効後はoperator_ownerでも拒否
+  x.db.sqlite.prepare("UPDATE admin_scope_grants SET revoked_at=? WHERE permission='release.rollout.manage'").run(NOW);
+  await assert.rejects(previewPolicy(previewReq(policy), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), e => [403, 409].includes(e.status));
+  // 非self tenantは入口で拒否
+  const customer = { tenant: 'tenant-a', installation: 'inst-a', environment: 'synthetic' };
+  await assert.rejects(previewPolicy(previewReq(policy), { repo: x.repo, s: customer, admin, now: NOW, env: ENV }), e => e.status === 403);
 });

@@ -373,6 +373,8 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
       if(raw[0]===239&&raw[1]===187&&raw[2]===191)throw new HttpError(400,'INVALID_JSON');
       const membership=await role('fleet.manage').catch(error=>{if(error?.status===403)return null;throw error;});
       if(!['tenant_admin','operator_owner'].includes(membership))throw new HttpError(403,'SCOPE_DENIED');
+      // global rollout policyはself operator_owner専用。grantの最終判定はcommit guardが担う。
+      if(relative.startsWith('/admin/v3/mcs/policies/')&&(s.tenant!=='self'||membership!=='operator_owner'))throw new HttpError(403,'SCOPE_DENIED');
       const result=await autoAdminMutation(relative,body,env,s,repo,identity,id,now);
       return response(result.status,result.data,id);
     }

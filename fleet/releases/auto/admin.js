@@ -8,6 +8,12 @@ import { derivedUuid } from './consent.js';
 const check = (ok, status = 400, code = 'CONTRACT_INVALID') => { if (!ok) throw new HttpError(status, code); };
 const PREVIEW_TTL = 300000;
 const MEMBERSHIP = `EXISTS(SELECT 1 FROM admin_memberships WHERE tenant_id=? AND issuer=? AND subject=? AND active=1 AND role IN ('tenant_admin','operator_owner'))`;
+// CEN02/07: global policy表はself operator_owner + release.rollout.manage grantの両方を要求する。
+// tenant_adminは自tenantの同意系のみで、global policyを変更できない。
+const POLICY_GUARD = `EXISTS(SELECT 1 FROM admin_memberships m WHERE m.tenant_id='self' AND m.issuer=? AND m.subject=? AND m.active=1 AND m.role='operator_owner')
+  AND EXISTS(SELECT 1 FROM admin_scope_grants g JOIN tenant_contracts c ON c.tenant_id=g.tenant_id
+    WHERE g.tenant_id='self' AND g.issuer=? AND g.subject=? AND g.permission='release.rollout.manage'
+    AND g.revoked_at IS NULL AND g.not_before<=? AND g.expires_at>? AND g.policy_epoch=c.policy_epoch AND g.realm_epoch=?)`;
 
 const policyHead = (repo, policyId) => repo.db.prepare(
   'SELECT * FROM mcs_auto_policy_versions WHERE policy_id=? ORDER BY policy_revision DESC LIMIT 1').bind(policyId).first();
@@ -19,6 +25,12 @@ const previewSha = preview => digest(canonicalAuto(preview, { definition: 'Polic
 const adminGuard = (s, admin) => ({ sql: MEMBERSHIP, args: [s.tenant, admin.issuer, admin.subject] });
 const adminAuth = (s, admin) => ({ issuer: admin.issuer, subject: admin.subject, expiresAt: admin.expiresAt,
   csrfExpiresAt: admin.csrfExpiresAt, guard: adminGuard(s, admin) });
+const policyAuth = (s, admin, env, now) => ({ issuer: admin.issuer, subject: admin.subject, expiresAt: admin.expiresAt,
+  csrfExpiresAt: admin.csrfExpiresAt,
+  guard: { sql: POLICY_GUARD, args: [admin.issuer, admin.subject, admin.issuer, admin.subject, now, now, env?.REALM_EPOCH ?? null] } });
+// commit guardはrace安全な最終防衛。入口では同じ条件を読取り専用で先に検査し403で早期拒否する。
+const policyPermitted = (repo, admin, env, now) => repo.db.prepare(`SELECT 1 AS ok WHERE ${POLICY_GUARD}`)
+  .bind(admin.issuer, admin.subject, admin.issuer, admin.subject, now, now, env?.REALM_EPOCH ?? null).first();
 
 function policyReceipt(request, policyId, policySha, revision, status, acceptedAt) {
   return { schema_version: 'mcs.policy-receipt.v3', request_id: request.request_id, request_nonce: request.request_nonce,
@@ -26,8 +38,10 @@ function policyReceipt(request, policyId, policySha, revision, status, acceptedA
 }
 
 /** POST /admin/v3/mcs/policies/preview: operatorがpolicy案とactionを固定する。 */
-export async function previewPolicy(body, { repo, s, admin, now }) {
+export async function previewPolicy(body, { repo, s, admin, now, env }) {
   const request = parseAutoInput(body, { definition: 'PolicyPreviewRequest' });
+  check(s.tenant === 'self', 403, 'SCOPE_DENIED');
+  check(await policyPermitted(repo, admin, env, now), 403, 'SCOPE_DENIED');
   const policy = validateAutoValue(request.policy, { definition: 'RolloutPolicy' });
   const policySha = await hashAutoV3('rollout-policy', policy);
   const policyRaw = canonicalAuto(policy, { definition: 'RolloutPolicy' });
@@ -74,13 +88,15 @@ export async function previewPolicy(body, { repo, s, admin, now }) {
        SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE $COMMIT`,
       [previewId, request.action, policy.policy_id, policySha, policy.policy_revision, policyRaw, ref, current,
         canonicalAuto(preview, { definition: 'PolicyPreview' }), preview.expires_at, now]]],
-    { admin: adminAuth(s, admin), audit: { action: 'MCS_AUTO_POLICY_PREVIEW', resource: policy.policy_id } });
+    { admin: policyAuth(s, admin, env, now), audit: { action: 'MCS_AUTO_POLICY_PREVIEW', resource: policy.policy_id } });
   return preview;
 }
 
 /** POST /admin/v3/mcs/policies/approve|revoke: previewに束縛された確定操作。 */
-export async function actionPolicy(body, { repo, s, admin, now }) {
+export async function actionPolicy(body, { repo, s, admin, now, env }) {
   const request = parseAutoInput(body, { definition: 'PolicyActionRequest' });
+  check(s.tenant === 'self', 403, 'SCOPE_DENIED');
+  check(await policyPermitted(repo, admin, env, now), 403, 'SCOPE_DENIED');
   const requestSha = await hashAutoV3('policy-action-request', request);
   const prior = await storedAction(repo, s.tenant, request.request_id);
   if (prior) {
@@ -137,7 +153,7 @@ export async function actionPolicy(body, { repo, s, admin, now }) {
       : [request.preview_id, policy.policy_id, current, policySha, s.tenant, request.request_id];
   try {
     await repo.commit(s.tenant, request.request_id, now, 'policy_action', guard, guardArgs, writes,
-      { admin: adminAuth(s, admin), audit: { action: request.action === 'approve' ? 'MCS_AUTO_POLICY_APPROVED' : 'MCS_AUTO_POLICY_REVOKED', resource: policy.policy_id } });
+      { admin: policyAuth(s, admin, env, now), audit: { action: request.action === 'approve' ? 'MCS_AUTO_POLICY_APPROVED' : 'MCS_AUTO_POLICY_REVOKED', resource: policy.policy_id } });
   } catch (error) {
     const done = await storedAction(repo, s.tenant, request.request_id);
     if (done) {

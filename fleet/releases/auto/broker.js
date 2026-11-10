@@ -70,7 +70,7 @@ export async function autoAdminMutation(path, body, env, s, repo, admin, id, now
   const handler = ADMIN_ROUTES[path];
   if (!handler) throw new HttpError(400, 'UNKNOWN_ROUTE');
   const auto = repo instanceof AutoRepository ? repo : new AutoRepository(env.FLEET_DB, repo.now, { tenant: s.tenant, globalLimits: true });
-  const data = await handler(body, { repo: auto, s, admin, now });
+  const data = await handler(body, { repo: auto, s, admin, now, env });
   return { status: 200, data };
 }
 
