@@ -19,16 +19,17 @@ function setup(t) {
     .run(crypto.randomUUID(), NOW);
   const deviceId = db.sqlite.prepare("SELECT device_id FROM devices WHERE alias='Synthetic'").get().device_id;
   // 移行前の既存grant: installation scope・device scope・失効済みの3系統をseedする。
+  // device_idとrevoked_atは別項目。active grantはrevoked_at=NULLでなければならない。
   const grants = [
-    ['g-install', 'fleet.read', null, null],
-    ['g-device', 'support.operate', 'device', deviceId],
-    ['g-revoked', 'lifecycle.manage', null, NOW - 5000],
+    ['g-install', 'fleet.read', null, null, null],
+    ['g-device', 'support.operate', 'device', deviceId, null],
+    ['g-revoked', 'lifecycle.manage', null, null, NOW - 5000],
   ];
-  for (const [grantId, permission, scopeKind, revokedAt] of grants) {
+  for (const [grantId, permission, scopeKind, deviceId_, revokedAt] of grants) {
     const scope = scopeKind ?? 'installation';
     db.sqlite.prepare(`INSERT INTO admin_scope_grants(tenant_id,grant_id,issuer,subject,installation_id,environment,scope_kind,device_id,permission,policy_epoch,realm_epoch,not_before,expires_at,revoked_at,created_at)
       VALUES('self',?,?,'grant-subject','self','synthetic',?,?,?,1,'realm-x',?,?,?,?)`)
-      .run(grantId, issuer, scope, scopeKind === 'device' ? deviceId : null, permission,
+      .run(grantId, issuer, scope, scopeKind === 'device' ? deviceId_ : null, permission,
         NOW - 1000, NOW + 86400000, revokedAt, NOW - 2000);
   }
   return { db, issuer, deviceId };
@@ -44,6 +45,12 @@ test('0024: 既存grant行・列・FK・indexを保存しrelease.rollout.manage�
   const x = setup(t);
   const before = { info: tableInfo(x.db), fk: foreignKeys(x.db), rows: grantRows(x.db) };
   assert.equal(before.rows.length, 3);
+  // active device grantはdevice_idが入りrevoked_atはNULL、失効grantはrevoked_atが入る
+  const deviceGrant = before.rows.find(r => r.grant_id === 'g-device');
+  assert.equal(deviceGrant.device_id, x.deviceId);
+  assert.equal(deviceGrant.revoked_at, null);
+  const revokedGrant = before.rows.find(r => r.grant_id === 'g-revoked');
+  assert.equal(revokedGrant.revoked_at, NOW - 5000);
 
   x.db.sqlite.exec(sql('0024_mcs_auto_rollout_permission.sql'));
 
