@@ -274,7 +274,7 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 | task_id | role | repo | base_sha | owned_paths | dependencies | contract_digest | state | test_evidence | handoff |
 |---|---|---|---|---|---|---|---|---|---|
 | P0 | inventory | both | 上記 | docs/design/mcs-autoupdate-v3-p0-inventory.md | なし | 未確定 | done | 本節・棚卸し文書 | C0 |
-| C0 | contract freeze | csdc正本+MCS mirror | e3e730f / 5337981c | contracts/mcs-auto/v3/, adapters/sdc/contracts/mcs-auto/v3/ | P0 | 7c97c21d34dee7328a532536bb07185836614c822963b56efa9102704e45c1c3 | in_progress | CONTRACT_MANIFEST照合予定 | C1〜C8/M1 |
+| C0 | contract freeze | csdc正本+MCS mirror | e3e730f / 5337981c | contracts/mcs-auto/v3/, adapters/sdc/contracts/mcs-auto/v3/ | P0 | 7c97c21d34dee7328a532536bb07185836614c822963b56efa9102704e45c1c3 | done | csdc 8f5ccb0 / mcs 9838e27a、manifest 26entry sha256一致・diff -r byte一致 | C1〜C8/M1 |
 | C1 | JS validator/署名用途/strict bytes | csdc | a2aefef | fleet/releases/auto/contracts.js等, test/ | C0 | 同上 | pending | — | C2〜C6 |
 | C2 | migration/repository/dedupe/budget/slot | csdc | C1後 | fleet/migrations/0020+, fleet/releases/auto/repository.js | C0 | 同上 | pending | — | C3〜C6 |
 | C3 | standing consent preview/confirm/revoke | csdc | C1,C2後 | fleet/releases/auto/{authorization,admin}.js等 | C1,C2 | 同上 | pending | — | C6,C8 |
