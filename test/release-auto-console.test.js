@@ -118,13 +118,13 @@ test('console: operator_owner以外・grant欠落/失効・CSRF不正・flag OFF
     assert.equal(y.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_policy_versions').get().c, 0);
 });
 
-// R27/r33: Console HTTP経路でのpropose受入を検証する。
+// R27/r33: self root Console経路でのpropose受入を検証する。
 // self ConsoleのaccessIdentityはoperator_owner membershipを必須とし、
-// operator_ownerはadminScopeGuardのself特例でdevice grantを経由しないため、
-// device限定grantによるY拒否はこの経路では発生しない(既存C0 semantics)。
+// operator_ownerはadminScopeGuardのself特例(m.tenant_id='self')でdevice grantを
+// 経由しないため、device限定grantによるY拒否はself経路では発生しない(既存C0 semantics)。
 // device scope拒否はhandler層のlookupMembership/adminScopeGuardで担保され、
-// 将来の非owner caller向け防衛として機能する。ここでは経路のpositive受入と
-// 非operator_ownerの入口拒否を確認する。
+// 既存のcustomer経路(/tenants/...、末尾の別試験)でX成功/Y拒否として観測できる。
+// ここではself経路のpositive受入と非operator_ownerの入口拒否を確認する。
 const PROFILE = { profile_id: 'auto-mini', profile_sha256: H, runtime_mode: 'standalone', os: 'macos', cpu: 'arm64', python: [3, 14], control_closure_sha256: H };
 
 function seedAutoEnrollment(db, { tenant = 'self', installation = 'self', device, realm = REALM }) {
