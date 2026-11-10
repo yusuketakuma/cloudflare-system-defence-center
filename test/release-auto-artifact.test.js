@@ -20,7 +20,7 @@ function memStore() {
 
 function setup(t) {
   const db = fleetDatabase(); t.after(() => db.close());
-  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql']) db.sqlite.exec(sql(m));
+  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0025_mcs_auto_publication_request.sql']) db.sqlite.exec(sql(m));
   const repo = new AutoRepository(db, () => NOW, { tenant: 'self' });
   db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,repo_id,tag,tag_oid,source_commit,
     request_id,request_hash,publisher_policy_sha256,publisher_identity,acceptance_sha256,phase,revision,fencing_token,code_seq,

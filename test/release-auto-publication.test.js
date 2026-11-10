@@ -12,7 +12,7 @@ const OPTS = { now: NOW, stream: STREAM, publisherIdentity: 'publisher-test' };
 
 function setup(t) {
   const db = fleetDatabase(); t.after(() => db.close());
-  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql']) db.sqlite.exec(sql(m));
+  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0025_mcs_auto_publication_request.sql']) db.sqlite.exec(sql(m));
   return { db, repo: new AutoRepository(db, () => NOW, { tenant: 'self' }) };
 }
 

@@ -27,6 +27,7 @@ export async function reservePublication(body, { repo, now, stream: streamCfg, p
   check(streamCfg && ['product', 'trust_domain', 'environment', 'stream_id'].every(k => typeof streamCfg[k] === 'string' && streamCfg[k].length > 0),
     500, 'STREAM_CONFIG');
   const requestHash = await hashAutoV3('publication-request', request);
+  const requestRaw = canonicalAuto(request, { definition: 'BuildRequest' });
   const publicationId = await derivedUuid('publication-id', { request_hash: requestHash });
   const requestIdCol = await derivedUuid('publication-request-id', request);
   const prior = await publication(repo, publicationId);
@@ -46,24 +47,24 @@ export async function reservePublication(body, { repo, now, stream: streamCfg, p
          WHERE product=? AND trust_domain=? AND environment=? AND stream_id=? AND next_code_seq=? AND highest_reserved=? AND $COMMIT`,
         [streamCfg.product, streamCfg.trust_domain, streamCfg.environment, streamCfg.stream_id, stream.next_code_seq, stream.highest_reserved]],
        [`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,repo_id,tag,tag_oid,source_commit,
-          request_id,request_hash,publisher_policy_sha256,publisher_identity,acceptance_sha256,phase,revision,fencing_token,code_seq,
+          request_id,request_hash,request_raw,publisher_policy_sha256,publisher_identity,acceptance_sha256,phase,revision,fencing_token,code_seq,
           core_digest,target_digest,asset_set_sha256,github_release_id,lease_expires_at,created_at,updated_at)
-          SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'reserved',1,?,?,?,?,?,NULL,?,?,? WHERE $COMMIT`,
+          SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'reserved',1,?,?,?,?,?,NULL,?,?,? WHERE $COMMIT`,
         [publicationId, streamCfg.product, streamCfg.trust_domain, streamCfg.environment, streamCfg.stream_id,
           request.source.repository_id, request.source.tag, request.source.tag_oid, request.source.commit,
-          requestIdCol, requestHash, request.publisher_policy_sha256, publisherIdentity, request.acceptance_sha256,
+          requestIdCol, requestHash, requestRaw, request.publisher_policy_sha256, publisherIdentity, request.acceptance_sha256,
           fencing, codeSeq, requestHash, requestHash, requestHash, lease, now, now]]]
     : [[`INSERT INTO mcs_auto_streams(product,trust_domain,environment,stream_id,next_code_seq,highest_reserved,revision,updated_at)
           SELECT ?,?,?,?,2,1,1,$NOW WHERE $COMMIT AND NOT EXISTS(SELECT 1 FROM mcs_auto_streams WHERE product=? AND trust_domain=? AND environment=? AND stream_id=?)`,
         [streamCfg.product, streamCfg.trust_domain, streamCfg.environment, streamCfg.stream_id,
           streamCfg.product, streamCfg.trust_domain, streamCfg.environment, streamCfg.stream_id]],
        [`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,repo_id,tag,tag_oid,source_commit,
-          request_id,request_hash,publisher_policy_sha256,publisher_identity,acceptance_sha256,phase,revision,fencing_token,code_seq,
+          request_id,request_hash,request_raw,publisher_policy_sha256,publisher_identity,acceptance_sha256,phase,revision,fencing_token,code_seq,
           core_digest,target_digest,asset_set_sha256,github_release_id,lease_expires_at,created_at,updated_at)
-          SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'reserved',1,1,1,?,?,?,NULL,?,?,? WHERE $COMMIT`,
+          SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'reserved',1,1,1,?,?,?,NULL,?,?,? WHERE $COMMIT`,
         [publicationId, streamCfg.product, streamCfg.trust_domain, streamCfg.environment, streamCfg.stream_id,
           request.source.repository_id, request.source.tag, request.source.tag_oid, request.source.commit,
-          requestIdCol, requestHash, request.publisher_policy_sha256, publisherIdentity, request.acceptance_sha256,
+          requestIdCol, requestHash, requestRaw, request.publisher_policy_sha256, publisherIdentity, request.acceptance_sha256,
           requestHash, requestHash, requestHash, lease, now, now]]];
   const streamGuard = stream
     ? `EXISTS(SELECT 1 FROM mcs_auto_streams WHERE product=? AND trust_domain=? AND environment=? AND stream_id=? AND next_code_seq=? AND highest_reserved=?)`
