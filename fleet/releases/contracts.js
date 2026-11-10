@@ -111,6 +111,11 @@ function core(v,expected,p) {
   fields(v.apply,['quiesce_required','restart_required']);check(bool(v.apply.quiesce_required)&&bool(v.apply.restart_required));
   fields(v.recovery,['code_rollback','db_recovery']);check(['previous_release','not_supported'].includes(v.recovery.code_rollback)&&v.recovery.db_recovery==='separate_approval');
 }
+/** Standalone Core shape/scope/artifact-bound check for v3 publication finalize. Trust freshness/signature stay with the attestation path. */
+export function validateReleaseCore(value,options) {
+  const{expected,policy:p}=opts(options);check(expected&&p);const v=input(value);
+  core(v,expected,p);return v;
+}
 /** Freshness wrapper around one immutable Core. release_id must equal the Core hash, so a tag or name can never identify a release. */
 export async function validateReleaseAttestation(value,options) {
   const{now,trust}=opts(options);current(now);const t=validateReleaseTrust(trust,{now}),v=input(value),p=t.policy;
