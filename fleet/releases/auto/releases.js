@@ -1,10 +1,11 @@
-import { HttpError, strictJSON } from '../../../src/security.js';
+import { HttpError, strictJSON, digest } from '../../../src/security.js';
 import { canonical } from '../../support/contracts.js';
 import { hashReleaseCore, hashReleaseManifest } from '../contracts.js';
 import { AUTO_LIMITS, hashAutoV3, parseAutoInput, canonicalAuto, validateAutoValue } from './contracts.js';
 import { signAutoPayload, verifyAutoEnvelope } from './signatures.js';
-import { autoAttemptId } from './repository.js';
+import { autoAttemptId, deviceConflictGuard, slotFreeGuard, slotInsert, slotRelease, AUTO_UNRESOLVED_PHASES } from './repository.js';
 import { activePolicy } from './rollout.js';
+import { derivedUuid } from './consent.js';
 
 // C6 device read経路: /v3/mcs/releases/select。
 // SelectionRequestをscope/consent/enrollment/epochへ束縛し、active rolloutの
@@ -223,6 +224,288 @@ export async function metadataRelease(body, { repo, s, auth, now, signing }) {
     return boundResponse(envelope);
   }
   throw new HttpError(404, 'METADATA_NOT_FOUND');
+}
+
+// ---- C6 start: 3相signing CAS (reserve→sign→commit) ----
+// 仕様§start: A.reserveで全bindingを1 guardに固定しsigning_reserved行だけ作る。
+// grantは返さない。B.transaction外で署名。C.commitで現状態を再検証した上で
+// exact signed envelopeを保存してgrant_issuedへ。C負け時は未発行のまま
+// released_prestartへ閉じ、署名済みbytesを許可済みとして返さない(AT109)。
+const GRANT_TTL_MS = 30000;
+const UNRESOLVED_SQL = AUTO_UNRESOLVED_PHASES.map(p => `'${p}'`).join(',');
+
+// enrollment/consentの有効性をStartRequestの値へ束縛する。失敗時はnullでなくreason。
+async function startConsentGate(enrollment, request, profile, now) {
+  if (enrollment.state !== 'active') return 'POLICY_HOLD';
+  if (enrollment.profile_sha256 !== profile.profile_sha256 || !enrollment.profile_raw) return 'PROFILE_UNQUALIFIED';
+  if (enrollment.expires_at !== null && enrollment.expires_at <= now) return 'POLICY_HOLD';
+  if (enrollment.local_consent_epoch !== request.local_consent_epoch
+    || enrollment.central_policy_epoch !== request.policy_epoch) return 'POLICY_HOLD';
+  if (enrollment.consent_id !== request.consent_id || !enrollment.consent_sha256) return 'POLICY_HOLD';
+  const consent = standingConsent(enrollment);
+  if (!consent || consent.enabled !== true || consent.expires_at <= now) return 'POLICY_HOLD';
+  if (consent.consent_id !== request.consent_id || consent.allowed_class !== 'code-only-compatible') return 'POLICY_HOLD';
+  if (canonical(consent.scope) !== canonical(request.scope)) return 'POLICY_HOLD';
+  if (canonical(consent.profile) !== canonical(profile)) return 'PROFILE_UNQUALIFIED';
+  if (consent.local_consent_epoch !== request.local_consent_epoch || consent.policy_epoch !== request.policy_epoch) return 'POLICY_HOLD';
+  if (await hashAutoV3('standing-consent', consent) !== enrollment.consent_sha256) return 'POLICY_HOLD';
+  return null;
+}
+
+// reserve/CAS両commitで共通の現状態guard。評価〜commit間のpause/撤回/epoch進行を
+// TOCTOUなく排除するため、署名に使った全bindingをSQL条件として再掲する。
+// ここには状態の再検証だけを置き、重複・slot・並行数はphase A専用のguardで別に足す
+// (phase Cでは自分のsigning_reserved行が既に存在するため、それらを再要求すると必ず負ける)。
+function startStateGuard({ tenant, device, installation, scope, request, enrollment, rollout, assignment, pub, policy, now, attemptKey }) {
+  const sql = [
+    `EXISTS(SELECT 1 FROM mcs_auto_enrollments WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=?
+       AND state='active' AND product='hermes-mcs' AND environment=? AND stream_id=? AND trust_domain=?
+       AND consent_id=? AND consent_sha256 IS NOT NULL
+       AND local_consent_epoch=? AND central_policy_epoch=?
+       AND (expires_at IS NULL OR expires_at>?))`,
+    `EXISTS(SELECT 1 FROM mcs_rollouts WHERE rollout_id=? AND status='active' AND cohort_sealed=1
+       AND authorization_epoch=? AND target_release_id=? AND publication_id=?)`,
+    `EXISTS(SELECT 1 FROM mcs_rollout_assignments WHERE rollout_id=? AND tenant_id=? AND installation_id=? AND device_id=?
+       AND profile_sha256=? AND assignment_id=? AND allocation_epoch=? AND assigned_stage=? AND wave_index=?
+       AND target_release_id=? AND status='assigned' AND (start_by IS NULL OR start_by>?))`,
+    `EXISTS(SELECT 1 FROM mcs_rollout_waves WHERE rollout_id=? AND stage=? AND wave_index=? AND state='active')`,
+    `EXISTS(SELECT 1 FROM mcs_auto_publications WHERE publication_id=? AND phase='registered'
+       AND product='hermes-mcs' AND trust_domain=? AND environment=? AND stream_id=?)`,
+    `EXISTS(SELECT 1 FROM mcs_auto_policy_versions WHERE policy_id=? AND policy_revision=? AND policy_sha256=? AND active=1
+       AND valid_from<=? AND (valid_until IS NULL OR valid_until>?))`,
+  ];
+  const args = [
+    tenant, installation, device, scope.realm_epoch, scope.environment, scope.stream_id, enrollment.trust_domain,
+    request.consent_id, request.local_consent_epoch, request.policy_epoch, now,
+    rollout.rollout_id, request.rollout_epoch, rollout.target_release_id, pub.publication_id,
+    rollout.rollout_id, tenant, installation, device, request.preflight.profile_sha256,
+    assignment.assignment_id, assignment.allocation_epoch, assignment.assigned_stage, assignment.wave_index,
+    rollout.target_release_id, now,
+    rollout.rollout_id, assignment.assigned_stage, assignment.wave_index,
+    pub.publication_id, enrollment.trust_domain, scope.environment, scope.stream_id,
+    policy.policy_id, policy.policy_revision, rollout.rollout_policy_sha256, now, now,
+  ];
+  return { sql: sql.join(' AND '), args };
+}
+
+// phase A専用: 他family/auto未解決・slot・重複・並行上限を1 guardへ束ねる。
+function startReserveGuard(tenant, device, scope, request, policy) {
+  const conflict = deviceConflictGuard(tenant, device);
+  const slot = slotFreeGuard(tenant, scope.environment);
+  const sql = [
+    conflict.sql, slot.sql,
+    `NOT EXISTS(SELECT 1 FROM mcs_auto_start_requests WHERE tenant_id=? AND device_id=? AND (request_id=? OR operation_id=?))`,
+    `NOT EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=?)`,
+    `NOT EXISTS(SELECT 1 FROM mcs_auto_attempts WHERE tenant_id=? AND installation_id=? AND device_id=? AND attempt_key=?)`,
+    // max_parallel_per_tenant(=1): 同tenantの未解決auto operationを許さない(自分の行は未挿入)。
+    `NOT EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND phase IN (${UNRESOLVED_SQL}))`,
+    // max_parallel_devices: 全campaign共通の未解決数をpolicy上限未満に保つ。
+    `(SELECT count(*) FROM mcs_auto_operations WHERE phase IN (${UNRESOLVED_SQL})) < ?`,
+  ];
+  const args = [
+    ...conflict.args, ...slot.args,
+    tenant, device, request.request_id, request.operation_id,
+    tenant, device, request.operation_id,
+    tenant, scope.installation, device, request.attempt_key,
+    tenant,
+    policy.max_parallel_devices,
+  ];
+  return { sql: sql.join(' AND '), args };
+}
+
+/** POST /v3/mcs/releases/start: StartRequestを検証し署名StartGrantを発行する。 */
+export async function startRelease(body, { repo, s, auth, now, signing }) {
+  const request = parseAutoInput(body, { definition: 'StartRequest' });
+  const scope = request.scope;
+  check(scopeMatches(scope, s) && scope.device_id === auth.device, 403, 'SCOPE_DENIED');
+  check(realmBound(scope, auth.credential), 403, 'SCOPE_DENIED');
+  const requestSha = await hashAutoV3('start-request', request);
+  const stored = () => repo.one(s.tenant,
+    'SELECT * FROM mcs_auto_start_requests WHERE tenant_id=? AND device_id=? AND request_id=?',
+    [auth.device, request.request_id]);
+  const prior = await stored();
+  if (prior) {
+    check(prior.request_sha256 === requestSha, 409, 'START_CONFLICT');
+    check(prior.grant_raw, 409, 'START_PENDING');
+    return validateAutoValue(strictJSON(prior.grant_raw, AUTO_LIMITS.depth), { definition: 'SignedEnvelope' });
+  }
+  const enrollment = await repo.one(s.tenant,
+    'SELECT * FROM mcs_auto_enrollments WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=?',
+    [scope.installation, scope.device_id, scope.realm_epoch]);
+  check(enrollment && enrollment.state === 'active' && enrollmentMatchesScope(enrollment, scope)
+    && enrollment.product === 'hermes-mcs', 404, 'ENROLLMENT_NOT_FOUND');
+  check(typeof enrollment.profile_raw === 'string' && enrollment.profile_raw.length > 0, 409, 'PROFILE_MISMATCH');
+  const profile = validateAutoValue(strictJSON(enrollment.profile_raw, AUTO_LIMITS.depth), { definition: 'Profile' });
+  check(profile.profile_sha256 === request.preflight.profile_sha256, 409, 'PROFILE_MISMATCH');
+  const consentReason = await startConsentGate(enrollment, request, profile, now);
+  check(consentReason === null, 409, consentReason || 'POLICY_HOLD');
+  const consent = standingConsent(enrollment);
+
+  // publication/release/manifest/compatibilityの再計算照合(SEM17)。
+  const pub = await repo.db.prepare(
+    `SELECT * FROM mcs_auto_publications WHERE publication_id=? AND phase='registered'
+     AND product='hermes-mcs' AND trust_domain=? AND environment=? AND stream_id=?`)
+    .bind(request.publication_id, enrollment.trust_domain, scope.environment, scope.stream_id).first();
+  check(pub, 404, 'RELEASE_NOT_FOUND');
+  const core = await assetJson(repo, pub.publication_id, 'release-core.json');
+  const release = await releaseRef(core, pub);
+  const attestation = attestationPayload(await assetJson(repo, pub.publication_id, 'release-attestation.initial.json'));
+  const manifestDigest = attestation ? await hashReleaseManifest(attestation) : null;
+  check(manifestDigest !== null && manifestDigest === request.manifest_digest, 409, 'BINDING_MISMATCH');
+  const productScope = { product: 'hermes-mcs', environment: pub.environment, trust_domain: pub.trust_domain, stream_id: pub.stream_id };
+  const compat = await compatibilityFor(repo, pub, release, profile, productScope, signing, now);
+  check(compat !== null && compat.sha256 === request.compatibility_sha256, 409, 'BINDING_MISMATCH');
+  check(await hashAutoV3('prepared-public', request.preflight) === request.preflight_sha256, 409, 'PREFLIGHT_MISMATCH');
+  check(canonical(request.preflight.target_release) === canonical(release)
+    && request.preflight.profile_sha256 === profile.profile_sha256
+    && request.preflight.control_closure_sha256 === profile.control_closure_sha256
+    && canonical(request.preflight.rollout) === canonical(request.rollout), 409, 'PREFLIGHT_MISMATCH');
+
+  // attempt_keyは端末申告を信用せず中央で再計算して束縛する(AT094)。
+  const attemptKey = await hashAutoV3('automatic-attempt', {
+    scope, source_target_commit: release.source_commit, profile_sha256: profile.profile_sha256,
+    config_contract_sha256: request.preflight.config_contract_sha256,
+    data_contract_sha256: request.preflight.data_contract_sha256,
+  });
+  check(attemptKey === request.attempt_key, 409, 'ATTEMPT_MISMATCH');
+  check(await repo.one(s.tenant,
+    'SELECT attempt_key FROM mcs_auto_attempts WHERE tenant_id=? AND installation_id=? AND device_id=? AND attempt_key=?',
+    [scope.installation, auth.device, attemptKey]) === null, 409, 'ATTEMPT_CONSUMED');
+
+  // rollout/assignment/waveの現在状態とRolloutBinding全項目を照合する。
+  const rollout = await repo.db.prepare(
+    `SELECT * FROM mcs_rollouts WHERE rollout_id=? AND status='active' AND cohort_sealed=1
+     AND product='hermes-mcs' AND trust_domain=? AND environment=? AND stream_id=?`)
+    .bind(request.rollout.rollout_id, enrollment.trust_domain, scope.environment, scope.stream_id).first();
+  check(rollout, 409, 'ROLLOUT_NOT_FOUND');
+  check(rollout.authorization_epoch === request.rollout_epoch
+    && request.rollout.authorization_epoch === request.rollout_epoch, 409, 'EPOCH_MISMATCH');
+  const { policy } = await activePolicy(repo, rollout, now);
+  const assignment = await repo.db.prepare(
+    `SELECT * FROM mcs_rollout_assignments WHERE rollout_id=? AND tenant_id=? AND installation_id=? AND device_id=? AND profile_sha256=?`)
+    .bind(rollout.rollout_id, s.tenant, scope.installation, auth.device, profile.profile_sha256).first();
+  check(assignment && (assignment.status === 'assigned'
+    || (assignment.status === 'in_progress' && assignment.current_operation_id === request.operation_id)), 409, 'ASSIGNMENT_MISMATCH');
+  check(assignment.assignment_id === request.rollout.assignment_id
+    && assignment.allocation_epoch === request.rollout.allocation_epoch
+    && assignment.assigned_stage === request.rollout.stage
+    && assignment.wave_index === request.rollout.wave_index
+    && rollout.cohort_sha256 === request.rollout.cohort_sha256
+    && rollout.rollout_policy_sha256 === request.rollout.policy_sha256
+    && assignment.target_release_id === release.release_id
+    && rollout.target_release_id === release.release_id
+    && rollout.publication_id === pub.publication_id
+    && (assignment.start_by === null || assignment.start_by > now), 409, 'BINDING_MISMATCH');
+  const wave = await repo.db.prepare(
+    'SELECT state FROM mcs_rollout_waves WHERE rollout_id=? AND stage=? AND wave_index=?')
+    .bind(rollout.rollout_id, assignment.assigned_stage, assignment.wave_index).first();
+  check(wave && wave.state === 'active', 409, 'WAVE_INACTIVE');
+
+  // grant時刻: issued<=not_before<expires、TTL<=30秒、window/consent/enrollment期限以内(SEM18)。
+  check(request.window.starts_at <= now && now < request.window.ends_at, 409, 'WINDOW_CLOSED');
+  const expiresAt = Math.min(now + GRANT_TTL_MS, request.window.ends_at, consent.expires_at,
+    enrollment.expires_at ?? Number.MAX_SAFE_INTEGER);
+  check(now < expiresAt, 409, 'WINDOW_CLOSED');
+
+  const stateG = startStateGuard({ tenant: s.tenant, device: auth.device, installation: scope.installation,
+    scope, request, enrollment, rollout, assignment, pub, policy, now, attemptKey });
+  const reserveG = startReserveGuard(s.tenant, auth.device, scope, request, policy);
+  const guard = { sql: `${stateG.sql} AND ${reserveG.sql}`, args: [...stateG.args, ...reserveG.args] };
+  const grantId = await derivedUuid('start-grant-id', { request_id: request.request_id, operation_id: request.operation_id });
+  const writes = [
+    [`INSERT INTO mcs_auto_start_requests(tenant_id,device_id,request_id,operation_id,request_raw,request_sha256,created_at)
+      SELECT ?,?,?,?,?,?,? WHERE $COMMIT`,
+      [s.tenant, auth.device, request.request_id, request.operation_id,
+        canonicalAuto(request, { definition: 'StartRequest' }), requestSha, now]],
+    [`INSERT INTO mcs_auto_operations(tenant_id,device_id,operation_id,product,trust_domain,environment,stream_id,
+      installation_id,realm_epoch,assignment_id,rollout_id,assigned_stage,target_release_id,request_hash,
+      start_request_id,grant_id,phase,slot_held,execution_revision,prepare_nonce,revision,created_at,updated_at)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'signing_reserved',1,?,?,1,?,? WHERE $COMMIT`,
+      [s.tenant, auth.device, request.operation_id, 'hermes-mcs', enrollment.trust_domain, scope.environment, scope.stream_id,
+        scope.installation, scope.realm_epoch, assignment.assignment_id, rollout.rollout_id, assignment.assigned_stage,
+        release.release_id, requestSha, request.request_id, grantId,
+        request.preflight.execution_revision, request.preflight.prepare_nonce, now, now]],
+    [`INSERT INTO mcs_auto_attempts(tenant_id,installation_id,device_id,attempt_key,operation_id,target_release_id,
+      profile_sha256,source_schema,target_schema,data_contract_sha256,config_contract_sha256,state,reserved_at)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,'reserved',? WHERE $COMMIT`,
+      [s.tenant, scope.installation, auth.device, attemptKey, request.operation_id, release.release_id,
+        profile.profile_sha256, String(request.preflight.installed_schema), String(core.schema.target),
+        request.preflight.data_contract_sha256, request.preflight.config_contract_sha256, now]],
+    slotInsert(s.tenant, scope.environment, request.operation_id, auth.device),
+  ];
+  try {
+    await repo.commit(s.tenant, autoAttemptId(), now, 'start_reserve', guard.sql, guard.args, writes,
+      { auth, audit: { action: 'MCS_AUTO_START_RESERVE', resource: auth.device } });
+  } catch (error) {
+    const row = await stored();
+    if (row) {
+      check(row.request_sha256 === requestSha, 409, 'START_CONFLICT');
+      check(row.grant_raw, 409, 'START_PENDING');
+      return validateAutoValue(strictJSON(row.grant_raw, AUTO_LIMITS.depth), { definition: 'SignedEnvelope' });
+    }
+    throw error;
+  }
+
+  // Phase B: durable予約確定後にだけ署名する。署名失敗はfail-closedで予約を残す。
+  const grant = {
+    schema_version: 'mcs.start-grant.v3', grant_id: grantId, start_request_id: request.request_id,
+    request_nonce: request.request_nonce, operation_id: request.operation_id, scope,
+    target: release, consent_id: request.consent_id, local_consent_epoch: request.local_consent_epoch,
+    policy_epoch: request.policy_epoch, rollout_epoch: request.rollout_epoch,
+    publication_id: pub.publication_id, manifest_digest: request.manifest_digest,
+    compatibility_sha256: request.compatibility_sha256,
+    profile_sha256: profile.profile_sha256, control_closure_sha256: profile.control_closure_sha256,
+    prepare_nonce: request.preflight.prepare_nonce, execution_revision: request.preflight.execution_revision,
+    runtime_generation: request.preflight.runtime_generation, boot_id: request.preflight.boot_id,
+    preflight_sha256: request.preflight_sha256, attempt_key: request.attempt_key,
+    window: request.window, issued_at: now, not_before: now, expires_at: expiresAt, rollout: request.rollout,
+  };
+  validateAutoValue(grant, { definition: 'StartGrant' });
+  const envelope = await signAutoPayload(grant, { purpose: 'mcs-auto-grant-v3', ...signing, now });
+  const grantRaw = canonical(envelope);
+  const grantSha = await digest(grantRaw);
+
+  // Phase C: 現状態を再検証するguard付きでgrant_issuedへCAS。負けたら未発行を確定して閉じる。
+  // stateGuardは全bindingの現状態を再掲し、CAS条件として自分のsigning_reserved行の
+  // 存続だけを追加する(重複/slot/並行guardはphase Aで確保済みのため再要求しない)。
+  const casG = startStateGuard({ tenant: s.tenant, device: auth.device, installation: scope.installation,
+    scope, request, enrollment, rollout, assignment, pub, policy, now, attemptKey });
+  const casGuard = `${casG.sql}
+    AND EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=? AND phase='signing_reserved')
+    AND EXISTS(SELECT 1 FROM mcs_auto_attempts WHERE tenant_id=? AND installation_id=? AND device_id=? AND attempt_key=? AND state='reserved')`;
+  const casArgs = [...casG.args, s.tenant, auth.device, request.operation_id,
+    s.tenant, scope.installation, auth.device, attemptKey];
+  const casWrites = [
+    [`UPDATE mcs_auto_operations SET phase='grant_issued',grant_envelope=?,issued_at=?,expires_at=?,grant_sha256=?,revision=revision+1,updated_at=$NOW
+      WHERE tenant_id=? AND device_id=? AND operation_id=? AND phase='signing_reserved' AND $COMMIT`,
+      [grantRaw, now, expiresAt, grantSha, s.tenant, auth.device, request.operation_id]],
+    [`UPDATE mcs_auto_start_requests SET grant_raw=?,response_sha256=? WHERE tenant_id=? AND device_id=? AND request_id=? AND $COMMIT`,
+      [grantRaw, grantSha, s.tenant, auth.device, request.request_id]],
+    [`UPDATE mcs_rollout_assignments SET status='in_progress',current_operation_id=? WHERE rollout_id=? AND tenant_id=? AND installation_id=? AND device_id=? AND profile_sha256=? AND status='assigned' AND $COMMIT`,
+      [request.operation_id, rollout.rollout_id, s.tenant, scope.installation, auth.device, profile.profile_sha256]],
+  ];
+  try {
+    await repo.commit(s.tenant, autoAttemptId(), now, 'start_commit', casGuard, casArgs, casWrites,
+      { auth, audit: { action: 'MCS_AUTO_START_COMMIT', resource: auth.device } });
+  } catch (error) {
+    // 署名済みだが未commit: grantを返さず、signing_reservedのまま残った予約を
+    // released_prestart+slot解放+attempt終端で閉じる(失敗してもreconcilerが拾う)。
+    try {
+      await repo.commit(s.tenant, autoAttemptId(), now, 'start_release',
+        `EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=? AND phase='signing_reserved')`,
+        [s.tenant, auth.device, request.operation_id],
+        [
+          [`UPDATE mcs_auto_operations SET phase='released_prestart',slot_held=0,revision=revision+1,updated_at=$NOW
+            WHERE tenant_id=? AND device_id=? AND operation_id=? AND phase='signing_reserved' AND $COMMIT`,
+            [s.tenant, auth.device, request.operation_id]],
+          slotRelease(s.tenant, scope.environment, request.operation_id),
+          [`UPDATE mcs_auto_attempts SET state='terminal',terminal_at=? WHERE tenant_id=? AND installation_id=? AND device_id=? AND attempt_key=? AND state='reserved' AND $COMMIT`,
+            [now, s.tenant, scope.installation, auth.device, attemptKey]],
+        ], { auth, audit: { action: 'MCS_AUTO_START_RELEASE', resource: auth.device } });
+    } catch { /* reconcilerが未解決予約を回収する */ }
+    throw error;
+  }
+  return envelope;
 }
 
 /** POST /v3/mcs/releases/select: scope/consent/rollout束縛の署名Offerを発行する。 */

@@ -6,7 +6,7 @@ import { digest } from '../src/security.js';
 import { encryptKey, bytes } from '../fleet/crypto.js';
 import { canonical } from '../fleet/support/contracts.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { selectRelease, metadataRelease } from '../fleet/releases/auto/releases.js';
+import { selectRelease, metadataRelease, startRelease } from '../fleet/releases/auto/releases.js';
 import { hashAutoV3, canonicalAuto, validateAutoValue } from '../fleet/releases/auto/contracts.js';
 import { hashReleaseCore, hashReleaseManifest } from '../fleet/releases/contracts.js';
 import { signAutoPayload, verifyAutoEnvelope } from '../fleet/releases/auto/signatures.js';
@@ -34,7 +34,7 @@ async function signing() {
   const spki = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey));
   const kid = await digest(spki);
   return { kid, privateJwk: await crypto.subtle.exportKey('jwk', pair.privateKey),
-    pins: [{ kid, purposes: ['mcs-auto-offer-v3', 'mcs-auto-compatibility-v3'], spki: b64u(spki), not_before: 0, expires_at: 4102444800000 }] };
+    pins: [{ kid, purposes: ['mcs-auto-offer-v3', 'mcs-auto-compatibility-v3', 'mcs-auto-grant-v3', 'mcs-auto-ack-v3'], spki: b64u(spki), not_before: 0, expires_at: 4102444800000 }] };
 }
 
 let CIPHERTEXT;
@@ -45,7 +45,8 @@ function auth(nonce) {
 
 function setup(t) {
   const db = fleetDatabase(); t.after(() => db.close());
-  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql',
+  for (const m of ['0018_releases.sql', '0019_release_apply.sql',
+    '0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql',
     '0023_mcs_auto_policy_admin.sql', '0025_mcs_auto_publication_request.sql', '0026_mcs_auto_rollout_create.sql',
     '0027_mcs_auto_publication_finalize.sql', '0028_mcs_auto_select_requests.sql']) db.sqlite.exec(sql(m));
   const env = fleetEnv(db), repo = new AutoRepository(db, () => NOW, { tenant: TENANT });
@@ -331,4 +332,95 @@ test('metadata: enrollment無し・scope不一致は拒否', async t => {
   const bad = metaReq({ releaseId, scope: { ...SCOPE, device_id: uuid() } });
   await assert.rejects(() => metadataRelease(bad, { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }),
     e => e.status === 403);
+});
+
+// ---- C6 start ----
+async function startFixture(t, opts = {}) {
+  const { x, sign, consentId, releaseId, release } = await fullFixture(t, opts.fixture);
+  const row = x.db.sqlite.prepare("SELECT bytes FROM mcs_auto_publication_assets WHERE publication_id=? AND asset_name='compatibility.json'").get(PUB_ID);
+  const compatPayload = await verifyAutoEnvelope(JSON.parse(row.bytes)[0],
+    { purpose: 'mcs-auto-compatibility-v3', pins: sign.pins, now: NOW, expected: { schema_version: 'mcs.compatibility.v3' } });
+  const compatSha = await hashAutoV3('compatibility', compatPayload);
+  const manifestDigest = await hashReleaseManifest(ATTESTATION);
+  const rolloutBinding = { rollout_id: ROLLOUT_ID, assignment_id: ASSIGNMENT_ID, policy_sha256: x.policySha,
+    cohort_sha256: H3, allocation_epoch: 1, authorization_epoch: 1, stage: 'self', wave_index: 1 };
+  const preflight = { schema_version: 'mcs.prepared-public.v3', local_preflight_id: uuid(), local_backup_evidence_id: uuid(),
+    current_release: refFor(1), target_release: release, profile_sha256: PROFILE.profile_sha256,
+    control_closure_sha256: PROFILE.control_closure_sha256, config_contract_sha256: H2, data_contract_sha256: H3,
+    installed_schema: 1, prepare_nonce: H2, execution_revision: 1, runtime_generation: 1, boot_id: H3,
+    resources_verified: true, observed_at: NOW - 1000, rollout: rolloutBinding };
+  const preflightSha = await hashAutoV3('prepared-public', preflight);
+  const attemptKey = await hashAutoV3('automatic-attempt', { scope: SCOPE, source_target_commit: release.source_commit,
+    profile_sha256: PROFILE.profile_sha256, config_contract_sha256: H2, data_contract_sha256: H3 });
+  const startReq = (over = {}) => ({ schema_version: 'mcs.start-request.v3', request_id: uuid(), request_nonce: H2,
+    operation_id: uuid(), scope: SCOPE, consent_id: consentId, local_consent_epoch: 1, policy_epoch: 1,
+    rollout_epoch: 1, publication_id: PUB_ID, manifest_digest: manifestDigest, compatibility_sha256: compatSha,
+    preflight, preflight_sha256: preflightSha, attempt_key: attemptKey,
+    window: { starts_at: NOW - 60000, ends_at: NOW + 3600000 }, rollout: rolloutBinding, ...over });
+  return { x, sign, consentId, releaseId, release, compatSha, manifestDigest, rolloutBinding, preflight, preflightSha, attemptKey, startReq };
+}
+
+async function grantOf(envelope, sign) {
+  return verifyAutoEnvelope(envelope, { purpose: 'mcs-auto-grant-v3', pins: sign.pins, now: NOW, expected: { schema_version: 'mcs.start-grant.v3' } });
+}
+
+test('start: StartGrantを発行しrequest_idでreplayする', async t => {
+  const f = await startFixture(t);
+  const req = f.startReq();
+  const env = await startRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  const grant = await grantOf(env, f.sign);
+  assert.equal(grant.operation_id, req.operation_id);
+  assert.equal(grant.start_request_id, req.request_id);
+  assert.equal(grant.request_nonce, req.request_nonce);
+  assert.equal(grant.publication_id, PUB_ID);
+  assert.equal(grant.manifest_digest, f.manifestDigest);
+  assert.equal(grant.compatibility_sha256, f.compatSha);
+  assert.equal(grant.attempt_key, f.attemptKey);
+  assert.equal(grant.preflight_sha256, f.preflightSha);
+  assert.equal(grant.target.release_id, f.releaseId);
+  assert.equal(grant.expires_at - grant.issued_at, 30000);
+  assert.ok(grant.issued_at <= grant.not_before && grant.not_before < grant.expires_at);
+  // DB状態: grant_issued + slot保持 + attempt reserved + assignment in_progress
+  const op = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_operations WHERE operation_id=?').get(req.operation_id);
+  assert.equal(op.phase, 'grant_issued'); assert.equal(op.slot_held, 1); assert.equal(op.grant_id, grant.grant_id);
+  assert.equal(f.x.db.sqlite.prepare('SELECT state FROM mcs_auto_attempts WHERE operation_id=?').get(req.operation_id).state, 'reserved');
+  assert.equal(f.x.db.sqlite.prepare('SELECT holder_operation_id FROM mcs_auto_tenant_slots WHERE tenant_id=?').get(TENANT).holder_operation_id, req.operation_id);
+  assert.equal(f.x.db.sqlite.prepare('SELECT status FROM mcs_rollout_assignments WHERE assignment_id=?').get(ASSIGNMENT_ID).status, 'in_progress');
+  // replayは保存済みenvelopeを返す
+  const replay = await startRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  assert.equal(canonical(replay), canonical(env));
+  // 同request_idで異bytesは409
+  await assert.rejects(() => startRelease({ ...req, request_nonce: H3 }, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }),
+    e => e.status === 409 && e.code === 'START_CONFLICT');
+});
+
+test('start: binding違反は409で拒否', async t => {
+  const f = await startFixture(t);
+  const a = f.x.repo, s = S, au = auth(uuid()), n = NOW, sg = f.sign;
+  await assert.rejects(() => startRelease(f.startReq({ manifest_digest: H2 }), { repo: a, s, auth: au, now: n, signing: sg }), e => e.status === 409);
+  await assert.rejects(() => startRelease(f.startReq({ compatibility_sha256: H2 }), { repo: a, s, auth: au, now: n, signing: sg }), e => e.status === 409);
+  await assert.rejects(() => startRelease(f.startReq({ attempt_key: H2 }), { repo: a, s, auth: au, now: n, signing: sg }), e => e.status === 409 && e.code === 'ATTEMPT_MISMATCH');
+  await assert.rejects(() => startRelease(f.startReq({ preflight_sha256: H2 }), { repo: a, s, auth: au, now: n, signing: sg }), e => e.status === 409 && e.code === 'PREFLIGHT_MISMATCH');
+  await assert.rejects(() => startRelease(f.startReq({ window: { starts_at: NOW + 999999, ends_at: NOW + 1999999 } }), { repo: a, s, auth: au, now: n, signing: sg }), e => e.status === 409 && e.code === 'WINDOW_CLOSED');
+  await assert.rejects(() => startRelease(f.startReq({ rollout_epoch: 2 }), { repo: a, s, auth: au, now: n, signing: sg }), e => e.status === 409 && e.code === 'EPOCH_MISMATCH');
+  await assert.rejects(() => startRelease(f.startReq({ consent_id: uuid() }), { repo: a, s, auth: au, now: n, signing: sg }), e => e.status === 409);
+  // 拒否されたrequestは永続化されず、正規requestは発行できる
+  const env = await startRelease(f.startReq(), { repo: a, s, auth: au, now: n, signing: sg });
+  assert.equal((await grantOf(env, sg)).schema_version, 'mcs.start-grant.v3');
+});
+
+test('start: 2件目の並行startはtenant/slot guardで拒否', async t => {
+  const f = await startFixture(t);
+  const req1 = f.startReq();
+  await startRelease(req1, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  // 別operation_id/attempt_keyの2件目: tenant未解決op存在で拒否
+  const req2 = f.startReq({ operation_id: uuid(), request_id: uuid(),
+    preflight: { ...f.preflight, local_preflight_id: uuid() },
+    preflight_sha256: await hashAutoV3('prepared-public', { ...f.preflight, local_preflight_id: uuid() }) });
+  // preflight変更でsha不一致になるため正規の別requestを構成し直す
+  const pf2 = { ...f.preflight, local_preflight_id: uuid(), local_backup_evidence_id: uuid() };
+  const req3 = f.startReq({ operation_id: uuid(), request_id: uuid(), preflight: pf2,
+    preflight_sha256: await hashAutoV3('prepared-public', pf2) });
+  await assert.rejects(() => startRelease(req3, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }),
+    e => e.status === 409);
 });
