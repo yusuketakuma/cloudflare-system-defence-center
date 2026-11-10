@@ -21,7 +21,7 @@ const storedReceipt = (repo, tenant, device, requestId, kind) => repo.one(tenant
 
 const replay = (row, compatible) => { compatible(row); return JSON.parse(row.response_raw); };
 
-async function derivedUuid(kind, value) {
+export async function derivedUuid(kind, value) {
   const h = (await hashAutoV3(kind, value)).slice(0, 32).split('');
   h[12] = '4'; h[16] = '89ab'[parseInt(h[16], 16) & 3];
   return `${h.slice(0, 8).join('')}-${h.slice(8, 12).join('')}-${h.slice(12, 16).join('')}-${h.slice(16, 20).join('')}-${h.slice(20, 32).join('')}`;

@@ -51,7 +51,7 @@ function auth(nonce) {
 
 async function seedPolicy(t, { expires = NOW + 86400000 } = {}) {
   const policy = { schema_version: 'mcs.rollout-policy.v3', policy_id: uuid(), policy_revision: 1, expires_at: expires };
-  const sha = await digest(canonical(policy));
+  const sha = await hashAutoV3('rollout-policy', policy);
   t.db.sqlite.prepare(`INSERT INTO mcs_auto_policy_versions(policy_id,policy_revision,policy_raw,policy_sha256,approved_actor_ref,approval_receipt_sha256,valid_from,valid_until,active)
     VALUES(?,1,?,?,?,?,?,NULL,1)`).run(policy.policy_id, canonical(policy), sha, H, H, NOW - 1);
   return { policy, sha };

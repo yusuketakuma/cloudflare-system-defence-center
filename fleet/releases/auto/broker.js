@@ -3,6 +3,7 @@ import { boundary, scope, response, verifyDevice } from '../../crypto.js';
 import { resolveDeviceScope } from '../../tenancy.js';
 import { AutoRepository } from './repository.js';
 import { issueConsentPreview, confirmConsent, revokeConsent, proposeEnrollment } from './consent.js';
+import { previewPolicy, actionPolicy } from './admin.js';
 import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
 
 // CEN03: v3 auto routeは全flag既定OFF。MCS_AUTO_ENABLEDがdevice面、
@@ -56,7 +57,12 @@ export function createAutoBroker(clock = () => Date.now(), { observer = createPl
   } };
 }
 
-const ADMIN_ROUTES = { '/admin/v3/mcs/enrollments/propose': proposeEnrollment };
+const ADMIN_ROUTES = {
+  '/admin/v3/mcs/enrollments/propose': proposeEnrollment,
+  '/admin/v3/mcs/policies/preview': previewPolicy,
+  '/admin/v3/mcs/policies/approve': actionPolicy,
+  '/admin/v3/mcs/policies/revoke': actionPolicy,
+};
 
 /** Console admin mutation面。identityはaccessIdentity+verifyCSRF済みの{issuer,subject,expiresAt,csrfExpiresAt}。 */
 export async function autoAdminMutation(path, body, env, s, repo, admin, id, now) {
