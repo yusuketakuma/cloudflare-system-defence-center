@@ -54,6 +54,26 @@ test('ENC01 input guards: byte/depth/node/数値/重複key/未知fieldを拒否'
   fixed(() => parseAutoInput(deep, { definition: 'Offer' }));
 });
 
+test('R10: FileIdentity.inodeは0を拒否しUInt64境界を保持、入れ子DTOにもsemantic適用', () => {
+  const fx = fixtures.find(f => f.definition === 'FileIdentity').data;
+  const parse = (inode, wrap = false) => {
+    const identity = { ...fx, inode };
+    const doc = wrap
+      ? { logical_id: 'release-owner.json', identity, sha256: 'a'.repeat(64) }
+      : identity;
+    return parseAutoInput(JSON.stringify(doc), { definition: wrap ? 'PrivateFileWitness' : 'FileIdentity' });
+  };
+  parse('1');
+  parse('18446744073709551615'); // 2^64-1
+  parse('18446744073709551614'); // positive fixture値
+  for (const bad of ['0', '18446744073709551616', '00', '-1']) {
+    fixed(() => parse(bad), bad);
+    fixed(() => parse(bad, true), `${bad} nested`);
+  }
+  parse('1', true);
+  parse('18446744073709551615', true);
+});
+
 test('hashAutoV3: domain分離canonical hashが仕様式と一致する', async () => {
   const value = { b: [1, 'x'], a: null };
   const expected = await digest('MCS-AUTO-v3\nprobe\n' + canonical(value));

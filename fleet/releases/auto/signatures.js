@@ -71,7 +71,8 @@ function pin(keys, kid, purpose, payload, now, allowExpired) {
     check(Array.isArray(key.purposes) && key.purposes.length > 0 && key.purposes.length <= AUTO_PURPOSES.length
       && new Set(key.purposes).size === key.purposes.length && key.purposes.every(p => AUTO_PURPOSES.includes(p)));
     check(Number.isSafeInteger(key.not_before) && key.not_before >= 0 && Number.isSafeInteger(key.expires_at) && key.expires_at > key.not_before);
-    decode(key.spki, 2048);
+    // R9: 未選択pinもDER/OID/modulus/exponentの構造検査を全件へ適用する(MCS側とparity)。
+    rsaJWK(decode(key.spki, 2048));
   }
   const selected = keys.find(key => key.kid === kid);
   check(selected && selected.purposes.includes(purpose));

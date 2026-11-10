@@ -138,8 +138,9 @@ function semanticPure(definition, v) {
       return;
     }
     case 'MaintenanceWindow': check(v.start_minute < v.end_minute); return; // SEM11の窓順序
-    case 'FileIdentity': // SEM16のUInt64範囲
+    case 'FileIdentity': // SEM16のUInt64範囲とinode非零(ENC02)
       for (const k of ['device', 'inode', 'mtime_ns', 'ctime_ns']) check(BigInt(v[k]) <= UINT64_MAX);
+      check(v.inode !== '0');
       return;
   }
   // SEM11: windows配列内のweekday一意とstart<end(StandingConsent/ConsentPreview/EnrollmentProposalRequest)。
@@ -149,6 +150,45 @@ function semanticPure(definition, v) {
       check(!days.has(w.weekday)); days.add(w.weekday);
       check(w.start_minute < w.end_minute);
     }
+  }
+}
+
+// context非依存semanticを持つdef。$refで入れ子になるdef(PrivateFileWitness内の
+// FileIdentity、ConsentConfirmRequest/OwnerState内のStandingConsent等)にも同じ検査を
+// 再帰適用する。適用はmatchNode通過時のみで、combinator循環は(node,value)対で打ち切る。
+const SEMANTIC_DEFS = new Set(['Offer', 'StartGrant', 'Outcome', 'FileIdentity', 'MaintenanceWindow',
+  'StandingConsent', 'ConsentPreview', 'EnrollmentProposalRequest']);
+
+function semanticDeep(node, v, seen = new Map()) {
+  if (node === null || typeof node !== 'object' || v === null || typeof v !== 'object') return;
+  let vs = seen.get(node);
+  if (vs !== undefined && vs.has(v)) return;
+  if (vs === undefined) { vs = new Set(); seen.set(node, vs); }
+  vs.add(v);
+  if (node.$ref !== undefined) {
+    const name = node.$ref.slice(node.$ref.lastIndexOf('/') + 1);
+    if (!Object.hasOwn(DEFS, name)) return;
+    const d = DEFS[name];
+    if (SEMANTIC_DEFS.has(name) && matchNode(d, v)) semanticPure(name, v);
+    semanticDeep(d, v, seen);
+    return;
+  }
+  const props = node.properties;
+  if (props !== null && typeof props === 'object' && !Array.isArray(v)) {
+    for (const [k, sub] of Object.entries(props)) if (Object.hasOwn(v, k)) semanticDeep(sub, v[k], seen);
+  }
+  if (Array.isArray(v)) {
+    const items = node.items, prefix = node.prefixItems;
+    if (Array.isArray(prefix)) {
+      prefix.forEach((sub, i) => { if (i < v.length) semanticDeep(sub, v[i], seen); });
+      if (items !== null && typeof items === 'object') for (const x of v.slice(prefix.length)) semanticDeep(items, x, seen);
+    } else if (items !== null && typeof items === 'object') {
+      for (const x of v) semanticDeep(items, x, seen);
+    }
+  }
+  for (const key of ['allOf', 'anyOf', 'oneOf']) {
+    const branches = node[key];
+    if (Array.isArray(branches)) for (const sub of branches) semanticDeep(sub, v, seen);
   }
 }
 
@@ -165,6 +205,7 @@ export function validateAutoValue(value, { definition } = {}) {
   scanValue(value, 0, nodes);
   check(matchNode(autoDefinition(o.definition), value), 'CONTRACT_INVALID');
   semanticPure(o.definition, value);
+  semanticDeep(autoDefinition(o.definition), value);
   return value;
 }
 

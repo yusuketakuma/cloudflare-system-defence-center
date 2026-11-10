@@ -35,3 +35,32 @@ test('interop fixture: expected不一致・purpose違い・署名改竄を拒否
     purpose: vector.purpose, pins: vector.pins, expected: vector.expected, now: vector.now_ms,
   }));
 });
+
+// R9: 選択されないpinもSPKIのDER/OID/modulus/exponent構造検査を全件へ適用する。
+const b64u = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const unb64u = s => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+
+test('R9: 未選択pinのSPKI構造不正・不正サイズを設定全体で拒否', async () => {
+  const vector = fixture.vectors[0];
+  const good = vector.pins[0];
+  const raw = unb64u(good.spki);
+  // 末尾byte反転でexponentを壊す(構造は残るがrsaJWKのexponent検査で拒否)
+  const flipped = raw.slice();
+  flipped[flipped.length - 1] ^= 0x01;
+  const corruptPins = [
+    { ...good, kid: 'f'.repeat(64), spki: b64u(flipped) },
+    { ...good, kid: 'e'.repeat(64), spki: b64u(raw.slice(0, 96)) }, // DER途中切断
+    { ...good, kid: 'd'.repeat(64), spki: b64u(new Uint8Array(16)) }, // 短小blob
+  ];
+  for (const bad of corruptPins) {
+    await assert.rejects(verifyAutoEnvelope(vector.envelope, {
+      purpose: vector.purpose, pins: [good, bad], expected: vector.expected, now: vector.now_ms,
+    }), undefined, `corrupt pin ${bad.kid.slice(0, 8)}`);
+  }
+  // 正常な第2pin併存は引き続き検証できる(kid重複のみ拒否)
+  const second = { ...good, kid: 'c'.repeat(64) };
+  const payload = await verifyAutoEnvelope(vector.envelope, {
+    purpose: vector.purpose, pins: [good, second], expected: vector.expected, now: vector.now_ms,
+  });
+  assert.ok(payload !== null);
+});
