@@ -46,7 +46,7 @@ async function tenantRankDigest(key, rolloutId, tenant) {
   return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function activePolicy(repo, rollout, now) {
+export async function activePolicy(repo, rollout, now) {
   const row = await policyVersion(repo, rollout.rollout_policy_id, rollout.rollout_policy_revision);
   check(row && row.active === 1 && row.policy_sha256 === rollout.rollout_policy_sha256, 409, 'POLICY_MISMATCH');
   const policy = validateAutoValue(JSON.parse(row.policy_raw), { definition: 'RolloutPolicy' });
@@ -313,7 +313,8 @@ export async function planStageTargets(repo, rolloutId, stage) {
   }
   const tenantOrder = tenants.filter(t => targetTenants.has(t.tenant_id)).sort((a, b) => a.rank - b.rank);
   const maxWave = policy.max_wave_tenants ?? 10;
-  const waveByTenant = new Map(tenantOrder.map((t, i) => [t.tenant_id, Math.floor(i / maxWave)]));
+  // 契約RolloutBinding.wave_indexはPositive(>=1)のため1-basedで採番する。
+  const waveByTenant = new Map(tenantOrder.map((t, i) => [t.tenant_id, Math.floor(i / maxWave) + 1]));
   const out = [];
   for (const t of tenantOrder) {
     const list = byTenant.get(t.tenant_id) ?? [];

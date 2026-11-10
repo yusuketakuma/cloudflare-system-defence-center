@@ -210,11 +210,11 @@ test('planStageTargets: stage別対象集合・canary順・wave_indexを凍結�
   const nonPilotByRank = ['tenant-b', 'tenant-c'].sort((a, b) => ranks.get(a) - ranks.get(b));
   // selfはcustomer cohortを使わない
   assert.deepEqual(await planStageTargets(x.repo, ROLLOUT_ID, 'self'), { stage: 'self', tenants: [], devices: [] });
-  // pilot: pilot tenantのみ、wave_index=0、canary先頭
+  // pilot: pilot tenantのみ、wave_index=1(契約Positiveの1-based)、canary先頭
   const pilot = await planStageTargets(x.repo, ROLLOUT_ID, 'pilot');
   assert.deepEqual(pilot.tenants.map(t => t.tenant_id), [TENANT_A]);
   assert.equal(pilot.devices.length, 2);
-  assert.ok(pilot.devices.every(d => d.tenant_id === TENANT_A && d.wave_index === 0));
+  assert.ok(pilot.devices.every(d => d.tenant_id === TENANT_A && d.wave_index === 1));
   assert.equal(pilot.devices.filter(d => d.canary).length, 1); // 同profileのcanaryは1台
   assert.ok(pilot.devices[0].canary);
   // pct10: cap=max(1,ceil(3/10)=1)=1 → pilotのみ
@@ -223,12 +223,12 @@ test('planStageTargets: stage別対象集合・canary順・wave_indexを凍結�
   // pct50: cap=max(1,ceil(3/2)=2)=2 → pilot+非pilot上位1
   const pct50 = await planStageTargets(x.repo, ROLLOUT_ID, 'pct50');
   assert.deepEqual(pct50.tenants.map(t => t.tenant_id).sort(), [TENANT_A, nonPilotByRank[0]].sort());
-  // general: N=3全員、max_wave_tenants=2 → waveは{0,0,1}
+  // general: N=3全員、max_wave_tenants=2 → waveは{1,1,2}
   const gen = await planStageTargets(x.repo, ROLLOUT_ID, 'general');
   assert.equal(gen.tenants.length, 3);
   const waveOf = new Map(gen.tenants.map(t => [t.tenant_id, t.wave_index]));
   const waves = [...new Set(gen.tenants.map(t => t.wave_index))].sort();
-  assert.deepEqual(waves, [0, 1]);
+  assert.deepEqual(waves, [1, 2]);
   assert.ok(gen.devices.every(d => d.wave_index === waveOf.get(d.tenant_id)));
   // 未sealは拒否: 対象0件createはcohort_sha256=nullのdraftになる
   const x2 = setup(t);
