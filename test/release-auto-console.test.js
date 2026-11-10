@@ -127,11 +127,11 @@ test('console: operator_owner以外・grant欠落/失効・CSRF不正・flag OFF
 // 非operator_ownerの入口拒否を確認する。
 const PROFILE = { profile_id: 'auto-mini', profile_sha256: H, runtime_mode: 'standalone', os: 'macos', cpu: 'arm64', python: [3, 14], control_closure_sha256: H };
 
-function seedAutoEnrollment(db, device) {
+function seedAutoEnrollment(db, { tenant = 'self', installation = 'self', device, realm = REALM }) {
   db.sqlite.prepare(`INSERT INTO mcs_auto_enrollments(tenant_id,installation_id,device_id,realm_epoch,product,trust_domain,environment,stream_id,
     consent_id,consent_sha256,consent_raw,profile_sha256,profile_raw,local_consent_epoch,central_policy_epoch,state,qualification_id,qualification_sha256,pilot_opt_in,enrollment_revision,expires_at,updated_at)
-    VALUES('self','self',?,?,'hermes-mcs','td','synthetic','st',NULL,NULL,NULL,?,?,1,1,'pending',NULL,NULL,0,1,NULL,?)`)
-    .run(device, REALM, PROFILE.profile_sha256, canonical(PROFILE), NOW);
+    VALUES(?,?,?,?, 'hermes-mcs','td','synthetic','st',NULL,NULL,NULL,?,?,1,1,'pending',NULL,NULL,0,1,NULL,?)`)
+    .run(tenant, installation, device, realm, PROFILE.profile_sha256, canonical(PROFILE), NOW);
 }
 
 async function seedAutoPolicy(db) {
@@ -161,7 +161,7 @@ test('console: enrollments/proposeがHTTP経路で受理され、非operator_own
   const scopeX = { product: 'hermes-mcs', tenant: 'self', installation: 'self',
     device_id: deviceX, realm_epoch: REALM, environment: 'synthetic', stream_id: 'st' };
   x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'self','synthetic','X','active',?)").run(deviceX, NOW);
-  seedAutoEnrollment(x.db, deviceX);
+  seedAutoEnrollment(x.db, { device: deviceX });
   const { policy, sha } = await seedAutoPolicy(x.db);
   // operator_ownerはself Console経路でproposeを完遂できる(経路受入)
   const ok = await x.post('/admin/v3/mcs/enrollments/propose', proposalReq(scopeX, { policy, sha }));
@@ -172,9 +172,74 @@ test('console: enrollments/proposeがHTTP経路で受理され、非operator_own
   const denied = await setup(t, { role: 'tenant_admin' });
   const deviceY = uuid();
   denied.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'self','synthetic','Y','active',?)").run(deviceY, NOW);
-  seedAutoEnrollment(denied.db, deviceY);
+  seedAutoEnrollment(denied.db, { device: deviceY });
   const yScope = { ...scopeX, device_id: deviceY };
   const res = await denied.post('/admin/v3/mcs/enrollments/propose', proposalReq(yScope, { policy, sha }));
   assert.equal(res.status, 403);
   assert.equal(denied.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals').get().c, 0);
+});
+
+// R27/r42: 実customer Console HTTP経路(/tenants/<tenant>/<installation>/admin/v3/mcs/)
+// でのpropose受入を検証する。self root経路はaccessIdentityがoperator_ownerを必須とし
+// operator_ownerはadminScopeGuardのself特例でdevice grantを経由しないため、
+// device限定grantのX成功/Y拒否はcustomer経路でのみ観測できる。
+// customerConsoleはscope解決→role('fleet.manage')入口(resourceAlias 'd')→
+// autoAdminMutation dispatchを通り、operator_owner bypassはself tenant限定のため
+// customer tenantではdevice scope grantが実効的な認可境界になる。
+const CTENANT = 'tenant-a', CINSTALL = 'installation-a', CSUBJECT = 'synthetic-admin';
+
+async function customerSetup(t) {
+  const db = fleetDatabase(); t.after(() => db.close());
+  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql']) db.sqlite.exec(sql(m));
+  db.sqlite.prepare('UPDATE realm_settings SET initialized=1,quarantine=0,realm_epoch=?').run(REALM);
+  const env = { ...fleetEnv(db), REALM_EPOCH: REALM, CUSTOMER_ENABLED: 'true',
+    MCS_AUTO_ENABLED: 'true', MCS_AUTO_ENROLLMENT_ENABLED: 'true', SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true' };
+  db.sqlite.prepare("INSERT INTO tenants VALUES('tenant-a')").run();
+  db.sqlite.prepare("INSERT INTO installations VALUES('tenant-a','installation-a','synthetic','Synthetic installation')").run();
+  db.sqlite.prepare(`INSERT INTO tenant_contracts(tenant_id,state,consent_revision,consent_scope,consented_at,consent_expires_at,administrator_ref,maintenance_ref,notification_ref,incident_ref,stop_ref,return_delete_ref,backup_ref,monthly_cost_limit_minor,created_at,updated_at)
+    VALUES('tenant-a','active','synthetic-consent','versions-process-public-inventory-v1',?,?,'synthetic-admin-ref','synthetic-maintenance-ref','synthetic-notification-ref','synthetic-incident-ref','synthetic-stop-ref','synthetic-return-ref','synthetic-backup-ref',0,?,?)`)
+    .run(NOW - 1, NOW + 86400000, NOW, NOW);
+  db.sqlite.prepare("INSERT INTO admin_memberships VALUES('tenant-a',?,'synthetic-admin','tenant_admin',1)").run(env.ACCESS_ISSUER);
+  const jwt = await accessFixture(env);
+  const worker = createConsole(() => NOW, jwt.fetcher);
+  const csrf = await csrfToken(env, { issuer: env.ACCESS_ISSUER, subject: CSUBJECT }, NOW);
+  const post = async (path, body) => worker.fetch(new Request(`https://console.invalid/tenants/${CTENANT}/${CINSTALL}${path}`, {
+    method: 'POST',
+    headers: { 'cf-access-jwt-assertion': await jwt.token({ sub: CSUBJECT }), origin: 'https://console.invalid', 'content-type': 'application/json' },
+    body: JSON.stringify({ ...body, csrf }),
+  }), env);
+  return { db, env, jwt, worker, post };
+}
+
+function seedDeviceGrant(db, env, device) {
+  db.sqlite.prepare(`INSERT INTO admin_scope_grants(tenant_id,grant_id,issuer,subject,installation_id,environment,scope_kind,device_id,permission,policy_epoch,realm_epoch,not_before,expires_at,created_at)
+    VALUES('tenant-a',?,?,'synthetic-admin','installation-a','synthetic','device',?,'fleet.manage',1,?,?,?,?)`)
+    .run(uuid(), env.ACCESS_ISSUER, device, REALM, NOW - 1, NOW + 86400000, NOW);
+}
+
+test('customer console: device限定grantでX成功/Y拒否が実customer経路で観測できる', async t => {
+  const x = await customerSetup(t);
+  const deviceX = uuid(), deviceY = uuid();
+  // one_active_device制約のためactiveはXのみ、Yはpending(guardはstateを見ない)
+  x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('tenant-a',?,'installation-a','synthetic','X','active',?)").run(deviceX, NOW);
+  x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('tenant-a',?,'installation-a','synthetic','Y','pending',?)").run(deviceY, NOW);
+  // 両deviceにpending enrollmentをseedし、grantはXのみ → Y拒否はgrant起因と特定できる
+  seedAutoEnrollment(x.db, { tenant: CTENANT, installation: CINSTALL, device: deviceX });
+  seedAutoEnrollment(x.db, { tenant: CTENANT, installation: CINSTALL, device: deviceY });
+  seedDeviceGrant(x.db, x.env, deviceX);
+  const { policy, sha } = await seedAutoPolicy(x.db);
+  const scopeX = { product: 'hermes-mcs', tenant: CTENANT, installation: CINSTALL,
+    device_id: deviceX, realm_epoch: REALM, environment: 'synthetic', stream_id: 'st' };
+  // X: device限定fleet.manage grant保有 → customer経路でpropose成功
+  const ok = await x.post('/admin/v3/mcs/enrollments/propose', proposalReq(scopeX, { policy, sha }));
+  assert.equal(ok.status, 200);
+  assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals WHERE tenant_id='tenant-a'").get().c, 1);
+  assert.equal(x.db.sqlite.prepare('SELECT enrollment_revision r FROM mcs_auto_enrollments WHERE device_id=?').get(deviceX).r, 2);
+  // Y: enrollment/deviceは存在するがdevice限定grant対象外 → 入口roleはX行で通過後、
+  // handler層lookupMembership(device=Y)が拒否。proposal・revision更新は残らない
+  const ng = await x.post('/admin/v3/mcs/enrollments/propose',
+    proposalReq({ ...scopeX, device_id: deviceY }, { policy, sha }));
+  assert.equal(ng.status, 403);
+  assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals WHERE tenant_id='tenant-a'").get().c, 1);
+  assert.equal(x.db.sqlite.prepare('SELECT enrollment_revision r FROM mcs_auto_enrollments WHERE device_id=?').get(deviceY).r, 1);
 });
