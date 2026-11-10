@@ -16,7 +16,7 @@ const REALM = 'realm-console-v3';
 const POLICY_ID = crypto.randomUUID();
 const uuid = () => crypto.randomUUID();
 const STAGES = ['self', 'pilot', 'pct10', 'pct50', 'general']
-  .map((stage, i) => ({ stage, cumulative_basis_points: [100, 500, 1000, 5000, 10000][i], soak_ms: 3600000, min_new_verified: 0, requires_manual_advance: i < 4 }));
+  .map((stage, i) => ({ stage, cumulative_basis_points: [0, 0, 1000, 5000, 10000][i], soak_ms: 3600000, min_new_verified: 0, requires_manual_advance: i < 4 }));
 
 function rolloutPolicy(revision = 1) {
   return {

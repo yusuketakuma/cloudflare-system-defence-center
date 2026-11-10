@@ -15,7 +15,7 @@ const fixed = (fn, ...args) => assert.throws(fn, e => typeof e?.status === 'numb
 
 // context非依存semanticを実装済みのdefinition。残りは機能module側の照合待ち。
 const SEMANTIC_COVERED = new Set(['Offer', 'StartGrant', 'Outcome', 'FileIdentity', 'MaintenanceWindow',
-  'StandingConsent', 'ConsentPreview', 'EnrollmentProposalRequest']);
+  'RolloutPolicy', 'StandingConsent', 'ConsentPreview', 'EnrollmentProposalRequest']);
 
 test('positive fixtures: 全exampleがdefinitionへ適合しcanonical往復が一致する', () => {
   assert.ok(fixtures.length >= 15);
@@ -66,12 +66,41 @@ test('R10: FileIdentity.inodeは0を拒否しUInt64境界を保持、入れ子DT
   parse('1');
   parse('18446744073709551615'); // 2^64-1
   parse('18446744073709551614'); // positive fixture値
-  for (const bad of ['0', '18446744073709551616', '00', '-1']) {
+  for (const bad of ['0', '18446744073709551616', '00', '-1', '0\n', '1\n', ' 1', '1 ', '1\t']) {
     fixed(() => parse(bad), bad);
     fixed(() => parse(bad, true), `${bad} nested`);
   }
+  // inode以外のUInt64Decimal項目(device等)も同じ型経路で末尾LFを拒否する
+  fixed(() => parseAutoInput(JSON.stringify({ ...fx, device: '1\n' }), { definition: 'FileIdentity' }));
   parse('1', true);
   parse('18446744073709551615', true);
+});
+
+test('R21: RolloutPolicyのstage順序/bp/health関係/時刻を直接・入れ子で拒否', () => {
+  const fx = fixtures.find(f => f.definition === 'RolloutPolicy').data;
+  const parse = (over, wrap = false) => {
+    const policy = { ...fx, ...over };
+    const doc = wrap
+      ? { schema_version: 'mcs.policy-preview-request.v3', request_id: '10000000-0000-4000-8000-000000000099',
+          request_nonce: 'a'.repeat(64), action: 'approve', policy, expected_policy_revision: 0 }
+      : policy;
+    return parseAutoInput(JSON.stringify(doc), { definition: wrap ? 'PolicyPreviewRequest' : 'RolloutPolicy' });
+  };
+  parse({});
+  parse({}, true);
+  const bad = [
+    { stages: [...fx.stages].reverse() },
+    { stages: [fx.stages[0], fx.stages[0], ...fx.stages.slice(2)] },
+    { stages: fx.stages.slice(0, 4) },
+    { stages: fx.stages.map((s, i) => i === 2 ? { ...s, cumulative_basis_points: 999 } : s) },
+    { max_health_gap_ms: fx.health_interval_ms - 1, max_health_observation_age_ms: 200000 },
+    { max_health_gap_ms: 700000, max_health_observation_age_ms: 800000 },
+    { issued_at: fx.expires_at },
+  ];
+  for (const over of bad) {
+    fixed(() => parse(over), JSON.stringify(over).slice(0, 80));
+    fixed(() => parse(over, true), `nested ${JSON.stringify(over).slice(0, 60)}`);
+  }
 });
 
 test('hashAutoV3: domain分離canonical hashが仕様式と一致する', async () => {

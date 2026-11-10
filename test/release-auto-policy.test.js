@@ -16,7 +16,7 @@ const uuid = () => crypto.randomUUID();
 const ENV = { REALM_EPOCH: 'realm-policy-test' };
 const admin = { issuer: 'https://synthetic.cloudflareaccess.com', subject: 'tenant-admin-1', expiresAt: NOW + 60000, csrfExpiresAt: NOW + 60000 };
 const STAGES = ['self', 'pilot', 'pct10', 'pct50', 'general']
-  .map((stage, i) => ({ stage, cumulative_basis_points: [100, 500, 1000, 5000, 10000][i], soak_ms: 3600000, min_new_verified: 0, requires_manual_advance: i < 4 }));
+  .map((stage, i) => ({ stage, cumulative_basis_points: [0, 0, 1000, 5000, 10000][i], soak_ms: 3600000, min_new_verified: 0, requires_manual_advance: i < 4 }));
 
 function rolloutPolicy(revision = 1, over = {}) {
   return {
@@ -106,6 +106,27 @@ test('policy admin R5: tenant_admin・grant失効・非self tenantを拒否', as
   // 非self tenantは入口で拒否
   const customer = { tenant: 'tenant-a', installation: 'inst-a', environment: 'synthetic' };
   await assert.rejects(previewPolicy(previewReq(policy), { repo: x.repo, s: customer, admin, now: NOW, env: ENV }), e => e.status === 403);
+});
+
+test('policy admin R21: RolloutPolicy semantic違反をpreviewで拒否し永続化しない', async t => {
+  const x = setup(t);
+  const base = rolloutPolicy(1);
+  const cases = {
+    stage_reorder: { stages: [...base.stages].reverse() },
+    stage_dup: { stages: [base.stages[0], base.stages[0], ...base.stages.slice(2)] },
+    stage_missing: { stages: base.stages.slice(0, 4) },
+    bp_mismatch: { stages: base.stages.map((s, i) => i === 2 ? { ...s, cumulative_basis_points: 999 } : s) },
+    gap_lt_interval: { max_health_gap_ms: 30000 },
+    freshness_gt_gap: { max_health_observation_age_ms: 200000 },
+    time_reversed: { issued_at: NOW + 90000000 },
+  };
+  for (const [name, over] of Object.entries(cases)) {
+    await assert.rejects(previewPolicy(previewReq(rolloutPolicy(1, over)), { repo: x.repo, s: S, admin, now: NOW, env: ENV }),
+      e => e.status === 422, name);
+  }
+  // 正規policyは受理される
+  await previewPolicy(previewReq(base), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_policy_previews').get().c, 1);
 });
 
 test('policy admin R7: grant期限を跨ぐcommitをcommit guardが拒否', async t => {

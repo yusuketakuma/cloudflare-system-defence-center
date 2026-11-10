@@ -52,6 +52,9 @@ function matchNode(d, v) {
   if (d.$ref !== undefined) {
     const name = d.$ref.slice(d.$ref.lastIndexOf('/') + 1);
     check(Object.hasOwn(DEFS, name));
+    // UInt64Decimalは末尾改行等を含まない厳密な10進数字列のみ受理する
+    // (Python側re.searchの$は末尾LF直前にも一致するため、型契約の共通経路で閉じる)。
+    if (name === 'UInt64Decimal' && (typeof v !== 'string' || /[^0-9]/.test(v))) return false;
     return matchNode(DEFS[name], v);
   }
   if (Array.isArray(d.allOf) && !d.allOf.every(x => matchNode(x, v))) return false;
@@ -138,9 +141,18 @@ function semanticPure(definition, v) {
       return;
     }
     case 'MaintenanceWindow': check(v.start_minute < v.end_minute); return; // SEM11の窓順序
+    case 'RolloutPolicy': { // 03_CONTRACTS §7: stage厳密順序/bp/health関係/時刻
+      const ORDER = ['self', 'pilot', 'pct10', 'pct50', 'general'];
+      const BPS = [0, 0, 1000, 5000, 10000];
+      v.stages.forEach((s, i) => check(s.stage === ORDER[i] && s.cumulative_basis_points === BPS[i]));
+      check(v.max_health_gap_ms >= v.health_interval_ms
+        && v.max_health_observation_age_ms <= v.max_health_gap_ms
+        && v.issued_at < v.expires_at);
+      return;
+    }
     case 'FileIdentity': // SEM16のUInt64範囲とinode非零(ENC02)
       for (const k of ['device', 'inode', 'mtime_ns', 'ctime_ns']) check(BigInt(v[k]) <= UINT64_MAX);
-      check(v.inode !== '0');
+      check(BigInt(v.inode) !== 0n);
       return;
   }
   // SEM11: windows配列内のweekday一意とstart<end(StandingConsent/ConsentPreview/EnrollmentProposalRequest)。
@@ -157,7 +169,7 @@ function semanticPure(definition, v) {
 // FileIdentity、ConsentConfirmRequest/OwnerState内のStandingConsent等)にも同じ検査を
 // 再帰適用する。適用はmatchNode通過時のみで、combinator循環は(node,value)対で打ち切る。
 const SEMANTIC_DEFS = new Set(['Offer', 'StartGrant', 'Outcome', 'FileIdentity', 'MaintenanceWindow',
-  'StandingConsent', 'ConsentPreview', 'EnrollmentProposalRequest']);
+  'RolloutPolicy', 'StandingConsent', 'ConsentPreview', 'EnrollmentProposalRequest']);
 
 function semanticDeep(node, v, seen = new Map()) {
   if (node === null || typeof node !== 'object' || v === null || typeof v !== 'object') return;
