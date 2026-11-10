@@ -9,26 +9,33 @@ export class AutoRepository extends FleetRepository {}
 // 過去commit行を$COMMITの根拠にしない。
 export const autoAttemptId = () => crypto.randomUUID();
 
-// 旧familyの未解決device operation。state集合は各migrationのCHECKと一致。
+// 旧familyの未解決device operation。support/restartはstate集合、release_apply/support_configは
+// 正本のslot_held=1(各unique indexと同じ未解決定義)に未解決stateを併記する。
+// autoはslot_held=1または未解決phase。integrity holdはdevice単位で常に未解決扱い。
 // 新しいdevice変更familyを追加したらここへ足し、旧family側guardにもmcs_auto_operationsを含める(C6)。
 export const AUTO_UNRESOLVED_PHASES = ['signing_reserved', 'grant_issued', 'started', 'reported', 'unknown'];
 const UNRESOLVED_FAMILIES = [
-  ['support_operations', "('proposed','approved','queued','locally_admitted','grant_consumed','running','unknown')"],
-  ['release_apply_operations', "('proposed','approved','queued','locally_admitted','grant_consumed','running','unknown')"],
-  ['support_restart_operations', "('proposed','approved','queued','locally_admitted','grant_consumed','running','unknown')"],
-  ['support_config_operations', "('applying','applied','unknown','restore_pending','restore_unknown','restore_conflict')"],
+  ['support_operations', "state IN ('proposed','approved','queued','locally_admitted','grant_consumed','running','unknown')"],
+  ['release_apply_operations', "slot_held=1 OR state IN ('proposed','approved','queued','locally_admitted','grant_consumed','running','unknown')"],
+  ['support_restart_operations', "state IN ('proposed','approved','queued','locally_admitted','grant_consumed','running','unknown')"],
+  ['support_config_operations', "slot_held=1 OR state IN ('proposed','approved','queued','locally_admitted','grant_consumed','applying','applied','unknown','restore_pending','restore_unknown','restore_conflict')"],
 ];
+const INTEGRITY_HOLDS = ['support_config_integrity_holds', 'release_apply_integrity_holds'];
 
-// auto START予約用: 全旧familyとauto自身の未解決operationが無いことを同一commit guardで要求する。
+// auto START予約用: 全旧familyとauto自身の未解決operation/holdが無いことを同一commit guardで要求する。
 // 戻り値はcommit()のguard引数へそのまま渡せる {sql,args}。tenant/deviceは呼出側で束縛する。
 export function deviceConflictGuard(tenant, device) {
   const sql = [];
   const args = [];
-  for (const [table, states] of UNRESOLVED_FAMILIES) {
-    sql.push(`NOT EXISTS(SELECT 1 FROM ${table} WHERE tenant_id=? AND device_id=? AND state IN ${states})`);
+  for (const [table, where] of UNRESOLVED_FAMILIES) {
+    sql.push(`NOT EXISTS(SELECT 1 FROM ${table} WHERE tenant_id=? AND device_id=? AND (${where}))`);
     args.push(tenant, device);
   }
-  sql.push(`NOT EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND phase IN (${AUTO_UNRESOLVED_PHASES.map(p => `'${p}'`).join(',')}))`);
+  for (const table of INTEGRITY_HOLDS) {
+    sql.push(`NOT EXISTS(SELECT 1 FROM ${table} WHERE tenant_id=? AND device_id=?)`);
+    args.push(tenant, device);
+  }
+  sql.push(`NOT EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND (slot_held=1 OR phase IN (${AUTO_UNRESOLVED_PHASES.map(p => `'${p}'`).join(',')})))`);
   args.push(tenant, device);
   return { sql: sql.join(' AND '), args };
 }

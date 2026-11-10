@@ -42,10 +42,10 @@ test('deviceConflictGuard: auto未解決と旧family未解決を両方向で拒�
   const g = deviceConflictGuard('self', 'dev-1');
   const okSql = `SELECT (${g.sql}) AS permitted`;
   assert.equal(db.sqlite.prepare(okSql).get(...g.args).permitted, 1);
-  // auto未解決phaseは拒否、終端phaseは許可
+  // auto未解決phaseは拒否、終端phase+slot解放は許可
   insert(db, 'mcs_auto_operations', opRow({ phase: 'started' }));
   assert.equal(db.sqlite.prepare(okSql).get(...g.args).permitted, 0);
-  db.sqlite.prepare("UPDATE mcs_auto_operations SET phase='verified'").run();
+  db.sqlite.prepare("UPDATE mcs_auto_operations SET phase='verified',slot_held=0").run();
   assert.equal(db.sqlite.prepare(okSql).get(...g.args).permitted, 1);
   for (const phase of AUTO_UNRESOLVED_PHASES) {
     db.sqlite.prepare('DELETE FROM mcs_auto_operations').run();
@@ -58,6 +58,61 @@ test('deviceConflictGuard: auto未解決と旧family未解決を両方向で拒�
   assert.equal(db.sqlite.prepare(okSql).get(...g.args).permitted, 0);
   db.sqlite.prepare("UPDATE support_operations SET state='succeeded'").run();
   assert.equal(db.sqlite.prepare(okSql).get(...g.args).permitted, 1);
+});
+
+// R22: 旧familyの正本未解決定義(slot_held=1)・integrity hold・auto slotをguardが拾うこと。
+// CHECK/FKを迂回してseedするのはguardのSQL意味だけを試験するためで、行の正当性は各migration側。
+function seedRow(db, table, over = {}) {
+  const row = {};
+  for (const c of db.sqlite.prepare(`PRAGMA table_info(${table})`).all()) {
+    if (!c.notnull || c.dflt_value !== null || c.name === 'rowid') continue;
+    row[c.name] = /INT/i.test(c.type) ? 1 : 'x';
+  }
+  insert(db, table, { ...row, ...over });
+}
+
+test('deviceConflictGuard R22: slot_held・failed+slot・integrity hold・他tenant非干渉', t => {
+  const { db } = setup(t);
+  db.sqlite.exec('PRAGMA foreign_keys=OFF');
+  db.sqlite.exec('PRAGMA ignore_check_constraints=ON');
+  // guard意味試験のためretained/binding triggerを外す(行の正当性は各migration側で別途検証済み)
+  for (const tr of db.sqlite.prepare("SELECT name FROM sqlite_master WHERE type='trigger'").all()) {
+    db.sqlite.exec(`DROP TRIGGER ${tr.name}`);
+  }
+  const g = deviceConflictGuard('self', 'dev-1');
+  const okSql = `SELECT (${g.sql}) AS permitted`;
+  const permitted = () => db.sqlite.prepare(okSql).get(...g.args).permitted;
+  assert.equal(permitted(), 1);
+
+  // release_apply: state='failed'かつslot_held=1は正規に残り得る未解決 → 拒否
+  seedRow(db, 'release_apply_operations', { tenant_id: 'self', device_id: 'dev-1', state: 'failed', slot_held: 1, released_prestart: 0 });
+  assert.equal(permitted(), 0, 'release_apply failed+slot_held=1');
+  db.sqlite.prepare("UPDATE release_apply_operations SET slot_held=0, released_prestart=1").run();
+  assert.equal(permitted(), 1, 'slot解放後は許可');
+  db.sqlite.prepare('DELETE FROM release_apply_operations').run();
+
+  // support_config: grant前state(proposed)でもslot_held=1なら拒否
+  seedRow(db, 'support_config_operations', { tenant_id: 'self', device_id: 'dev-1', state: 'proposed', slot_held: 1 });
+  assert.equal(permitted(), 0, 'support_config proposed+slot_held=1');
+  db.sqlite.prepare('DELETE FROM support_config_operations').run();
+
+  // auto: phase終端でもslot_held=1が残れば拒否
+  insert(db, 'mcs_auto_operations', opRow({ phase: 'verified', slot_held: 1 }));
+  assert.equal(permitted(), 0, 'auto verified+slot_held=1');
+  db.sqlite.prepare('DELETE FROM mcs_auto_operations').run();
+
+  // integrity holdのみでも拒否(旧operationが解消済みでもholdは未解決)
+  seedRow(db, 'release_apply_integrity_holds', { tenant_id: 'self', device_id: 'dev-1' });
+  assert.equal(permitted(), 0, 'release_apply integrity hold');
+  db.sqlite.prepare('DELETE FROM release_apply_integrity_holds').run();
+  seedRow(db, 'support_config_integrity_holds', { tenant_id: 'self', device_id: 'dev-1' });
+  assert.equal(permitted(), 0, 'support_config integrity hold');
+  db.sqlite.prepare('DELETE FROM support_config_integrity_holds').run();
+
+  // 別tenant・別deviceの未解決行は干渉しない
+  seedRow(db, 'release_apply_operations', { tenant_id: 'other', device_id: 'dev-1', state: 'running', slot_held: 1 });
+  seedRow(db, 'release_apply_operations', { tenant_id: 'self', device_id: 'dev-2', state: 'running', slot_held: 1 });
+  assert.equal(permitted(), 1, '他tenant/別deviceは非干渉');
 });
 
 test('tenant slot: commit経由で原子的に取得し二重取得を拒否、releaseで解放', async t => {
