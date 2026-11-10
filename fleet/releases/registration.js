@@ -9,6 +9,8 @@ export const REGISTRATION_TTL_MS=30000;
 export const REGISTRATION_SCOPE=['product','audience','tenant','installation','device_id','environment','claim_id','key_id','realm_epoch','policy_epoch','device_epoch'];
 export const REGISTRATION_EXPECTED=[...REGISTRATION_SCOPE,'request_id','expected_registration_id'];
 const check=ok=>{if(!ok)throw new HttpError(400,'RELEASE_REGISTRATION_INVALID');};
+// Options objects are caller-owned too: null or a non-object is an invalid contract input, never a TypeError.
+const opts=v=>{check(v===undefined||(v!==null&&typeof v==='object'&&!Array.isArray(v)));return v??{};};
 const integer=v=>Number.isSafeInteger(v)&&v>=0,positive=v=>integer(v)&&v>0;
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
 const hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
@@ -21,7 +23,8 @@ export function validateRegistrationRequest(v) {
 }
 
 /** A fresh signed registry snapshot, never an execution grant or a connectivity result. */
-export function validateRegistrationProof(v,{now=Date.now()}={}) {
+export function validateRegistrationProof(v,options) {
+  const{now=Date.now()}=opts(options);
   exactFields(v,['schema_version',...REGISTRATION_EXPECTED,'authority_revision','authority_sha256','status','owner','registration','issued_at','not_before','expires_at']);
   check(v.schema_version===REGISTRATION_PROOF&&v.product==='hermes-mcs'&&v.tenant==='self'&&slug(v.installation)
     &&typeof v.audience==='string'&&/^[A-Za-z0-9:_-]{1,100}$/.test(v.audience)

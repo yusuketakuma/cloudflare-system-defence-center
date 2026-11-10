@@ -50,6 +50,8 @@ const fail=(status=400,code='RELEASE_APPLY_INVALID_CONTRACT')=>{throw new HttpEr
 const check=ok=>{if(!ok)fail();};
 const conflict=ok=>{if(!ok)fail(409,'RELEASE_APPLY_BINDING_CONFLICT');};
 const stale=ok=>{if(!ok)fail(409,'RELEASE_PLAN_STALE');};
+// Options objects are caller-owned too: null or a non-object is an invalid contract input, never a TypeError.
+const opts=v=>{check(v===undefined||(v!==null&&typeof v==='object'&&!Array.isArray(v)));return v??{};};
 const match=(v,re)=>typeof v==='string'&&re.test(v);
 const hex=v=>match(v,/^[0-9a-f]{64}$/),token=v=>match(v,/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/),slug=v=>match(v,/^[a-z0-9][a-z0-9_-]{0,63}$/);
 const realm=v=>match(v,/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/),owner32=v=>match(v,/^[0-9a-f]{32}$/);
@@ -76,7 +78,8 @@ function common(v) {
   for(const key of ['trust_digest','release_id','manifest_digest','plan_hash'])check(hex(v[key]));
   check(uuid(v.plan_id)&&v.capability_revision===APPLY_CAPABILITY_REVISION&&v.consent_revision===APPLY_CONSENT_REVISION);
 }
-function lifetime(v,limit,{now=Date.now(),allowExpired=false,checkTime=true}={}) {
+function lifetime(v,limit,options) {
+  const{now=Date.now(),allowExpired=false,checkTime=true}=opts(options);
   check(bool(allowExpired)&&bool(checkTime));for(const key of TIMES)check(integer(v[key]));
   check(v.issued_at<=v.not_before&&v.not_before<v.expires_at&&v.expires_at-v.issued_at<=limit);
   if(checkTime){check(integer(now)&&v.not_before<=now);if(!allowExpired&&now>=v.expires_at)fail(409,'RELEASE_APPLY_EXPIRED');}
@@ -115,29 +118,33 @@ export function validateApplyGrant(value,options={}) {
   for(const key of ['intent_hash','payload_hash','approval_hash','change_binding_hash','preview_payload_hash','local_change_receipt_hash','preflight_sha256','state_sha256'])check(hex(v[key]));
   check(owner32(v.owner_generation));return v;
 }
-export function validateApplyLocalReceipt(value,{now=Date.now(),allowExpired=false,checkTime=true}={}) {
+export function validateApplyLocalReceipt(value,options) {
+  const{now=Date.now(),allowExpired=false,checkTime=true}=opts(options);
   const v=input(value);fields(v,LOCAL_RECEIPT);check(v.schema_version===V.receipt);common(v);
   for(const key of ['operation_id','change_consent_id','preview_id','local_change_receipt_id','change_accept_id'])check(uuid(v[key]));
   for(const key of ['intent_hash','approval_hash','change_binding_hash','preview_payload_hash','receipt_hash'])check(hex(v[key]));
   check(integer(v.confirmed_at)&&integer(v.expires_at)&&v.confirmed_at<v.expires_at&&bool(allowExpired)&&bool(checkTime));
   if(checkTime){check(integer(now)&&v.confirmed_at<=now);if(!allowExpired&&now>=v.expires_at)fail(409,'RELEASE_APPLY_EXPIRED');}return v;
 }
-export function validateApplyAcceptance(value,{now=Date.now(),allowExpired=false,checkTime=true}={}) {
+export function validateApplyAcceptance(value,options) {
+  const{now=Date.now(),allowExpired=false,checkTime=true}=opts(options);
   const v=input(value);fields(v,ACCEPTANCE);check(v.schema_version===V.acceptance&&v.state==='accepted'&&integer(v.accepted_at)&&positive(v.expires_at)&&v.accepted_at<v.expires_at);
   for(const key of ['accept_id','preview_id','operation_id','change_consent_id','local_change_receipt_id'])check(uuid(v[key]));
   check(hex(v.change_binding_hash)&&hex(v.preview_payload_hash)&&hex(v.local_change_receipt_hash)&&bool(allowExpired)&&bool(checkTime));
   if(checkTime){check(integer(now)&&v.accepted_at<=now);if(!allowExpired&&now>=v.expires_at)fail(409,'RELEASE_APPLY_EXPIRED');}return v;
 }
-export function validateApplyAdmission(value,{now=Date.now(),checkTime=true}={}) {
+export function validateApplyAdmission(value,options) {
+  const{now=Date.now(),checkTime=true}=opts(options);
   const v=input(value);fields(v,ADMISSION);check(v.schema_version===V.admission);
   for(const key of ['admission_id','operation_id','receipt_id'])check(uuid(v[key]));check(hex(v.payload_hash)&&owner32(v.owner_generation)&&integer(v.admitted_at)&&bool(checkTime));
   if(checkTime)check(integer(now)&&v.admitted_at<=now);return v;
 }
 /** The success form only: every evidence field present and naming exactly the planned release. Not a native proof of start or health. */
 export function completeApplyResult(v) {
-  return v.error_code==='NONE'&&v.readiness==='ready'&&FACTS.every(key=>v[key]!==null)&&v.installed_release_id===v.release_id&&v.installed_code_seq===v.target_code_seq;
+  return v!==null&&typeof v==='object'&&!Array.isArray(v)&&v.error_code==='NONE'&&v.readiness==='ready'&&FACTS.every(key=>v[key]!==null)&&v.installed_release_id===v.release_id&&v.installed_code_seq===v.target_code_seq;
 }
-export function validateApplyResult(value,{now=Date.now(),checkTime=true}={}) {
+export function validateApplyResult(value,options) {
+  const{now=Date.now(),checkTime=true}=opts(options);
   const v=input(value,16384);fields(v,RESULT);check(v.schema_version===V.result);
   for(const key of ['operation_id','receipt_id','grant_id'])check(uuid(v[key]));check(hex(v.payload_hash)&&hex(v.release_id)&&hex(v.manifest_digest)&&positive(v.target_code_seq));
   check(integer(v.generated_at)&&bool(checkTime));if(checkTime)check(integer(now)&&v.generated_at<=now);
@@ -153,15 +160,16 @@ export function validateApplyResult(value,{now=Date.now(),checkTime=true}={}) {
   return v;
 }
 /** Exact R5a Preconditions shape (the R5a validator keeps it internal to the plan). */
-export function validateApplyPreconditions(value,{now}={}) {
-  const c=input(value);closed(c,PRECONDITIONS);
+export function validateApplyPreconditions(value,options) {
+  const{now}=opts(options);const c=input(value);closed(c,PRECONDITIONS);
   check(match(c.current_commit,/^[0-9a-f]{40}$/)&&bool(c.hand_edited)&&hex(c.installed_lock_sha256)&&integer(c.free_bytes)&&tuple(c.updater,3)&&positive(c.installed_schema));
   check(bool(c.backup_verified)&&hex(c.backup_sha256)&&integer(c.observed_at));
   closed(c.platform,['os','cpu','python']);check(slug(c.platform.os)&&slug(c.platform.cpu)&&tuple(c.platform.python,2));
   if(now!==undefined)check(integer(now));return c;
 }
 /** Closed request syntax only; the caller still needs current DB/owner authority, receipt CAS and the R5a plan validator. */
-export function validateApplyControl(kind,value,{now=Date.now()}={}) {
+export function validateApplyControl(kind,value,options) {
+  const{now=Date.now()}=opts(options);
   check(Object.hasOwn(CONTROLS,kind));const v=input(value,16384);fields(v,CONTROLS[kind]);check(v.schema_version===V.control);
   for(const key of CONTROLS[kind]){if(key.endsWith('_id'))check(uuid(v[key]));if(HASH_FIELDS.includes(key))check(hex(v[key]));}
   if(kind==='plan_report'){validateReleaseState(v.state);check(v.plan!==null&&typeof v.plan==='object'&&!Array.isArray(v.plan));}
@@ -202,14 +210,14 @@ export async function hashApplyIntent(value) {return digest(canonical(validateAp
 export async function hashApplyApproval(value) {const v=validateApplyApproval({...input(value),approval_hash:ZERO},{checkTime:false});delete v.approval_hash;return digest(canonical(v));}
 function changeProjection(v) {return {schema_version:V.binding,intent_hash:v.intent_hash,approval_hash:v.approval?.approval_hash??v.approval_hash,change_consent_id:v.change_consent_id,claim_id:v.claim_id,key_id:v.key_id};}
 export async function hashApplyChangeBinding(value) {
-  const raw=input(value),v=raw.schema_version===V.preview?validateApplyPreview({...raw,change_binding_hash:ZERO},{checkTime:false}):validateApplyOperation({...raw,change_binding_hash:ZERO},{checkTime:false});
+  const raw=input(value),v=raw?.schema_version===V.preview?validateApplyPreview({...raw,change_binding_hash:ZERO},{checkTime:false}):validateApplyOperation({...raw,change_binding_hash:ZERO},{checkTime:false});
   return digest(canonical(changeProjection(v)));
 }
 export async function hashApplyPayload(value) {const v=validateApplyOperation({...input(value),payload_hash:ZERO},{checkTime:false});delete v.payload_hash;return digest(canonical(v));}
 export async function hashApplyPreview(value) {return digest(canonical(validateApplyPreview(value,{checkTime:false})));}
 export async function hashApplyLocalReceipt(value) {const v=validateApplyLocalReceipt({...input(value),receipt_hash:ZERO},{checkTime:false});delete v.receipt_hash;return digest(canonical(v));}
 export async function hashApplyState(value) {const v=validateReleaseState(value);return digest(canonical({schema_version:V.state,state:v}));}
-export async function hashApplyReport(value,{now}={}) {return digest(canonical(validateApplyControl('report',value,{now})));}
+export async function hashApplyReport(value,options) {const{now}=opts(options);return digest(canonical(validateApplyControl('report',value,{now})));}
 export async function validateApplyTypedPayload(purpose,value,options={}) {
   if(purpose==='release-apply-operation') {
     const v=validateApplyOperation(value,options);conflict(v.intent_hash===await hashApplyIntent(intentFrom(v)));conflict(v.change_binding_hash===await hashApplyChangeBinding(v));conflict(v.payload_hash===await hashApplyPayload(v));return v;
@@ -221,10 +229,12 @@ export async function validateApplyTypedPayload(purpose,value,options={}) {
   fail(400,'SUPPORT_SIGNATURE_PURPOSE_DENIED');
 }
 /** Pure cross-record binding only: actual DB permission, persisted human ACK and the owner's journal stay with the callers. */
-export async function validateApplyAuthorization({operation,approval,preview,localReceipt,acceptance,registration,expected,grant=null,admission=null,now=Date.now()}={}) {
+export async function validateApplyAuthorization(options) {
+  let{operation,approval,preview,localReceipt,acceptance,registration,expected,grant=null,admission=null,now=Date.now()}=opts(options);
   // Snapshot every caller record before the first asynchronous hash.
   operation=input(operation);approval=input(approval);preview=input(preview);localReceipt=input(localReceipt);acceptance=input(acceptance);registration=input(registration);expected=input(expected);
   if(grant!==null)grant=input(grant);if(admission!==null)admission=input(admission);
+  check(registration!==null&&typeof registration==='object'&&!Array.isArray(registration));
   const op=await validateApplyTypedPayload('release-apply-operation',operation,{now}),p=await validateApplyTypedPayload('release-apply-consent-preview',preview,{now,allowExpired:true});
   const a=validateApplyApproval(approval,{now}),ack=validateApplyAcceptance(acceptance,{now}),local=validateApplyLocalReceipt(localReceipt,{now});
   const reg=validateApplyPolicy({schema_version:V.policy,policy_revision:1,owners:[{product:'hermes-mcs',owner_id:registration.owner_id,owner_revision:registration.owner_revision,owner_evidence_sha256:ZERO}],device_registrations:[registration]}).device_registrations[0];
@@ -254,8 +264,11 @@ export async function validateApplyAuthorization({operation,approval,preview,loc
  * Grant-time freshness (design §4 grant 6–7): the newly read preconditions and State must match the plan except observed_at and
  * free_bytes, and the R5a blockers must stay empty with them. Both are device declarations; this never proves the owner's journal.
  */
-export async function validateApplyGrantWitness({plan,attestation,trust,preconditions,state,now}={}) {
+export async function validateApplyGrantWitness(options) {
+  const{plan,attestation,trust,preconditions,state,now}=opts(options);
   check(integer(now));const c=validateApplyPreconditions(preconditions,{now}),s=validateReleaseState(state);
+  check(attestation!==null&&typeof attestation==='object'&&!Array.isArray(attestation));
+  check(trust!==null&&typeof trust==='object'&&!Array.isArray(trust)&&trust.policy!==null&&typeof trust.policy==='object'&&!Array.isArray(trust.policy));
   check(plan&&typeof plan==='object'&&plan.preconditions&&typeof plan.preconditions==='object');
   for(const key of PRECONDITIONS)if(key!=='observed_at'&&key!=='free_bytes')stale(same(c[key],plan.preconditions[key]));
   stale(c.observed_at<=now+trust.policy.max_clock_skew_ms&&now-c.observed_at<=trust.policy.preflight_ttl_ms);
@@ -265,7 +278,8 @@ export async function validateApplyGrantWitness({plan,attestation,trust,precondi
   return {preflight_sha256:await hashReleasePreconditions(c),state_sha256:await hashApplyState(s)};
 }
 /** Step 1 of report processing: the closed report bound to the stored O/G/N. Raises before any hold is considered. */
-export async function validateApplyOutcome(report,{operation,grant,admission,now=Date.now()}={}) {
+export async function validateApplyOutcome(report,options) {
+  const{operation,grant,admission,now=Date.now()}=opts(options);
   const r=validateApplyControl('report',report,{now}),op=await validateApplyTypedPayload('release-apply-operation',operation,{now,allowExpired:true});
   const g=validateApplyGrant(grant,{now,allowExpired:true}),n=validateApplyAdmission(admission,{now});
   for(const key of [...COMMON,...BOUND])conflict(same(g[key],op[key]));for(const key of ['receipt_id','admission_id','owner_generation'])conflict(g[key]===n[key]);
@@ -286,8 +300,10 @@ const held=()=>{const e=new HttpError(409,'RELEASE_APPLY_REPORT_CONFLICT');e.hol
  * stored.released_prestart is the persisted terminal evidence that the slot was freed as a definite pre-start failure:
  * a start fact arriving later, in any sequence, contradicts it and is a hold (the freed slot is never taken back).
  */
-export function decideApplyReport({report,reportHash,stored,verifiedResultSupported}) {
-  check(hex(reportHash)&&bool(verifiedResultSupported)&&stored&&typeof stored==='object');
+export function decideApplyReport(options) {
+  const{report,reportHash,stored,verifiedResultSupported}=opts(options);
+  check(report!==null&&typeof report==='object'&&!Array.isArray(report)&&positive(report.sequence)&&['running','succeeded','failed','unknown'].includes(report.state)&&(report.result===null||report.result!==null&&typeof report.result==='object'&&!Array.isArray(report.result)));
+  check(hex(reportHash)&&bool(verifiedResultSupported)&&stored!==null&&typeof stored==='object'&&!Array.isArray(stored));
   const releasedPrestart=stored.released_prestart??false;check(bool(releasedPrestart));
   const facts={...Object.fromEntries(FACTS.map(k=>[k,null])),...(stored.facts??{})},latest=stored.latest??null,r=report.result;
   for(const key of FACTS) {
