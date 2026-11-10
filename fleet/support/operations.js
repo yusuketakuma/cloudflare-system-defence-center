@@ -54,13 +54,13 @@ export async function proposeOperation(body,env,s,repo,admin,id,now,options={}) 
     ...scopeOf(s,body.device_id,body.case_id),type:'diagnostics.read',params:{diagnostic_id:body.diagnostic_id},purpose_code:c.purpose_code,
     capability_revision:CAPABILITY_REVISION,requested_by:await actorRef(admin),consent_revision:SUPPORT_CONSENT,realm_epoch:env.REALM_EPOCH,
     policy_epoch:c.policy_epoch,device_epoch:c.device_epoch,local_consent_epoch:body.local_consent_epoch,case_epoch:body.case_epoch,issued_at:issued,not_before:issued,expires_at:expires};
-  const intentHash=await hashIntent(intent),apply=await releaseApplySlot(repo,s,body.device_id,body.case_id);
+  const intentHash=await hashIntent(intent),apply=await releaseApplySlot(repo,s,body.device_id,body.case_id),auto=await autoUnresolvedSlot(repo,s,body.device_id);
   await repo.commit(s.tenant,id,now,'proposed',`(${guard.sql}) AND ?>$NOW AND NOT EXISTS(SELECT 1 FROM support_operations WHERE tenant_id=? AND operation_id=?)
     AND NOT EXISTS(SELECT 1 FROM support_operations WHERE tenant_id=? AND device_id=? AND state IN ('proposed','approved','queued','locally_admitted','grant_consumed','running','unknown'))
     AND NOT EXISTS(SELECT 1 FROM support_restart_operations WHERE tenant_id=? AND device_id=? AND state IN ('proposed','approved','queued','locally_admitted','grant_consumed','running','unknown'))
     AND NOT EXISTS(SELECT 1 FROM support_config_operations WHERE tenant_id=? AND device_id=? AND slot_held=1)
     AND NOT EXISTS(SELECT 1 FROM support_config_integrity_holds WHERE tenant_id=? AND device_id=?)
-    AND (SELECT COUNT(*) FROM support_operations WHERE tenant_id=? AND case_id=?)+(SELECT COUNT(*) FROM support_restart_operations WHERE tenant_id=? AND case_id=?)+(SELECT COUNT(*) FROM support_config_operations WHERE tenant_id=? AND case_id=?)<20 AND (${apply.sql})`,[...guard.args,expires,s.tenant,body.operation_id,s.tenant,body.device_id,s.tenant,body.device_id,s.tenant,body.device_id,s.tenant,body.device_id,s.tenant,body.case_id,s.tenant,body.case_id,s.tenant,body.case_id,...apply.args],[
+    AND (SELECT COUNT(*) FROM support_operations WHERE tenant_id=? AND case_id=?)+(SELECT COUNT(*) FROM support_restart_operations WHERE tenant_id=? AND case_id=?)+(SELECT COUNT(*) FROM support_config_operations WHERE tenant_id=? AND case_id=?)<20 AND (${auto.sql}) AND (${apply.sql})`,[...guard.args,expires,s.tenant,body.operation_id,s.tenant,body.device_id,s.tenant,body.device_id,s.tenant,body.device_id,s.tenant,body.device_id,s.tenant,body.case_id,s.tenant,body.case_id,s.tenant,body.case_id,...auto.args,...apply.args],[
     [`INSERT INTO support_operations(tenant_id,operation_id,case_id,installation_id,environment,device_id,request_hash,requested_by,requester_issuer,requester_subject,intent,intent_hash,state,created_at,expires_at,updated_at)
       SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'proposed',$TIME,?,$TIME WHERE $COMMIT`,[s.tenant,body.operation_id,body.case_id,s.installation,s.environment,body.device_id,requestHash,intent.requested_by,admin.issuer,admin.subject,canonical(intent),intentHash,expires]],
   ],{admin:{...admin,subject:intent.requested_by,guard},audit:{action:'SUPPORT_OPERATION_PROPOSED',resource:body.device_id}});
@@ -180,6 +180,11 @@ export async function releaseApplySlot(repo,s,device,caseId) {
   return {sql:`NOT EXISTS(SELECT 1 FROM release_apply_operations WHERE tenant_id=? AND device_id=? AND slot_held=1) AND NOT EXISTS(SELECT 1 FROM release_apply_integrity_holds WHERE tenant_id=? AND device_id=?)
     AND (SELECT COUNT(*) FROM support_operations WHERE tenant_id=? AND case_id=?)+(SELECT COUNT(*) FROM support_restart_operations WHERE tenant_id=? AND case_id=?)+(SELECT COUNT(*) FROM support_config_operations WHERE tenant_id=? AND case_id=?)+(SELECT COUNT(*) FROM release_apply_operations WHERE tenant_id=? AND case_id=?)<20`,
     args:[s.tenant,device,s.tenant,device,s.tenant,caseId,s.tenant,caseId,s.tenant,caseId,s.tenant,caseId]};
+}
+/** mcs-auto v3の未解決device operation。0020未適用のDBでは空(1=1)を返す。 */
+export async function autoUnresolvedSlot(repo,s,device) {
+  if(!await repo.db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='mcs_auto_operations'").first())return {sql:'1=1',args:[]};
+  return {sql:`NOT EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND (slot_held=1 OR phase IN ('signing_reserved','grant_issued','started','reported','unknown')))`,args:[s.tenant,device]};
 }
 export function grantWindow(env,s,row,table='support_operations') {
   check(['support_operations','support_restart_operations','support_config_operations','release_apply_operations'].includes(table));

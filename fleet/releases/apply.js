@@ -8,7 +8,7 @@ import { caseGuard } from '../support/cases.js';
 import { consentPreviewContext } from '../support/preview.js';
 import { localConsentGuard } from '../support/consent.js';
 import { provisionDeviceGuard } from '../provision.js';
-import { grantWindow } from '../support/operations.js';
+import { grantWindow, autoUnresolvedSlot } from '../support/operations.js';
 import { configDeviceAuth, resolveConfigMetadataScope } from '../support/config-state.js';
 import { all, where, packed, permitted } from '../diagnostics/shared.js';
 import { RELEASE_EXPECTED_FIELDS, validateReleasePlan, validateReleaseState, releasePlanBlockers, hashReleasePlan } from './contracts.js';
@@ -234,7 +234,7 @@ async function propose(body,env,s,repo,admin,hash,now) {
     window_starts_at:plan.window.starts_at,window_ends_at:plan.window.ends_at,apply_authority_revision:p.policy_revision,apply_authority_hash:p.hash,device_registration_id:reg.registration_id,verified_result_supported:reg.verified_result_supported?1:0,
     proposal_id:body.proposal_id,request_hash:hash,requested_by:by,requester_issuer:admin.issuer,requester_subject:admin.subject,intent:canonical(intent),intent_hash:intentHash,created_at:TIME,expires_at:expires,updated_at:TIME};
   const probe={...row,intent:canonical(intent),approver_issuer:null,approver_subject:null};
-  const slot=availableSlot(s,report.device_id,report.case_id);conflict(await permitted(repo,slot),'SUPPORT_DEVICE_UNRESOLVED');
+  const slot=all(availableSlot(s,report.device_id,report.case_id),await autoUnresolvedSlot(repo,s,report.device_id));conflict(await permitted(repo,slot),'SUPPORT_DEVICE_UNRESOLVED');
   const {g}=deviceGuard(env,s,repo,b,probe,p,{approval:false,now:t});
   const guard=all(authorization,cg,slot,...g,trustGuard(b,trust.policy.max_clock_skew_ms),await provisionDeviceGuard(env,s,repo,{device:b.device_id,key:b.key_id,epoch:b.device_epoch},'support'),
     where(NOW+'=?',t),where('NOT EXISTS(SELECT 1 FROM release_apply_operations WHERE tenant_id=? AND operation_id=?)',s.tenant,intent.operation_id),

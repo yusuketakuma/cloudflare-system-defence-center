@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { NOW, KEY, fleetDatabase, fleetEnv, fleetRequest, fleetHeartbeat, accessFixture } from './support.js';
 import { digest } from '../src/security.js';
 import { FleetRepository } from '../fleet/repository.js';
@@ -21,6 +22,7 @@ const keyPromise=crypto.subtle.generateKey({name:'RSA-PSS',modulusLength:3072,pu
 
 async function setup(t,{self=false}={}) {
   const db=fleetDatabase();t.after(()=>db.close());let now=NOW;db.clock=()=>now;
+  for(const m of ['0020_mcs_auto_foundation.sql','0021_mcs_auto_rollout.sql'])db.sqlite.exec(readFileSync(new URL('../fleet/migrations/'+m,import.meta.url),'utf8'));
   const signing=await keyPromise,env={...fleetEnv(db),CUSTOMER_ENABLED:'true',SUPPORT_ENABLED:'true',SUPPORT_HOST:'support.invalid',REALM_EPOCH:'synthetic-support-realm',
     SUPPORT_SIGNING_KID:'synthetic-support-1',SUPPORT_PRIVATE_KEY:signing.privateKey,SUPPORT_PINNED_KEYS:JSON.stringify(signing.keys)};
   db.sqlite.prepare('UPDATE realm_settings SET initialized=1,quarantine=0,realm_epoch=?').run(env.REALM_EPOCH);
@@ -300,4 +302,16 @@ test('R4a expiry sweep preserves consumed running and unknown receipts until aut
     assert.equal(x.db.sqlite.prepare('SELECT state FROM support_cases WHERE case_id=?').get(o.caseId).state,'expired');
     await assertConsumedStillBlocks(x,o,admission,expected,grantRequest);
   }
+});
+test('unresolved mcs-auto operation blocks legacy propose until it reaches a terminal phase',async t=>{
+  const x=await setup(t),caseId=await x.open();await x.consent(caseId);await x.accept(caseId);
+  const seed=(phase,slot_held)=>x.db.sqlite.prepare(`INSERT INTO mcs_auto_operations(tenant_id,device_id,operation_id,product,trust_domain,environment,stream_id,installation_id,realm_epoch,target_release_id,request_hash,phase,slot_held,execution_revision,revision,created_at,updated_at)
+    VALUES(?,?,?,'hermes-mcs','td','synthetic','stream',?,'realm',?,?,?, ?,1,1,?,?)`).run(x.s.tenant,x.identity.device_id,crypto.randomUUID(),x.s.installation,'a'.repeat(64),'b'.repeat(64),phase,slot_held,NOW,NOW);
+  const propose=()=>x.mutate('operations/propose',{operation_id:crypto.randomUUID(),case_id:caseId,device_id:x.identity.device_id,case_epoch:1,local_consent_epoch:1,diagnostic_id:'runtime.status.v1'},x.support);
+  seed('signing_reserved',1);
+  await assert.rejects(propose(),e=>e.status===409);
+  x.db.sqlite.prepare("UPDATE mcs_auto_operations SET phase='reported',slot_held=0").run();
+  await assert.rejects(propose(),e=>e.status===409);
+  x.db.sqlite.prepare("UPDATE mcs_auto_operations SET phase='verified',slot_held=0").run();
+  const ok=await propose();assert.ok(ok.data.operation_id);
 });
