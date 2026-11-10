@@ -277,6 +277,64 @@ export async function createRollout(body, { repo, s, admin, now, env }) {
   return adminReceipt(row, request, await hashAutoV3('rollout-create', request), row.created_at, await rolloutCounters(repo, row.rollout_id));
 }
 
+// ROL03/ROL04: stage対象集合とwave割当を凍結行だけから決定的に計算するread-only plan。
+// 書込みは行わず、C6のactivate/advance commitがこの順序でassignmentを発行する。
+// stage='self'は中央self対象でcustomer cohortを使わないため空を返す。
+export async function planStageTargets(repo, rolloutId, stage) {
+  check(['self', 'pilot', 'pct10', 'pct50', 'general'].includes(stage), 400, 'CONTRACT_INVALID');
+  const rollout = await rolloutRow(repo, rolloutId);
+  check(rollout, 404, 'ROLLOUT_NOT_FOUND');
+  check(rollout.cohort_sealed === 1, 409, 'COHORT_NOT_SEALED');
+  const { policy } = await activePolicy(repo, rollout, repo.now());
+  if (stage === 'self') return { stage, tenants: [], devices: [] };
+  const tenantRows = await repo.db.prepare(
+    'SELECT tenant_id,pilot,rank FROM mcs_rollout_tenants WHERE rollout_id=? ORDER BY rank').bind(rolloutId).all();
+  const tenants = (tenantRows.results ?? tenantRows).map(r => ({ ...r }));
+  const N = tenants.length;
+  const p = tenants.filter(t => t.pilot === 1).length;
+  const deviceRows = await repo.db.prepare(
+    `SELECT tenant_id,installation_id,device_id,realm_epoch,scope,profile_sha256,device_rank,early_adopter
+       FROM mcs_rollout_devices WHERE rollout_id=? ORDER BY device_rank`).bind(rolloutId).all();
+  const devices = deviceRows.results ?? deviceRows;
+  const pilotSet = new Set(tenants.filter(t => t.pilot === 1).map(t => t.tenant_id));
+  const nonPilot = tenants.filter(t => t.pilot !== 1).sort((a, b) => a.rank - b.rank);
+  // 概念式: 対象tenant = pilot + 非pilot順位の先頭(cap - p)件。capは累積tenant数。
+  const capFor = { pilot: p, pct10: Math.max(p, Math.ceil(N / 10)), pct50: Math.max(p, Math.ceil(N / 2)), general: N };
+  const cap = capFor[stage];
+  const targetTenants = new Set([...pilotSet, ...nonPilot.slice(0, Math.max(0, cap - p)).map(t => t.tenant_id)]);
+  // tenant内順序: 各profileのcanary(最小device_rank)を先に、同tenant内で直列。
+  // waveはrank順にmax_wave_tenants件ずつ固定。(rollout_id,stage,wave_index)で束縛。
+  const byTenant = new Map();
+  for (const d of devices) {
+    if (!targetTenants.has(d.tenant_id)) continue;
+    const list = byTenant.get(d.tenant_id) ?? [];
+    list.push(d);
+    byTenant.set(d.tenant_id, list);
+  }
+  const tenantOrder = tenants.filter(t => targetTenants.has(t.tenant_id)).sort((a, b) => a.rank - b.rank);
+  const maxWave = policy.max_wave_tenants ?? 10;
+  const waveByTenant = new Map(tenantOrder.map((t, i) => [t.tenant_id, Math.floor(i / maxWave)]));
+  const out = [];
+  for (const t of tenantOrder) {
+    const list = byTenant.get(t.tenant_id) ?? [];
+    const canary = new Map();
+    for (const d of list) {
+      const cur = canary.get(d.profile_sha256);
+      if (!cur || d.device_rank < cur.device_rank) canary.set(d.profile_sha256, d);
+    }
+    const canaries = [...canary.values()].sort((a, b) => a.profile_sha256 < b.profile_sha256 ? -1 : 1);
+    const rest = list.filter(d => !canaries.includes(d)).sort((a, b) => a.device_rank - b.device_rank);
+    for (const d of [...canaries, ...rest]) {
+      out.push({ tenant_id: d.tenant_id, installation_id: d.installation_id, device_id: d.device_id,
+        realm_epoch: d.realm_epoch, profile_sha256: d.profile_sha256, device_rank: d.device_rank,
+        early_adopter: d.early_adopter === 1, wave_index: waveByTenant.get(d.tenant_id),
+        canary: canaries.includes(d) });
+    }
+  }
+  return { stage, tenants: tenantOrder.map(t => ({ tenant_id: t.tenant_id, rank: t.rank, pilot: t.pilot === 1,
+    wave_index: waveByTenant.get(t.tenant_id) })), devices: out };
+}
+
 // 未seal draftのcohortを後から固定する内部step。C6のactivate経路が
 // cohort_sealed=0を検出したときに呼ぶ。routeはapi-contractに存在しない。
 export async function freezeRolloutCohort(body, { repo, s, admin, now, env }) {

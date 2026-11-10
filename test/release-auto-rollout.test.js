@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fleetDatabase, NOW } from './support.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { createRollout, freezeRolloutCohort } from '../fleet/releases/auto/rollout.js';
+import { createRollout, freezeRolloutCohort, planStageTargets } from '../fleet/releases/auto/rollout.js';
 import { canonicalAuto, hashAutoV3 } from '../fleet/releases/auto/contracts.js';
 
 const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
@@ -194,6 +194,48 @@ test('freeze: pilot未opt-inのtenant選択は拒否', async t => {
   await createRollout(createReq({ pilot_tenants: [TENANT_A], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
   seedEnrollment(x, { pilot: 0 }); // opt-inなし
   await assert.rejects(() => freezeRolloutCohort(freezeBody(), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /PILOT_NOT_IN_COHORT|PILOT_NOT_OPTED_IN/);
+});
+
+test('planStageTargets: stage別対象集合・canary順・wave_indexを凍結行から計算', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  // tenant-a(pilot)に同profile 2台、tenant-b/cに各1台 → N=3,p=1
+  seedEnrollment(x, { pilot: 1 });
+  seedEnrollment(x, { device: uuid() }); // tenant-a 2台目（同profile→canaryはdevice_rank小さい方）
+  seedEnrollment(x, { tenant: 'tenant-b', device: uuid() });
+  seedEnrollment(x, { tenant: 'tenant-c', device: uuid() });
+  await createRollout(createReq({ pilot_tenants: [TENANT_A], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const ranks = new Map(x.db.sqlite.prepare('SELECT tenant_id,rank FROM mcs_rollout_tenants').all().map(r => [r.tenant_id, r.rank]));
+  const nonPilotByRank = ['tenant-b', 'tenant-c'].sort((a, b) => ranks.get(a) - ranks.get(b));
+  // selfはcustomer cohortを使わない
+  assert.deepEqual(await planStageTargets(x.repo, ROLLOUT_ID, 'self'), { stage: 'self', tenants: [], devices: [] });
+  // pilot: pilot tenantのみ、wave_index=0、canary先頭
+  const pilot = await planStageTargets(x.repo, ROLLOUT_ID, 'pilot');
+  assert.deepEqual(pilot.tenants.map(t => t.tenant_id), [TENANT_A]);
+  assert.equal(pilot.devices.length, 2);
+  assert.ok(pilot.devices.every(d => d.tenant_id === TENANT_A && d.wave_index === 0));
+  assert.equal(pilot.devices.filter(d => d.canary).length, 1); // 同profileのcanaryは1台
+  assert.ok(pilot.devices[0].canary);
+  // pct10: cap=max(1,ceil(3/10)=1)=1 → pilotのみ
+  const pct10 = await planStageTargets(x.repo, ROLLOUT_ID, 'pct10');
+  assert.deepEqual(pct10.tenants.map(t => t.tenant_id), [TENANT_A]);
+  // pct50: cap=max(1,ceil(3/2)=2)=2 → pilot+非pilot上位1
+  const pct50 = await planStageTargets(x.repo, ROLLOUT_ID, 'pct50');
+  assert.deepEqual(pct50.tenants.map(t => t.tenant_id).sort(), [TENANT_A, nonPilotByRank[0]].sort());
+  // general: N=3全員、max_wave_tenants=2 → waveは{0,0,1}
+  const gen = await planStageTargets(x.repo, ROLLOUT_ID, 'general');
+  assert.equal(gen.tenants.length, 3);
+  const waveOf = new Map(gen.tenants.map(t => [t.tenant_id, t.wave_index]));
+  const waves = [...new Set(gen.tenants.map(t => t.wave_index))].sort();
+  assert.deepEqual(waves, [0, 1]);
+  assert.ok(gen.devices.every(d => d.wave_index === waveOf.get(d.tenant_id)));
+  // 未sealは拒否: 対象0件createはcohort_sha256=nullのdraftになる
+  const x2 = setup(t);
+  const { sha: sha2 } = await seedPolicy(x2);
+  seedPublication(x2); seedArtifact(x2);
+  await createRollout(createReq({ sha: sha2 }), { repo: x2.repo, s: S, admin, now: NOW, env: ENV });
+  await assert.rejects(() => planStageTargets(x2.repo, ROLLOUT_ID, 'pilot'), /COHORT_NOT_SEALED/);
 });
 
 test('freeze: ranking key不一致は503でfail-closed', async t => {
