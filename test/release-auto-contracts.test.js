@@ -74,6 +74,11 @@ test('R10: FileIdentity.inodeは0を拒否しUInt64境界を保持、入れ子DT
   fixed(() => parseAutoInput(JSON.stringify({ ...fx, device: '1\n' }), { definition: 'FileIdentity' }));
   parse('1', true);
   parse('18446744073709551615', true);
+  // UInt64Decimalを直接definition指定した入口(root)でも同一検査を通る（r17/r19）
+  assert.equal(parseAutoInput('"1"', { definition: 'UInt64Decimal' }), '1');
+  for (const bad of ['0\n', '1\n', ' 1', '1 ', '1\t', '00', '-1']) {
+    fixed(() => parseAutoInput(JSON.stringify(bad), { definition: 'UInt64Decimal' }), `direct ${JSON.stringify(bad)}`);
+  }
 });
 
 test('R21: RolloutPolicyのstage順序/bp/health関係/時刻を直接・入れ子で拒否', () => {

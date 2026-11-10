@@ -49,12 +49,10 @@ const sameJson = (a, b) => { try { return canonical(a) === canonical(b); } catch
 function matchNode(d, v) {
   if (d === true) return true;
   if (d === false) return false;
+  if (d === DEFS.UInt64Decimal && (typeof v !== 'string' || /[^0-9]/.test(v))) return false;
   if (d.$ref !== undefined) {
     const name = d.$ref.slice(d.$ref.lastIndexOf('/') + 1);
     check(Object.hasOwn(DEFS, name));
-    // UInt64Decimalは末尾改行等を含まない厳密な10進数字列のみ受理する
-    // (Python側re.searchの$は末尾LF直前にも一致するため、型契約の共通経路で閉じる)。
-    if (name === 'UInt64Decimal' && (typeof v !== 'string' || /[^0-9]/.test(v))) return false;
     return matchNode(DEFS[name], v);
   }
   if (Array.isArray(d.allOf) && !d.allOf.every(x => matchNode(x, v))) return false;
