@@ -6,7 +6,7 @@ import { digest } from '../src/security.js';
 import { encryptKey, bytes } from '../fleet/crypto.js';
 import { canonical } from '../fleet/support/contracts.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { selectRelease, metadataRelease, startRelease, statusRelease, cancelPrestart, resultRelease, healthRelease } from '../fleet/releases/auto/releases.js';
+import { selectRelease, metadataRelease, startRelease, statusRelease, cancelPrestart, resultRelease, healthRelease, reconcileOrphanedStarts } from '../fleet/releases/auto/releases.js';
 import { hashAutoV3, canonicalAuto, validateAutoValue } from '../fleet/releases/auto/contracts.js';
 import { hashReleaseCore, hashReleaseManifest } from '../fleet/releases/contracts.js';
 import { signAutoPayload, verifyAutoEnvelope } from '../fleet/releases/auto/signatures.js';
@@ -622,4 +622,38 @@ test('artifact: 束縛したartifact bytesを返す', async t => {
   // artifact digest/size不一致は409、store未設定は503
   await assert.rejects(() => artifactRelease(artifactReq(f.releaseId, { sha256: H2, size: 1 }), { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, store }), e => e.status === 409);
   await assert.rejects(() => artifactRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW }), e => e.status === 503);
+});
+
+test('reconcile: TTL超過のsigning_reserved孤児を終端化しreplayをSTART_CONFLICTへ', async t => {
+  const f = await startFixture(t);
+  const req = f.startReq();
+  await startRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  // phase C未commitの孤児を再現: grant未確定のsigning_reservedへ巻き戻す
+  const old = NOW - 120000;
+  f.x.db.sqlite.prepare("UPDATE mcs_auto_operations SET phase='signing_reserved',grant_envelope=NULL,slot_held=1,updated_at=? WHERE operation_id=?").run(old, req.operation_id);
+  f.x.db.sqlite.prepare("UPDATE mcs_auto_start_requests SET grant_raw=NULL,response_sha256=NULL WHERE request_id=?").run(req.request_id);
+  f.x.db.sqlite.prepare("UPDATE mcs_auto_attempts SET state='reserved',terminal_at=NULL WHERE operation_id=?").run(req.operation_id);
+  f.x.db.sqlite.prepare("UPDATE mcs_rollout_assignments SET status='in_progress',current_operation_id=? WHERE assignment_id=?").run(req.operation_id, ASSIGNMENT_ID);
+  // TTL未満の窓では掃除しない
+  assert.equal(await reconcileOrphanedStarts(f.x.repo, TENANT, NOW, { ttlMs: 300000 }), 0);
+  // TTL超過で終端化: phase/slot/attempt/assignmentが解放される
+  assert.equal(await reconcileOrphanedStarts(f.x.repo, TENANT, NOW), 1);
+  const op = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_operations WHERE operation_id=?').get(req.operation_id);
+  assert.equal(op.phase, 'released_prestart'); assert.equal(op.slot_held, 0);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_tenant_slots').get().c, 0);
+  assert.equal(f.x.db.sqlite.prepare('SELECT state FROM mcs_auto_attempts WHERE operation_id=?').get(req.operation_id).state, 'terminal');
+  assert.equal(f.x.db.sqlite.prepare('SELECT status,current_operation_id FROM mcs_rollout_assignments WHERE assignment_id=?').get(ASSIGNMENT_ID).status, 'assigned');
+  // replayはSTART_PENDINGではなくSTART_CONFLICT(新request_idを促す)
+  await assert.rejects(() => startRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }),
+    e => e.status === 409 && e.code === 'START_CONFLICT');
+});
+
+test('reconcile: grant_issuedとTTL内のsigning_reservedは対象外', async t => {
+  const f = await startFixture(t);
+  const req = f.startReq();
+  await startRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  // grant_issuedはreconcilerの対象外(通常のresult/cancel経路が終端化する)
+  assert.equal(await reconcileOrphanedStarts(f.x.repo, TENANT, NOW + 86400000), 0);
+  const op = f.x.db.sqlite.prepare('SELECT phase,slot_held FROM mcs_auto_operations WHERE operation_id=?').get(req.operation_id);
+  assert.equal(op.phase, 'grant_issued'); assert.equal(op.slot_held, 1);
 });

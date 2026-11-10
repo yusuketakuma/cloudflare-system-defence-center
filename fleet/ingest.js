@@ -6,6 +6,8 @@ import { receiveInventory, cleanupInventory } from './inventory.js';
 import { createDetection } from './detection.js';
 import { resolveDeviceScope, tenantRealmGuard } from './tenancy.js';
 import { reconcileTenantStop, runRetention } from './retention.js';
+import { AutoRepository } from './releases/auto/repository.js';
+import { reconcileOrphanedStarts } from './releases/auto/releases.js';
 import { runNotifications } from './notifications.js';
 import { provisionDeviceRequest } from './provision.js';
 
@@ -211,6 +213,7 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
         try {await repo.cleanup(s.tenant,clock(),{scope:s,guard});}catch {failures++;}
         if(env.INVENTORY_ENABLED==='true')try {await cleanupInventory(s,repo,{guard});}catch {failures++;}
         try {await runRetention(env,s,repo);}catch {failures++;}
+        try {await reconcileOrphanedStarts(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;}
         try {const result=await detection.refresh(env,s,repo);if(result.code==='partial'||result.code==='storage_unavailable')failures++;}catch {failures++;}
       }
       // Even when new sends are disabled, independently reconcile previously started notices.

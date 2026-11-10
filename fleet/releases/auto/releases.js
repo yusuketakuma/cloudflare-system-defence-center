@@ -313,6 +313,19 @@ function startReserveGuard(tenant, device, scope, request, policy) {
   return { sql: sql.join(' AND '), args };
 }
 
+// durable dedupe行のreplay。grant_raw未保存の行は「処理中」か「終端済みでgrant不成立」の
+// どちらかなので、operationがreleased_prestart/cancelledなら新request_idを促すconflictを返す。
+// さもないければSTART_PENDINGでin-flightを示す(孤児はreconcileOrphanedStartsが終端化する)。
+async function replayStart(repo, tenant, device, row, requestSha) {
+  check(row.request_sha256 === requestSha, 409, 'START_CONFLICT');
+  if (!row.grant_raw) {
+    const dead = await operationFor(repo, tenant, device, row.operation_id);
+    check(!(dead && (dead.phase === 'released_prestart' || dead.phase === 'cancelled')), 409, 'START_CONFLICT');
+  }
+  check(row.grant_raw, 409, 'START_PENDING');
+  return validateAutoValue(strictJSON(row.grant_raw, AUTO_LIMITS.depth), { definition: 'SignedEnvelope' });
+}
+
 /** POST /v3/mcs/releases/start: StartRequestを検証し署名StartGrantを発行する。 */
 export async function startRelease(body, { repo, s, auth, now, signing }) {
   const request = parseAutoInput(body, { definition: 'StartRequest' });
@@ -324,11 +337,7 @@ export async function startRelease(body, { repo, s, auth, now, signing }) {
     'SELECT * FROM mcs_auto_start_requests WHERE tenant_id=? AND device_id=? AND request_id=?',
     [auth.device, request.request_id]);
   const prior = await stored();
-  if (prior) {
-    check(prior.request_sha256 === requestSha, 409, 'START_CONFLICT');
-    check(prior.grant_raw, 409, 'START_PENDING');
-    return validateAutoValue(strictJSON(prior.grant_raw, AUTO_LIMITS.depth), { definition: 'SignedEnvelope' });
-  }
+  if (prior) return replayStart(repo, s.tenant, auth.device, prior, requestSha);
   const enrollment = await repo.one(s.tenant,
     'SELECT * FROM mcs_auto_enrollments WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=?',
     [scope.installation, scope.device_id, scope.realm_epoch]);
@@ -438,11 +447,7 @@ export async function startRelease(body, { repo, s, auth, now, signing }) {
       { auth, audit: { action: 'MCS_AUTO_START_RESERVE', resource: auth.device } });
   } catch (error) {
     const row = await stored();
-    if (row) {
-      check(row.request_sha256 === requestSha, 409, 'START_CONFLICT');
-      check(row.grant_raw, 409, 'START_PENDING');
-      return validateAutoValue(strictJSON(row.grant_raw, AUTO_LIMITS.depth), { definition: 'SignedEnvelope' });
-    }
+    if (row) return replayStart(repo, s.tenant, auth.device, row, requestSha);
     throw error;
   }
 
@@ -639,6 +644,42 @@ export async function cancelPrestart(body, { repo, s, auth, now, signing }) {
     request_nonce: request.request_nonce, scope, operation_id: request.operation_id,
     kind: 'prestart_abort', object_id: request.local_abort_receipt_id }, scope, cancelled, 'prestart_abort',
     { object_sha256: requestSha }, { signing, now });
+}
+
+// phase A〜C間の中央crashで残るsigning_reserved孤児を終端化する保守経路。
+// cancel-prestartと同じ終端writes(slot解放・attempt終端・assignment復帰)でreleased_prestartへ
+// 閉じる。start_requestのgrant_rawはNULLのまま残し、replay側が終端phaseを検出して
+// START_CONFLICTを返すため、deviceは新しいrequest_idで再試行できる。
+// flag-offでも旧family guardを塞がないようscheduled経路から無条件で呼ぶ。
+export async function reconcileOrphanedStarts(repo, tenant, now, { ttlMs = 60000, limit = 100 } = {}) {
+  if (!await repo.db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='mcs_auto_operations'").first()) return 0;
+  const cutoff = now - ttlMs;
+  const orphans = (await repo.db.prepare(
+    `SELECT device_id,operation_id,environment,installation_id,rollout_id FROM mcs_auto_operations
+     WHERE tenant_id=? AND phase='signing_reserved' AND updated_at<=? ORDER BY updated_at LIMIT ?`)
+    .bind(tenant, cutoff, limit).all()).results;
+  let swept = 0;
+  for (const op of orphans) {
+    const guard = `EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=?
+      AND phase='signing_reserved' AND updated_at<=?)`;
+    const writes = [
+      [`UPDATE mcs_auto_operations SET phase='released_prestart',slot_held=0,revision=revision+1,updated_at=$NOW
+        WHERE tenant_id=? AND device_id=? AND operation_id=? AND phase='signing_reserved' AND $COMMIT`,
+        [tenant, op.device_id, op.operation_id]],
+      slotRelease(tenant, op.environment, op.operation_id),
+      [`UPDATE mcs_auto_attempts SET state='terminal',terminal_at=? WHERE tenant_id=? AND installation_id=? AND device_id=? AND operation_id=? AND state='reserved' AND $COMMIT`,
+        [now, tenant, op.installation_id, op.device_id, op.operation_id]],
+      [`UPDATE mcs_rollout_assignments SET status='assigned',current_operation_id=NULL WHERE rollout_id=? AND tenant_id=? AND installation_id=? AND device_id=? AND current_operation_id=? AND status='in_progress' AND $COMMIT`,
+        [op.rollout_id, tenant, op.installation_id, op.device_id, op.operation_id]],
+    ];
+    try {
+      await repo.commit(tenant, autoAttemptId(), now, 'reconcile_orphan', guard,
+        [tenant, op.device_id, op.operation_id, cutoff], writes,
+        { audit: { action: 'MCS_AUTO_RECONCILE_ORPHAN', resource: op.device_id } });
+      swept++;
+    } catch { /* guard負け=走査後に解決済み。残りは次回走査で収束する */ }
+  }
+  return swept;
 }
 
 // SEM24-26: state/readiness/verified_at/error_codeの整合を強制する。
