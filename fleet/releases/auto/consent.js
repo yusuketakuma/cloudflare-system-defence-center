@@ -199,26 +199,47 @@ export async function confirmConsent(body, { repo, s, auth, now, signing }) {
     && enrollment.local_consent_epoch === consent.local_consent_epoch
     && enrollment.central_policy_epoch === consent.policy_epoch
     && enrollment.profile_sha256 === consent.profile.profile_sha256, 409, 'ENROLLMENT_STATE');
+  // R1: preview発行後の再提案・policy失効をconfirm時点で再検査する。
+  const proposal = await repo.one(s.tenant, 'SELECT * FROM mcs_auto_enrollment_proposals WHERE tenant_id=? AND proposal_id=?',
+    [preview.central_proposal_id]);
+  check(proposal && proposal.expires_at > now && proposal.scope === canonical(consent.scope)
+    && proposal.profile_sha256 === consent.profile.profile_sha256
+    && proposal.rollout_policy_sha256 === preview.rollout_policy_sha256
+    && proposal.proposal_sha256 === preview.central_policy_sha256
+    && proposal.expected_enrollment_revision + 1 === enrollment.enrollment_revision, 409, 'PROPOSAL_STALE');
+  const policy = await repo.db.prepare(
+    'SELECT * FROM mcs_auto_policy_versions WHERE policy_sha256=? AND active=1 AND valid_from<=? AND (valid_until IS NULL OR valid_until>?)')
+    .bind(preview.rollout_policy_sha256, now, now).first();
+  check(policy, 409, 'POLICY_STALE');
   const receipt = {
     schema_version: 'mcs.consent-receipt.v3', request_id: request.request_id, request_nonce: request.request_nonce,
     scope: consent.scope, consent_id: consent.consent_id, consent_sha256: consentSha,
     local_consent_epoch: consent.local_consent_epoch, policy_epoch: consent.policy_epoch,
-    status: 'active', accepted_at: now, issued_at: now, expires_at: consent.expires_at,
+    // R3: receiptのexpires_atはACK期限(<=300秒)で、同意本体の期限とは分離する。
+    status: 'active', accepted_at: now, issued_at: now, expires_at: Math.min(now + 300000, consent.expires_at),
   };
   validateAutoValue(receipt, { definition: 'ConsentReceipt' });
   const envelope = await signAutoPayload(receipt, { purpose: 'mcs-auto-consent-receipt-v3', ...signing, now });
   const guard = `EXISTS(SELECT 1 FROM mcs_auto_enrollment_receipts WHERE tenant_id=? AND device_id=? AND request_id=? AND kind='preview' AND body_sha256=?)
-    AND EXISTS(SELECT 1 FROM mcs_auto_enrollments WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=? AND state='pending' AND consent_id IS NULL)
+    AND EXISTS(SELECT 1 FROM mcs_auto_enrollments WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=? AND state='pending' AND consent_id IS NULL
+      AND local_consent_epoch=? AND central_policy_epoch=? AND profile_sha256=? AND enrollment_revision=?)
+    AND EXISTS(SELECT 1 FROM mcs_auto_enrollment_proposals WHERE tenant_id=? AND proposal_id=? AND expires_at>$NOW AND expected_enrollment_revision=? AND rollout_policy_sha256=?)
+    AND EXISTS(SELECT 1 FROM mcs_auto_policy_versions WHERE policy_sha256=? AND active=1 AND valid_from<=$NOW AND (valid_until IS NULL OR valid_until>$NOW))
     AND NOT EXISTS(SELECT 1 FROM mcs_auto_enrollment_receipts WHERE tenant_id=? AND device_id=? AND request_id=? AND kind='confirm')`;
   const guardArgs = [s.tenant, auth.device, request.preview_id, previewSha,
     s.tenant, consent.scope.installation, consent.scope.device_id, consent.scope.realm_epoch,
+    enrollment.local_consent_epoch, enrollment.central_policy_epoch, enrollment.profile_sha256, enrollment.enrollment_revision,
+    s.tenant, preview.central_proposal_id, proposal.expected_enrollment_revision, proposal.rollout_policy_sha256,
+    preview.rollout_policy_sha256,
     s.tenant, auth.device, request.request_id];
   const writes = [
     [`UPDATE mcs_auto_enrollments SET state='active',consent_id=?,consent_sha256=?,consent_raw=?,local_consent_epoch=?,central_policy_epoch=?,profile_sha256=?,expires_at=?,updated_at=$NOW
-      WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=? AND state='pending' AND consent_id IS NULL AND $COMMIT`,
+      WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=? AND state='pending' AND consent_id IS NULL
+      AND local_consent_epoch=? AND central_policy_epoch=? AND profile_sha256=? AND enrollment_revision=? AND $COMMIT`,
       [consent.consent_id, consentSha, canonicalAuto(consent, { definition: 'StandingConsent' }), consent.local_consent_epoch,
         consent.policy_epoch, consent.profile.profile_sha256, consent.expires_at,
-        s.tenant, consent.scope.installation, consent.scope.device_id, consent.scope.realm_epoch]],
+        s.tenant, consent.scope.installation, consent.scope.device_id, consent.scope.realm_epoch,
+        enrollment.local_consent_epoch, enrollment.central_policy_epoch, enrollment.profile_sha256, enrollment.enrollment_revision]],
     [`INSERT INTO mcs_auto_enrollment_receipts(tenant_id,device_id,request_id,kind,body_sha256,scope,consent_receipt_sha256,response_raw,created_at)
       SELECT ?,?,?,?,?,?,?,?,? WHERE $COMMIT`,
       [s.tenant, auth.device, request.request_id, 'confirm', requestSha, canonical(consent.scope), consentSha, canonical(envelope), now]],
@@ -228,7 +249,7 @@ export async function confirmConsent(body, { repo, s, auth, now, signing }) {
       { auth, audit: { action: 'MCS_AUTO_CONSENT_CONFIRMED', resource: auth.device } });
   } catch (error) {
     const row = await storedReceipt(repo, s.tenant, auth.device, request.request_id, 'confirm');
-    if (row) return replay(row, () => {});
+    if (row) return replay(row, r => check(r.body_sha256 === requestSha, 409, 'CONFIRM_CONFLICT'));
     throw error;
   }
   return envelope;
@@ -247,7 +268,8 @@ export async function revokeConsent(body, { repo, s, auth, now, signing }) {
     && enrollment.local_consent_epoch === request.previous_local_consent_epoch
     && request.new_local_consent_epoch === request.previous_local_consent_epoch + 1
     && request.observed_at <= now, 409, 'ENROLLMENT_STATE');
-  const expiresAt = enrollment.expires_at ?? now + PREVIEW_TTL;
+  // R3: receipt期限はACK用の300秒上限。同意/enrollment本体の期限とは分離する。
+  const expiresAt = Math.min(now + 300000, enrollment.expires_at ?? now + PREVIEW_TTL);
   const receipt = {
     schema_version: 'mcs.consent-receipt.v3', request_id: request.request_id, request_nonce: request.request_nonce,
     scope, consent_id: request.consent_id, consent_sha256: enrollment.consent_sha256,
@@ -263,8 +285,10 @@ export async function revokeConsent(body, { repo, s, auth, now, signing }) {
     s.tenant, auth.device, request.request_id];
   const writes = [
     [`UPDATE mcs_auto_enrollments SET state='revoked',local_consent_epoch=?,updated_at=$NOW
-      WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=? AND state='active' AND consent_id=? AND local_consent_epoch=? AND $COMMIT`,
-      [request.new_local_consent_epoch, s.tenant, scope.installation, scope.device_id, scope.realm_epoch, request.consent_id, request.previous_local_consent_epoch]],
+      WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=? AND state='active' AND consent_id=? AND local_consent_epoch=?
+      AND central_policy_epoch=? AND enrollment_revision=? AND $COMMIT`,
+      [request.new_local_consent_epoch, s.tenant, scope.installation, scope.device_id, scope.realm_epoch, request.consent_id, request.previous_local_consent_epoch,
+        enrollment.central_policy_epoch, enrollment.enrollment_revision]],
     [`INSERT INTO mcs_auto_enrollment_receipts(tenant_id,device_id,request_id,kind,body_sha256,scope,consent_receipt_sha256,response_raw,created_at)
       SELECT ?,?,?,?,?,?,?,?,? WHERE $COMMIT`,
       [s.tenant, auth.device, request.request_id, 'revoke', requestSha, canonical(scope), enrollment.consent_sha256, canonical(envelope), now]],
@@ -274,7 +298,7 @@ export async function revokeConsent(body, { repo, s, auth, now, signing }) {
       { auth, audit: { action: 'MCS_AUTO_CONSENT_REVOKED', resource: auth.device } });
   } catch (error) {
     const row = await storedReceipt(repo, s.tenant, auth.device, request.request_id, 'revoke');
-    if (row) return replay(row, () => {});
+    if (row) return replay(row, r => check(r.body_sha256 === requestSha, 409, 'REVOKE_CONFLICT'));
     throw error;
   }
   return envelope;
