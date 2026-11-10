@@ -68,13 +68,15 @@ const unb64u = s => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', 
 
 test('sign/verify round-trip: purpose pin・expected照合・改竄拒否', async () => {
   const offer = fixtures.find(f => f.definition === 'Offer').data;
-  const pair = await crypto.subtle.generateKey({ name: 'RSA-PSS', modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  // pinのspkiはrsaEncryption OID必須（既存SPKI検査）。RSASSA-PKCS1-v1_5鍵で生成し、
+  // 署名側は同一RSAパラメータをJWK経由でRSA-PSS importする。
+  const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
   const spki = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey));
-  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+  const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
   const kid = await digest(spki);
   const pin = { kid, purposes: ['mcs-auto-offer-v3'], spki: b64u(spki), not_before: 0, expires_at: 9007199254740991 };
   const now = Date.now();
-  const envelope = await signAutoPayload(offer, { purpose: 'mcs-auto-offer-v3', kid, privateKey: b64u(pkcs8), pins: [pin], now });
+  const envelope = await signAutoPayload(offer, { purpose: 'mcs-auto-offer-v3', kid, privateJwk, pins: [pin], now });
   const expected = { request_id: offer.request_id, scope: offer.scope, profile_sha256: offer.profile_sha256 };
   const payload = await verifyAutoEnvelope(envelope, { purpose: 'mcs-auto-offer-v3', pins: [pin], expected, now });
   assert.ok(same(payload, offer));
@@ -86,5 +88,5 @@ test('sign/verify round-trip: purpose pin・expected照合・改竄拒否', asyn
   // 非canonical payload・未知purposeを拒否
   const badInner = { alg: 'PS256', kid, purpose: 'mcs-auto-offer-v3', payload: b64u(new TextEncoder().encode('{"b":1,"a":2}')), signature: envelope.signature };
   await assert.rejects(verifyAutoEnvelope(badInner, { purpose: 'mcs-auto-offer-v3', pins: [pin], expected, now }));
-  await assert.rejects(signAutoPayload(offer, { purpose: 'sdc.support.intent.v1', kid, privateKey: b64u(pkcs8), pins: [pin], now }));
+  await assert.rejects(signAutoPayload(offer, { purpose: 'sdc.support.intent.v1', kid, privateJwk, pins: [pin], now }));
 });
