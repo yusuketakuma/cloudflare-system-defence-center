@@ -263,9 +263,11 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 開発候補の選択sourceで隔離接続6項目が成功。controls、実行前後hash一致、container正常終了・削除を確認し、旧結果も保存した。証跡は `test-results/mcs-connection-20261103/`。実装不変の中央1097件は再実行せず、製品caller・診断・遠隔修正・実環境の受入は未完了のまま追跡する。
 - 現行規約に従い、MCSの承認済み実装の担当・所有ファイル・候補SHAはユーザー経由で確認する。独立チーム間の直接送信、別チーム登録、旧codex2の自動移譲は行わない。目標はactiveで、製品候補の返却後に中央の相互接続試験を追加する。
 
-## 2026-11-10 hermes-mcs×CSDC 署名付き自動更新・段階配信 v3（Devin単独）
+## 2026-11-10 hermes-mcs×CSDC 署名付き自動更新・段階配信 v3
 
-ユーザーの明示指示と `~/dev/csdc-autoupdate-spec/hermes_csdc_autoupdate_devin_v3_1/`（v3.1 Devin専任指示・技術仕様v3.0、SHA256SUMS検証済み）に基づく新工程。実装者はcsdcタブのDevinのみ。Codex/Claude/agmsgへの委任なし。仕様書・契約・安全条件はpackage正本、進捗は本節を正本とする。[P0棚卸し](docs/design/mcs-autoupdate-v3-p0-inventory.md)を先行記録。
+ユーザーの明示指示と `~/dev/csdc-autoupdate-spec/hermes_csdc_autoupdate_devin_v3_1/`（v3.1 Devin専任指示・技術仕様v3.0、SHA256SUMS検証済み）に基づく新工程。仕様書・契約・安全条件はpackage正本、進捗は本節を正本とする。[P0棚卸し](docs/design/mcs-autoupdate-v3-p0-inventory.md)を先行記録。
+
+- 2026-11-10 役割変更: ユーザー指示により **Codex=レビュー・計画、Devin=実装** へ移行（team-rules.md準拠、agmsg `csdc` teamで連絡）。実装・検証・local GitはDevin、差分レビューと受入判断はCodex。C1/C2のレビュー依頼 `devin-20261110-01` 送信済み。
 
 - 基準: CSDC `239642c2`（現行main `e3e730f`、+28）/ MCS `e85763b5`（現行 `5337981c`、+126）。強制resetなし。
 - worktree: CSDC `/Users/yusuke/workspace/csdc-autoupdate-v3` @ `feat/mcs-autoupdate-v3-central`、MCS `/Users/yusuke/.mcs-wt/auto-update-v2-20261110` @ `feat/mcs-autoupdate-v3-client`。
@@ -275,7 +277,7 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 |---|---|---|---|---|---|---|---|---|---|
 | P0 | inventory | both | 上記 | docs/design/mcs-autoupdate-v3-p0-inventory.md | なし | 未確定 | done | 本節・棚卸し文書 | C0 |
 | C0 | contract freeze | csdc正本+MCS mirror | e3e730f / 5337981c | contracts/mcs-auto/v3/, adapters/sdc/contracts/mcs-auto/v3/ | P0 | 7c97c21d34dee7328a532536bb07185836614c822963b56efa9102704e45c1c3 | done | csdc 8f5ccb0 / mcs 9838e27a、manifest 26entry sha256一致・diff -r byte一致 | C1〜C8/M1 |
-| C1 | JS validator/署名用途/strict bytes | csdc | a2aefef→732cae5 | fleet/releases/auto/{contracts,contracts-schema,signatures}.js, test/release-auto-contracts.test.js | C0 | 同上 | done | node --test 5/5、全1104回帰pass。positive17適合・negative11/15拒否(ReleaseAcceptance4件はC4で固定)・署名round-trip/改竄/purpose違い/expected改竄拒否。scope→credential解決はC6 broker側 | C2〜C6 |
+| C1 | JS validator/署名用途/strict bytes | csdc | a2aefef→732cae5→8689acd | fleet/releases/auto/{contracts,contracts-schema,signatures}.js, test/release-auto-{contracts,signatures-interop}.test.js, test/fixtures/, test/gen-auto-v3-fixture-js.mjs | C0 | 同上 | done | node --test 7/7、全回帰pass。positive17適合・negative11/15拒否(ReleaseAcceptance4件はC4で固定)・署名round-trip/改竄/purpose違い/expected改竄拒否。8689acdでpin spkiをrsaEncryption OID前提へ修正(DER解析→JWK import、privateJwk引数化) | C2〜C6 |
 | C2 | migration/repository/dedupe/budget/slot | csdc | C1後→a25450b | fleet/migrations/0020+0021, fleet/releases/auto/repository.js, test/release-auto-repository.test.js | C0 | 同上 | partial | migration24table適用確認・repository test 4/4 pass。auto→旧family競合guard・slot原子性・durable dedupe実装済。旧family→auto guard組込みとstart予約TX本体はC6 | C3〜C6 |
 | C3 | standing consent preview/confirm/revoke | csdc | C1,C2後 | fleet/releases/auto/{authorization,admin}.js等 | C1,C2 | 同上 | pending | — | C6,C8 |
 | C4 | publication OIDC/reservation/fencing/chunk | csdc | C1,C2後 | fleet/releases/auto/{publication,artifact-store}.js | C1,C2 | 同上 | pending | — | C6,I5 |
@@ -283,7 +285,7 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 | C6 | select/metadata/start/status/cancel/result/signing CAS | csdc | C3,C4,C5後 | fleet/releases/auto/{broker,signatures}.js, apply.js guard | C3,C4,C5 | 同上 | pending | — | C7,C8,I2,I3 |
 | C7 | health/ready evaluator/scheduler pause/Console | csdc | C5,C6後 | fleet/releases/auto/health.js, console*.js | C5,C6 | 同上 | pending | — | C8,I3 |
 | C8 | 運用status/監査/限定result auth/retention/flag OFF | csdc | C6,C7後 | fleet/releases/auto/admin.js等, wrangler例 | C6,C7 | 同上 | pending | — | I6 |
-| M1 | Python validator/transport/署名用途/mirror | mcs | 5337981c→4adb2d70 | adapters/sdc/release_auto_contract.py, tests/adapters/sdc/test_sdc_release_auto_contract.py | C0 | 同上 | partial | pytest 21/21。validator+mirror+canonical/hash parity実測済(JS側と5 fixtureでcanonical bytes・hash_v3一致)。transport(W07)・署名purpose wrapper(W02)は未実装 | M2,M4,M8,I1 |
+| M1 | Python validator/transport/署名用途/mirror | mcs | 5337981c→4adb2d70→e256740b | adapters/sdc/release_auto_contract.py, mcs/ops/sdc_support_signatures.py(v3 wrapper), tests/adapters/sdc/{test_sdc_release_auto_contract,test_sdc_release_auto_signatures}.py, fixtures/, gen_auto_v3_signature_fixture.py | C0 | 同上 | partial | pytest 27/27。validator+mirror+canonical/hash parity実測済。W02署名wrapper完了: AUTO_V3_PURPOSES/validate_auto_v3_pins/verify_v3_envelope(kid=sha256hex・payload契約+canonical一致・expected独立照合・pin期間がpayload時刻を内包・historical証拠専用)。JS↔Python双方向envelope検証fixtureで実測。transport(W07)は未実装 | M2,M4,M8,I1 |
 | M2 | v1保全/owner v3状態/intent/SPENT/terminal/outbox | mcs | C0後 | adapters/sdc/release_auto_state.py, mcs/ops/release_auto_owner.py | C0 | 同上 | pending | — | M3〜M7,I4 |
 | M3 | bridge/全入口loader/Q/config/authority lock DAG | mcs | P0,C0後 | mcs/ops/release_auto_bridge.py, mcs/core/runtime_entry.py等 | P0,C0 | 同上 | pending | — | M4,M5,M7 |
 | M4 | prepare/drain/R外network/撤回CAS/停止予算 | mcs | M1,M2,M3後 | mcs/ops/release_auto_*.py | M1,M2,M3 | 同上 | pending | — | M5 |
@@ -292,7 +294,7 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 | M7 | recovery entrypoint/support世代/旧sidecar移行 | mcs | M2,M3,M6後 | mcs/ops/release_auto_owner.py等 | M2,M3,M6 | 同上 | pending | — | I4 |
 | M8 | health/rollout binding/status表示/same result再送 | mcs | M1,M2,M6後 | adapters/sdc/release_auto_transport.py等 | M1,M2,M6 | 同上 | pending | — | I3 |
 | M9 | tagged lock/source manifest/publisher workflow/release notes | mcs | C0,C4後 | deployment/, .github/workflows/, docs/ | C0,C4 | 同上 | pending | — | I5 |
-| I1〜I6 | 製品間統合（契約/中央↔端末/段階/連続/公開/最終） | both | 各task後 | test/, integration相当の隔離試験 | C1+C6,M1〜M9 | 同上 | partial(I1契約層) | I1契約層: 両実装で同一fixture検証・canonical bytes/hash_v3一致・negative vector同一coverageを実測。署名envelope相互検証・transportは未実施 | I7は別承認 |
+| I1〜I6 | 製品間統合（契約/中央↔端末/段階/連続/公開/最終） | both | 各task後 | test/, integration相当の隔離試験 | C1+C6,M1〜M9 | 同上 | partial(I1契約+署名層) | I1: 契約層parity(canonical/hash_v3一致・negative同一coverage)+署名envelope双方向検証を実測(8689acd/e256740b、fixture byte一致)。transport層は未実施 | I7は別承認 |
 
 - flag `MCS_AUTO_ENABLED`/`MCS_ROLLOUT_ENABLED`/`MCS_PUBLICATION_ENABLED`/`MCS_AUTO_ENROLLMENT_ENABLED` は全て既定falseを維持。AUTO_ELIGIBLE=false。
 - v1 semantics（個別TTY承認・SPENT/UNKNOWN・DB復元同意・send/billing/attempt budget・安全gate）は変更しない。
