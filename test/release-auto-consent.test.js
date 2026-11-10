@@ -35,13 +35,16 @@ function setup(t) {
   const env = fleetEnv(db), repo = new AutoRepository(db, () => NOW, { tenant: TENANT });
   db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES(?,?,?,'synthetic','Synthetic','active',?)")
     .run(TENANT, DEVICE, INSTALL, NOW);
+  // auto routeはenabled()でREALM_EPOCH必須のため、admin proposeのrealm束縛
+  // (env.REALM_EPOCH)とtenantRealmGuardが成立するようrealmを初期化する
+  db.sqlite.prepare('UPDATE realm_settings SET initialized=1,quarantine=0,realm_epoch=?').run(REALM);
   return { db, env, repo };
 }
 
-async function seedCredential(x) {
+async function seedCredential(x, realm = REALM) {
   const ciphertext = await encryptKey(x.env, { tenant: TENANT, environment: ENV_NAME }, DEVICE, KEY_ID, KEY);
   x.db.sqlite.prepare(`INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at,realm_epoch)
-    VALUES(?,?,?,1,'active',?,?,?,?,?)`).run(TENANT, DEVICE, KEY_ID, ciphertext, x.env.KEK_ID, await digest(bytes(KEY)), NOW, REALM);
+    VALUES(?,?,?,1,'active',?,?,?,?,?)`).run(TENANT, DEVICE, KEY_ID, ciphertext, x.env.KEK_ID, await digest(bytes(KEY)), NOW, realm);
 }
 
 let CIPHERTEXT;
@@ -94,7 +97,7 @@ async function propose(t, { policy, sha, revision = 1, consentExpires, scope, en
   t.db.sqlite.prepare("INSERT OR IGNORE INTO admin_memberships VALUES(?,?,'tenant-admin-1','operator_owner',1)").run(TENANT, admin.issuer);
   if (subject !== 'tenant-admin-1')
     t.db.sqlite.prepare("INSERT OR IGNORE INTO admin_memberships VALUES(?,?,?, 'tenant_admin',1)").run(TENANT, admin.issuer, subject);
-  const receipt = await proposeEnrollment(body, { repo: t.repo, s: S, admin: { ...admin, subject }, now: NOW, env: env ?? t.env });
+  const receipt = await proposeEnrollment(body, { repo: t.repo, s: S, admin: { ...admin, subject }, now: NOW, env: env ?? { ...t.env, REALM_EPOCH: REALM } });
   return { body, receipt };
 }
 
@@ -355,30 +358,69 @@ test('consent R27: device限定grantの対象外device拒否とcommit時再検�
   assert.equal(revision(), 2);
 });
 
-// R32/CEN08: scope.realm_epochはdevice credentialの登録realm正本へ束縛する。
-// realm移行後に残ったOld pending enrollmentへ、New credential/権限で
-// Old本文のproposal/previewを作らせない。
-test('consent R32: 本文realm_epochを登録credential realmへ束縛する', async t => {
+// R32/CEN08+r39: admin新規admissionのscope.realm_epochは現在realm正本
+// env.REALM_EPOCHへ直接束縛し、device経路はcredential登録realmへ束縛する。
+// realm移行後に残ったOld active credential/pending enrollmentへ、
+// Newの管理者権限・envでOld本文のproposal/previewを作らせない。
+test('consent R32: 本文realm_epochを現在realm正本と登録credential realmへ束縛する', async t => {
   const x = setup(t); await seedCredential(x);
   seedEnrollment(x);
   const { policy, sha } = await seedPolicy(x);
   const OLD = 'realm-old';
-  // credentialはNew(REALM)登録済み、Old pending enrollment行が残存する状態
-  x.db.sqlite.prepare('UPDATE mcs_auto_enrollments SET realm_epoch=?').run(OLD);
   const oldScope = { ...SCOPE, realm_epoch: OLD };
-  // admin propose: Old本文は登録credential realmと不一致で拒否、書込み無し
+  // admin propose: Old本文はenv.REALM_EPOCH(現在realm)と不一致で拒否、書込み無し
   await assert.rejects(propose(x, { policy, sha, scope: oldScope }),
     e => e.status === 403 && e.code === 'SCOPE_DENIED');
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals').get().c, 0);
   assert.equal(x.db.sqlite.prepare('SELECT enrollment_revision FROM mcs_auto_enrollments').get().enrollment_revision, 1);
-  // device preview: New credentialでOld本文を指定しても拒否、receipt無し
+  // device preview: credential登録realm(REALM)と本文realm(OLD)の不一致を拒否
   const previewReq = { schema_version: 'mcs.consent-preview-request.v3', request_id: uuid(), request_nonce: H,
     scope: oldScope, profile_sha256: PROFILE.profile_sha256, central_proposal_id: uuid() };
   await assert.rejects(issueConsentPreview(previewReq, { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: await signing() }),
     e => e.status === 403 && e.code === 'SCOPE_DENIED');
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_receipts').get().c, 0);
-  // New realmへ戻したenrollmentへの正規proposeは成功する(positive)
+  // r39: Old active credential+Old pending enrollmentが残存しても、admin proposeは
+  // env現在realm(REALM)へ束縛されOld本文を拒否する(credential検索経路は使わない)
+  x.db.sqlite.prepare('UPDATE device_credentials SET realm_epoch=?').run(OLD);
+  x.db.sqlite.prepare('UPDATE mcs_auto_enrollments SET realm_epoch=?').run(OLD);
+  await assert.rejects(propose(x, { policy, sha, scope: oldScope }),
+    e => e.status === 403 && e.code === 'SCOPE_DENIED');
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals').get().c, 0);
+  assert.equal(x.db.sqlite.prepare('SELECT enrollment_revision FROM mcs_auto_enrollments').get().enrollment_revision, 1);
+  // New realmへ戻したenrollment/credentialへの正規proposeは成功する(positive)
+  x.db.sqlite.prepare('UPDATE device_credentials SET realm_epoch=?').run(REALM);
   x.db.sqlite.prepare('UPDATE mcs_auto_enrollments SET realm_epoch=?').run(REALM);
   const { receipt } = await propose(x, { policy, sha });
   assert.equal(receipt.enrollment_revision, 2);
+});
+
+// R33(SEM10/CSDC_BACKEND): consent.expires_atはrequest時刻の検査だけでなく
+// commit guardでも$NOWへ束縛する。短い期限が署名→batch間に越えた場合、
+// enrollmentをactive化せずconfirm receiptも残さない。
+test('consent R33: consent期限のcommit時再検査で期限切れactive化を拒否', async t => {
+  const x = setup(t); await seedCredential(x);
+  const { policy, sha } = await seedPolicy(x); seedEnrollment(x);
+  CIPHERTEXT = x.db.sqlite.prepare('SELECT ciphertext FROM device_credentials').get().ciphertext;
+  const sign = await signing();
+  const { body: pbody } = await propose(x, { policy, sha });
+  const { preview, previewSha } = await getPreview(x, pbody);
+  // consent期限をNOW+100へ短縮(署名・読取り時点では有効)
+  const consent = consentFrom(preview, { expires_at: NOW + 100 });
+  const confirmReq = { schema_version: 'mcs.consent-confirm-request.v3', request_id: uuid(), request_nonce: H,
+    preview_id: preview.preview_id, preview_sha256: previewSha, consent };
+  const opts = { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign };
+  // batch直前にDB clockをconsent期限超過へ進める → guard拒否。
+  // $NOWはunixepoch()の秒粒度のため1秒超の前進が必要
+  x.db.beforeBatch = async () => { x.db.clock = () => NOW + 2000; };
+  await assert.rejects(confirmConsent(confirmReq, opts), e => e.status === 409);
+  assert.equal(x.db.sqlite.prepare('SELECT state FROM mcs_auto_enrollments').get().state, 'pending');
+  assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_enrollment_receipts WHERE kind='confirm'").get().c, 0);
+  // 期限内(NOW+86400000)のconsentはpositiveを保持する
+  x.db.clock = () => NOW;
+  const consent2 = consentFrom(preview);
+  await confirmConsent(
+    { schema_version: 'mcs.consent-confirm-request.v3', request_id: uuid(), request_nonce: H,
+      preview_id: preview.preview_id, preview_sha256: previewSha, consent: consent2 },
+    opts);
+  assert.equal(x.db.sqlite.prepare('SELECT state FROM mcs_auto_enrollments').get().state, 'active');
 });

@@ -5,7 +5,8 @@ import { NOW, fleetDatabase, fleetEnv, accessFixture } from './support.js';
 import { digest } from '../src/security.js';
 import { createConsole } from '../fleet/console.js';
 import { csrfToken } from '../fleet/access.js';
-import { canonicalAuto } from '../fleet/releases/auto/contracts.js';
+import { canonicalAuto, hashAutoV3 } from '../fleet/releases/auto/contracts.js';
+import { canonical } from '../fleet/support/contracts.js';
 
 // R18: /admin/v3/mcs/policies/* がroot self Console入口から到達し、
 // Access/MFA/CSRF・operator_owner・release.rollout.manage grantを全て要求することを
@@ -115,4 +116,65 @@ test('console: operator_owner以外・grant欠落/失効・CSRF不正・flag OFF
   // いずれの拒否でもpolicy版もactionも残らない
   for (const y of [denied, noGrant, expired, x, off])
     assert.equal(y.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_policy_versions').get().c, 0);
+});
+
+// R27/r33: Console HTTP経路でのpropose受入を検証する。
+// self ConsoleのaccessIdentityはoperator_owner membershipを必須とし、
+// operator_ownerはadminScopeGuardのself特例でdevice grantを経由しないため、
+// device限定grantによるY拒否はこの経路では発生しない(既存C0 semantics)。
+// device scope拒否はhandler層のlookupMembership/adminScopeGuardで担保され、
+// 将来の非owner caller向け防衛として機能する。ここでは経路のpositive受入と
+// 非operator_ownerの入口拒否を確認する。
+const PROFILE = { profile_id: 'auto-mini', profile_sha256: H, runtime_mode: 'standalone', os: 'macos', cpu: 'arm64', python: [3, 14], control_closure_sha256: H };
+
+function seedAutoEnrollment(db, device) {
+  db.sqlite.prepare(`INSERT INTO mcs_auto_enrollments(tenant_id,installation_id,device_id,realm_epoch,product,trust_domain,environment,stream_id,
+    consent_id,consent_sha256,consent_raw,profile_sha256,profile_raw,local_consent_epoch,central_policy_epoch,state,qualification_id,qualification_sha256,pilot_opt_in,enrollment_revision,expires_at,updated_at)
+    VALUES('self','self',?,?,'hermes-mcs','td','synthetic','st',NULL,NULL,NULL,?,?,1,1,'pending',NULL,NULL,0,1,NULL,?)`)
+    .run(device, REALM, PROFILE.profile_sha256, canonical(PROFILE), NOW);
+}
+
+async function seedAutoPolicy(db) {
+  const policy = rolloutPolicy(1);
+  const sha = await hashAutoV3('rollout-policy', policy);
+  db.sqlite.prepare(`INSERT INTO mcs_auto_policy_versions(policy_id,policy_revision,policy_raw,policy_sha256,approved_actor_ref,approval_receipt_sha256,valid_from,valid_until,active)
+    VALUES(?,1,?,?,?,?,?,NULL,1)`)
+    .run(policy.policy_id, canonical(policy), sha, H, H, NOW - 1);
+  return { policy, sha };
+}
+
+function proposalReq(scope, { policy, sha }) {
+  return {
+    schema_version: 'mcs.enrollment-proposal-request.v3', request_id: uuid(), request_nonce: H,
+    proposal_id: uuid(), scope, profile_sha256: PROFILE.profile_sha256,
+    rollout_policy_id: policy.policy_id, rollout_policy_sha256: sha,
+    expected_enrollment_revision: 1, timezone: 'Asia/Tokyo',
+    windows: [{ weekday: 0, start_minute: 120, end_minute: 240 }],
+    max_prepare_seconds: 60, max_prepare_attempts_24h: 2, max_prepare_seconds_24h: 120,
+    early_adopter: false, consent_expires_at: NOW + 86400000,
+  };
+}
+
+test('console: enrollments/proposeがHTTP経路で受理され、非operator_ownerは入口で拒否される', async t => {
+  const x = await setup(t);
+  const deviceX = uuid();
+  const scopeX = { product: 'hermes-mcs', tenant: 'self', installation: 'self',
+    device_id: deviceX, realm_epoch: REALM, environment: 'synthetic', stream_id: 'st' };
+  x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'self','synthetic','X','active',?)").run(deviceX, NOW);
+  seedAutoEnrollment(x.db, deviceX);
+  const { policy, sha } = await seedAutoPolicy(x.db);
+  // operator_ownerはself Console経路でproposeを完遂できる(経路受入)
+  const ok = await x.post('/admin/v3/mcs/enrollments/propose', proposalReq(scopeX, { policy, sha }));
+  assert.equal(ok.status, 200);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals').get().c, 1);
+  assert.equal(x.db.sqlite.prepare('SELECT enrollment_revision FROM mcs_auto_enrollments WHERE device_id=?').get(deviceX).enrollment_revision, 2);
+  // tenant_admin相当はaccessIdentityのoperator_owner必須で入口拒否、書込み無し
+  const denied = await setup(t, { role: 'tenant_admin' });
+  const deviceY = uuid();
+  denied.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'self','synthetic','Y','active',?)").run(deviceY, NOW);
+  seedAutoEnrollment(denied.db, deviceY);
+  const yScope = { ...scopeX, device_id: deviceY };
+  const res = await denied.post('/admin/v3/mcs/enrollments/propose', proposalReq(yScope, { policy, sha }));
+  assert.equal(res.status, 403);
+  assert.equal(denied.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals').get().c, 0);
 });

@@ -80,13 +80,10 @@ export async function proposeEnrollment(body, { repo, s, admin, now, env }) {
   // commit guard側でも同じadminScopeGuardを再評価する(race安全)。
   await lookupMembership(repo.db, s, admin, env, { permission: 'fleet.manage', device: scope.device_id });
   const deviceGuard = adminScopeGuard(env, s, admin, { permission: 'fleet.manage', device: scope.device_id });
-  // R32: 本文realm_epochを対象deviceの登録credential realmへ束縛する。
-  // body/enrollment行のrealm_epochは自己申告なので現行realmの判定に使わない。
-  const cred = await repo.one(s.tenant,
-    `SELECT realm_epoch FROM device_credentials WHERE tenant_id=? AND device_id=?
-     ORDER BY CASE WHEN status='active' THEN 0 ELSE 1 END, generation DESC LIMIT 1`,
-    [scope.device_id]);
-  check(cred && cred.realm_epoch === scope.realm_epoch, 403, 'SCOPE_DENIED');
+  // R32/r39: admin新規admissionの本文realm_epochは現在realm正本env.REALM_EPOCHへ
+  // 直接束縛する。auto routeはenabled()でREALM_EPOCH必須のため未設定は到達不能。
+  // credential検索で旧active credentialを拾う経路は作らない(device登録整合は別責務)。
+  check(scope.realm_epoch === env?.REALM_EPOCH, 403, 'SCOPE_DENIED');
   const proposalSha = await hashAutoV3('enrollment-proposal', request);
   const prior = await repo.one(s.tenant, 'SELECT * FROM mcs_auto_enrollment_proposals WHERE tenant_id=? AND proposal_id=?',
     [request.proposal_id]);
@@ -260,12 +257,13 @@ export async function confirmConsent(body, { repo, s, auth, now, signing }) {
       AND local_consent_epoch=? AND central_policy_epoch=? AND profile_sha256=? AND enrollment_revision=?)
     AND EXISTS(SELECT 1 FROM mcs_auto_enrollment_proposals WHERE tenant_id=? AND proposal_id=? AND expires_at>$NOW AND expected_enrollment_revision=? AND rollout_policy_sha256=?)
     AND EXISTS(SELECT 1 FROM mcs_auto_policy_versions WHERE policy_sha256=? AND active=1 AND valid_from<=$NOW AND (valid_until IS NULL OR valid_until>$NOW))
+    AND ?>$NOW
     AND NOT EXISTS(SELECT 1 FROM mcs_auto_enrollment_receipts WHERE tenant_id=? AND device_id=? AND request_id=? AND kind='confirm')`;
   const guardArgs = [s.tenant, auth.device, request.preview_id, previewSha,
     s.tenant, consent.scope.installation, consent.scope.device_id, consent.scope.realm_epoch,
     enrollment.local_consent_epoch, enrollment.central_policy_epoch, enrollment.profile_sha256, enrollment.enrollment_revision,
     s.tenant, preview.central_proposal_id, proposal.expected_enrollment_revision, proposal.rollout_policy_sha256,
-    preview.rollout_policy_sha256,
+    preview.rollout_policy_sha256, consent.expires_at,
     s.tenant, auth.device, request.request_id];
   const writes = [
     [`UPDATE mcs_auto_enrollments SET state='active',consent_id=?,consent_sha256=?,consent_raw=?,local_consent_epoch=?,central_policy_epoch=?,profile_sha256=?,expires_at=?,updated_at=$NOW
