@@ -4,7 +4,7 @@ import { credentialRealmGuard, resolveDeviceScope, tenantRealmGuard } from '../.
 import { AutoRepository } from './repository.js';
 import { issueConsentPreview, confirmConsent, revokeConsent, proposeEnrollment } from './consent.js';
 import { previewPolicy, actionPolicy } from './admin.js';
-import { createRollout } from './rollout.js';
+import { createRollout, readRollouts, previewRollout, rolloutAction } from './rollout.js';
 import { selectRelease, metadataRelease, startRelease, statusRelease, cancelPrestart, resultRelease, healthRelease, artifactRelease } from './releases.js';
 import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
 
@@ -90,6 +90,14 @@ const ADMIN_ROUTES = {
   '/admin/v3/mcs/policies/approve': actionPolicy,
   '/admin/v3/mcs/policies/revoke': actionPolicy,
   '/admin/v3/mcs/rollouts/create': createRollout,
+  '/admin/v3/mcs/rollouts/read': readRollouts,
+  '/admin/v3/mcs/rollouts/preview': previewRollout,
+  '/admin/v3/mcs/rollouts/activate': rolloutAction,
+  '/admin/v3/mcs/rollouts/advance': rolloutAction,
+  '/admin/v3/mcs/rollouts/pause': rolloutAction,
+  '/admin/v3/mcs/rollouts/resume': rolloutAction,
+  '/admin/v3/mcs/rollouts/cancel': rolloutAction,
+  '/admin/v3/mcs/rollouts/exclude-unstarted': rolloutAction,
 };
 
 // CEN03: realm quarantineをauto admin commitへも一律適用する。

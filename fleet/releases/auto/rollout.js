@@ -3,6 +3,7 @@ import { canonical } from '../../support/contracts.js';
 import { hashAutoV3, parseAutoInput, canonicalAuto, validateAutoValue } from './contracts.js';
 import { autoAttemptId } from './repository.js';
 import { policyAuth, policyPermitted } from './admin.js';
+import { derivedUuid } from './consent.js';
 
 // CEN rollout: cohort freeze/rank/stage policy (C5)。createはdraftを作るだけで
 // 端末を開始しない。freezeは同一commitのINSERT…SELECTでtenant/device snapshotを
@@ -12,7 +13,7 @@ import { policyAuth, policyPermitted } from './admin.js';
 const check = (ok, status = 400, code = 'CONTRACT_INVALID') => { if (!ok) throw new HttpError(status, code); };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const SHA_RE = /^[0-9a-f]{64}$/;
-const ZERO_COUNTERS = Object.freeze({ customer_allowed: 0, reserved: 0, granted: 0, verified: 0, healthy: 0, unknown: 0, deferred_no_grant: 0, excluded_before_grant: 0 });
+const rowsOf = result => result?.results ?? result ?? [];
 
 const rolloutRow = (repo, rolloutId) => repo.db.prepare('SELECT * FROM mcs_rollouts WHERE rollout_id=?').bind(rolloutId).first();
 const policyVersion = (repo, policyId, revision) => repo.db.prepare(
@@ -63,12 +64,23 @@ function sameScope(a, b) {
     && a.trust_domain === b.trust_domain && a.stream_id === b.stream_id;
 }
 
-// RolloutCounters: grant/health系はC6/C7で実値を入れる。C5時点ではcohort確定数と
-// assignment行数だけを実測し、残りは0で返す(draftでは許可・付与は発生しない)。
 async function rolloutCounters(repo, rolloutId) {
   const tenants = await repo.db.prepare('SELECT COUNT(*) AS c FROM mcs_rollout_tenants WHERE rollout_id=?').bind(rolloutId).first();
-  const assigned = await repo.db.prepare('SELECT COUNT(*) AS c FROM mcs_rollout_assignments WHERE rollout_id=?').bind(rolloutId).first();
-  return { customer_total: tenants?.c ?? 0, customer_allowed: 0, device_assigned: assigned?.c ?? 0, ...ZERO_COUNTERS };
+  const assigns = rowsOf(await repo.db.prepare('SELECT status,COUNT(*) AS c FROM mcs_rollout_assignments WHERE rollout_id=? GROUP BY status').bind(rolloutId).all());
+  const ops = rowsOf(await repo.db.prepare('SELECT phase,COUNT(*) AS c FROM mcs_auto_operations WHERE rollout_id=? GROUP BY phase').bind(rolloutId).all());
+  const by = (rows, key) => Object.fromEntries((rows ?? []).map(r => [r[key], r.c]));
+  const a = by(assigns, 'status'), o = by(ops, 'phase');
+  const healthy = await repo.db.prepare(
+    `SELECT COUNT(DISTINCT h.operation_id) AS c FROM mcs_auto_health_heads h
+      JOIN mcs_auto_operations op ON op.tenant_id=h.tenant_id AND op.device_id=h.device_id AND op.operation_id=h.operation_id
+      WHERE op.rollout_id=? AND h.status='healthy'`).bind(rolloutId).first();
+  return {
+    customer_total: tenants?.c ?? 0, customer_allowed: tenants?.c ?? 0,
+    device_assigned: Object.values(a).reduce((n, c) => n + c, 0),
+    reserved: (o.signing_reserved ?? 0) + (o.grant_issued ?? 0) + (o.started ?? 0) + (o.reported ?? 0),
+    granted: o.grant_issued ?? 0, verified: o.verified ?? 0, healthy: healthy?.c ?? 0, unknown: o.unknown ?? 0,
+    deferred_no_grant: a.deferred_no_grant ?? 0, excluded_before_grant: a.excluded_before_grant ?? 0,
+  };
 }
 
 async function rolloutView(repo, row) {
@@ -378,4 +390,335 @@ async function freezeCohort(repo, rollout, policy, s, admin, env, now) {
   await repo.commit('self', autoAttemptId(), now, 'rollout_freeze', guard, guardArgs, writes,
     { admin: policyAuth(s, admin, env, now), audit: { action: 'MCS_AUTO_ROLLOUT_FREEZE', resource: rollout.rollout_id } });
   return { cohortSha: cohort.cohortSha, cohortSize: cohort.cohortSize };
+}
+
+
+// ---- C7: rollout admin actions (ROL04/ROL08) ----
+// previewはread-only評価+preview行の永続化、actionはaction_id冪等+preview hash束縛+
+// 期待revision/health_revisionのCASで状態機械を進める。
+const STAGES = ['self', 'pilot', 'pct10', 'pct50', 'general'];
+const nextStageOf = stage => STAGES[STAGES.indexOf(stage) + 1] ?? null;
+const ACTIONS = new Set(['activate_self', 'advance', 'pause', 'resume', 'cancel', 'exclude_unstarted']);
+const REASON_CODES = new Set(['STAGE_ACCEPTED', 'OPERATOR_PAUSE', 'CAUSE_RESOLVED', 'ROLLOUT_CANCELLED', 'OFFLINE_BEFORE_GRANT', 'NO_NEW_TARGETS']);
+const PREVIEW_REQUIRED = new Set(['activate_self', 'advance', 'resume', 'cancel', 'exclude_unstarted']);
+const actorRef = admin => hashAutoV3('actor-ref', { issuer: admin.issuer, subject: admin.subject });
+
+// ROL06昇格条件の評価。blockersは契約enumのみ返し、preview/action双方で同じ判定を使う。
+async function stageEvaluation(repo, rollout, policy, now) {
+  const blockers = new Set();
+  if (rollout.cohort_sealed !== 1) blockers.add('UNSEALED_COHORT');
+  const pub = await repo.db.prepare(
+    `SELECT p.phase, r.record_raw FROM mcs_auto_publications p
+      LEFT JOIN mcs_auto_publication_records r ON r.publication_id=p.publication_id
+      WHERE p.publication_id=?`).bind(rollout.publication_id).first();
+  const suspended = pub?.record_raw ? JSON.parse(pub.record_raw).suspended === true : false;
+  if (!pub || pub.phase !== 'registered' || suspended) blockers.add('PUBLICATION_HOLD');
+  const unresolved = rowsOf(await repo.db.prepare(
+    `SELECT phase,COUNT(*) AS c FROM mcs_auto_operations WHERE rollout_id=? AND phase IN ('signing_reserved','grant_issued','started','reported','unknown') GROUP BY phase`)
+    .bind(rollout.rollout_id).all());
+  const un = Object.fromEntries((unresolved ?? []).map(r => [r.phase, r.c]));
+  if ((un.unknown ?? 0) > 0) blockers.add('OUTCOME_UNKNOWN');
+  if ((un.signing_reserved ?? 0) + (un.grant_issued ?? 0) + (un.started ?? 0) + (un.reported ?? 0) > 0) blockers.add('ACTIVE_GRANTS');
+  const stageRule = (policy.stages ?? []).find(x => x.stage === rollout.current_stage);
+  const verifiedOps = rowsOf(await repo.db.prepare(
+    `SELECT operation_id,tenant_id,device_id FROM mcs_auto_operations WHERE rollout_id=? AND phase='verified'`)
+    .bind(rollout.rollout_id).all());
+  const verifiedCount = (verifiedOps ?? []).length;
+  if (stageRule && verifiedCount < (stageRule.min_new_verified ?? 0)) blockers.add('NO_NEW_SUCCESS');
+  const soakMs = stageRule?.soak_ms ?? policy.wave_soak_ms ?? 3600000;
+  if (verifiedCount > 0) {
+    let allHealthy = true, soakOk = true;
+    const profiles = new Set();
+    for (const op of verifiedOps) {
+      const head = await repo.db.prepare('SELECT status,healthy_since FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=?')
+        .bind(op.tenant_id, op.device_id, op.operation_id).first();
+      if (!head || head.status !== 'healthy') { allHealthy = false; continue; }
+      if (head.healthy_since === null || head.healthy_since + soakMs > now) soakOk = false;
+      const asg = await repo.db.prepare(
+        `SELECT a.profile_sha256 FROM mcs_rollout_assignments a
+          JOIN mcs_auto_operations o ON o.assignment_id=a.assignment_id
+          WHERE o.operation_id=? LIMIT 1`).bind(op.operation_id).first();
+      if (asg?.profile_sha256) profiles.add(asg.profile_sha256);
+    }
+    if (!allHealthy) blockers.add('HEALTH_GAP');
+    else if (!soakOk) blockers.add('SOAK_INCOMPLETE');
+    const need = new Set(rowsOf(await repo.db.prepare(
+      `SELECT DISTINCT profile_sha256 FROM mcs_rollout_assignments WHERE rollout_id=? AND assigned_stage=? AND status NOT IN ('deferred_no_grant','excluded_before_grant','cancelled')`)
+      .bind(rollout.rollout_id, rollout.current_stage).all()).map(r => r.profile_sha256));
+    for (const p of need) if (!profiles.has(p)) { blockers.add('PROFILE_COVERAGE'); break; }
+  }
+  const consentHolds = await repo.db.prepare(
+    `SELECT COUNT(*) AS c FROM mcs_rollout_devices d WHERE d.rollout_id=? AND NOT EXISTS(
+      SELECT 1 FROM mcs_auto_enrollments e WHERE e.installation_id=d.installation_id
+        AND e.device_id=d.device_id AND e.realm_epoch=d.realm_epoch AND e.state='active' AND e.consent_sha256 IS NOT NULL)`)
+    .bind(rollout.rollout_id).first();
+  if ((consentHolds?.c ?? 0) > 0) blockers.add('CONSENT_HOLD');
+  return { blockers: [...blockers], verified: verifiedCount, stage_rule: stageRule ?? null };
+}
+
+// stage突入時のassignment/wave発行。planStageTargetsの凍結行だけから決定的に作る。
+// assignment_idは(rollout,tenant,installation,device,profile)から導出し再起動でも同一。
+async function issueStageAssignments(repo, rollout, policy, stage, now) {
+  const plan = await planStageTargets(repo, rollout.rollout_id, stage);
+  if (plan.devices.length === 0) return { issued: 0, waves: 0 };
+  const startBy = now + (policy.assignment_wait_ms ?? 604800000);
+  const targetRelease = rollout.target_release_id;
+  const deviceRows = [];
+  const waveMembers = new Map();
+  for (const d of plan.devices) {
+    const assignmentId = await derivedUuid('rollout-assignment', {
+      rollout_id: rollout.rollout_id, tenant_id: d.tenant_id, installation_id: d.installation_id,
+      device_id: d.device_id, profile_sha256: d.profile_sha256 });
+    deviceRows.push([`INSERT INTO mcs_rollout_assignments(assignment_id,rollout_id,tenant_id,installation_id,device_id,
+      product,trust_domain,environment,stream_id,target_release_id,profile_sha256,assigned_stage,wave_index,
+      cohort_sha256,rollout_policy_sha256,allocation_epoch,assigned_at,start_by,status)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'assigned' WHERE $COMMIT
+      AND NOT EXISTS(SELECT 1 FROM mcs_rollout_assignments WHERE assignment_id=?)`,
+      [assignmentId, rollout.rollout_id, d.tenant_id, d.installation_id, d.device_id,
+        'hermes-mcs', rollout.trust_domain, rollout.environment, rollout.stream_id, targetRelease,
+        d.profile_sha256, stage, d.wave_index, rollout.cohort_sha256, rollout.rollout_policy_sha256,
+        rollout.allocation_epoch, now, startBy, assignmentId]]);
+    const w = waveMembers.get(d.wave_index) ?? [];
+    w.push(assignmentId); waveMembers.set(d.wave_index, w);
+  }
+  const waveRows = [];
+  for (const [waveIndex, members] of waveMembers) {
+    members.sort();
+    const memberSha = await hashAutoV3('wave-members', { rollout_id: rollout.rollout_id, stage, wave_index: waveIndex, members });
+    waveRows.push([`INSERT INTO mcs_rollout_waves(rollout_id,stage,wave_index,member_set_sha256,state,revision,soak_until)
+      SELECT ?,?,?,?,'active',1,$NOW+? WHERE $COMMIT
+      AND NOT EXISTS(SELECT 1 FROM mcs_rollout_waves WHERE rollout_id=? AND stage=? AND wave_index=?)`,
+      [rollout.rollout_id, stage, waveIndex, memberSha, (policy.wave_soak_ms ?? 3600000), rollout.rollout_id, stage, waveIndex]]);
+  }
+  return { issued: deviceRows.length, waves: waveRows.length, writes: [...deviceRows, ...waveRows] };
+}
+
+async function validPreview(repo, rollout, request, now) {
+  if (!PREVIEW_REQUIRED.has(request.action)) return true;
+  check(request.preview_sha256 !== null, 409, 'PREVIEW_REQUIRED');
+  const preview = await repo.db.prepare(
+    `SELECT * FROM mcs_rollout_previews WHERE rollout_id=? AND payload_sha256=? AND action=? AND expires_at>?`)
+    .bind(rollout.rollout_id, request.preview_sha256, request.action, now).first();
+  check(preview, 409, 'PREVIEW_STALE');
+  const payload = JSON.parse(preview.payload);
+  check(payload.expected_revision === request.expected_revision
+    && payload.expected_health_revision === request.expected_health_revision, 409, 'PREVIEW_STALE');
+  return true;
+}
+
+// POST /admin/v3/mcs/rollouts/read
+export async function readRollouts(body, { repo, s, admin, now, env }) {
+  const request = parseAutoInput(body, { definition: 'RolloutReadRequest' });
+  check(s.tenant === 'self', 403, 'SCOPE_DENIED');
+  check(await policyPermitted(repo, admin, env, now), 403, 'SCOPE_DENIED');
+  let rows;
+  if (request.rollout_id) {
+    const row = await rolloutRow(repo, request.rollout_id);
+    rows = row ? [row] : [];
+  } else {
+    rows = rowsOf(await repo.db.prepare(
+      `SELECT * FROM mcs_rollouts WHERE rollout_id>? ORDER BY rollout_id LIMIT ?`)
+      .bind(request.cursor ?? '', request.limit + 1).all());
+  }
+  const page = rows.slice(0, request.limit);
+  const next = rows.length > request.limit ? page[page.length - 1].rollout_id : null;
+  const items = [];
+  for (const row of page) items.push(await rolloutView(repo, row));
+  return validateAutoValue({
+    schema_version: 'mcs.rollout-read-response.v3', request_id: request.request_id,
+    request_nonce: request.request_nonce, items, next_cursor: next }, { definition: 'RolloutReadResponse' });
+}
+
+// POST /admin/v3/mcs/rollouts/preview (read-only評価+preview永続化)
+export async function previewRollout(body, { repo, s, admin, now, env }) {
+  const request = parseAutoInput(body, { definition: 'RolloutPreviewRequest' });
+  check(s.tenant === 'self', 403, 'SCOPE_DENIED');
+  check(await policyPermitted(repo, admin, env, now), 403, 'SCOPE_DENIED');
+  check(ACTIONS.has(request.action), 400, 'CONTRACT_INVALID');
+  const rollout = await rolloutRow(repo, request.rollout_id);
+  check(rollout, 404, 'ROLLOUT_NOT_FOUND');
+  const { policy } = await activePolicy(repo, rollout, now);
+  const evaluation = await stageEvaluation(repo, rollout, policy, now);
+  const targetStage = request.action === 'advance' ? nextStageOf(rollout.current_stage) : request.target_stage;
+  const counters = await rolloutCounters(repo, rollout.rollout_id);
+  const previewId = await derivedUuid('rollout-preview', { request_id: request.request_id, rollout_id: rollout.rollout_id, action: request.action });
+  const expiresAt = now + 300000;
+  const payload = { expected_revision: rollout.revision, expected_health_revision: rollout.health_revision,
+    action: request.action, target_stage: targetStage, blockers: evaluation.blockers };
+  const payloadRaw = canonical(payload);
+  const payloadSha = await hashAutoV3('rollout-preview', payload);
+  await repo.db.prepare(
+    `INSERT INTO mcs_rollout_previews(preview_id,rollout_id,action,actor_ref,payload,payload_sha256,expected_revision,expected_health_revision,expires_at,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?)`)
+    .bind(previewId, rollout.rollout_id, request.action, await actorRef(admin), payloadRaw, payloadSha,
+      rollout.revision, rollout.health_revision, expiresAt, now).run();
+  // RolloutPreview.cohort_sha256はnon-null契約。未seal(N=0)は決定的な派生値で表す。
+  const cohortSha = rollout.cohort_sha256 ?? await hashAutoV3('empty-cohort', { rollout_id: rollout.rollout_id });
+  return validateAutoValue({
+    schema_version: 'mcs.rollout-preview.v3', request_id: request.request_id, request_nonce: request.request_nonce,
+    preview_id: previewId, rollout_id: rollout.rollout_id, action: request.action,
+    expected_revision: rollout.revision, health_revision: rollout.health_revision,
+    authorization_epoch: rollout.authorization_epoch, current_stage: rollout.current_stage, current_status: rollout.status,
+    target_stage: targetStage, policy_sha256: rollout.rollout_policy_sha256, cohort_sha256: cohortSha,
+    counters, assignment_ids: request.assignment_ids, evaluation_sha256: payloadSha, blockers: evaluation.blockers,
+    issued_at: now, expires_at: expiresAt }, { definition: 'RolloutPreview' });
+}
+
+// POST /admin/v3/mcs/rollouts/{activate,advance,pause,resume,cancel,exclude-unstarted}
+// ROL08: action ID冪等・preview hash束縛・期待revision/health_revision/epoch CAS。
+export async function rolloutAction(body, { repo, s, admin, now, env }) {
+  const request = parseAutoInput(body, { definition: 'RolloutActionRequest' });
+  check(s.tenant === 'self', 403, 'SCOPE_DENIED');
+  check(await policyPermitted(repo, admin, env, now), 403, 'SCOPE_DENIED');
+  check(ACTIONS.has(request.action), 400, 'CONTRACT_INVALID');
+  check(REASON_CODES.has(request.reason_code), 400, 'CONTRACT_INVALID');
+  const inputSha = await hashAutoV3('rollout-action', request);
+  const prior = await repo.db.prepare('SELECT * FROM mcs_rollout_actions WHERE action_id=?').bind(request.action_id).first();
+  if (prior) {
+    check(prior.input_sha256 === inputSha && prior.rollout_id === request.rollout_id, 409, 'ACTION_CONFLICT');
+    return JSON.parse(prior.receipt);
+  }
+  const rollout = await rolloutRow(repo, request.rollout_id);
+  check(rollout, 404, 'ROLLOUT_NOT_FOUND');
+  check(rollout.revision === request.expected_revision
+    && rollout.health_revision === request.expected_health_revision
+    && rollout.authorization_epoch === request.expected_authorization_epoch, 409, 'STATE_CONFLICT');
+  await validPreview(repo, rollout, request, now);
+  const { policy } = await activePolicy(repo, rollout, now);
+
+  // ---- 状態遷移の決定 ----
+  let nextStatus = rollout.status, nextStage = rollout.current_stage;
+  let epochDelta = 0, pauseReason = rollout.pause_reason, prePause = rollout.pre_pause_status;
+  const extraWrites = [];
+  let auditAction = 'MCS_AUTO_ROLLOUT_ACTION';
+  const unresolvedCount = async () => (rowsOf(await repo.db.prepare(
+    `SELECT COUNT(*) AS c FROM mcs_auto_operations WHERE rollout_id=? AND phase IN ('signing_reserved','grant_issued','started','reported','unknown')`)
+    .bind(rollout.rollout_id).all()))[0]?.c ?? 0;
+
+  if (request.action === 'activate_self') {
+    check(rollout.status === 'draft' && rollout.current_stage === 'self', 409, 'INVALID_TRANSITION');
+    if (rollout.cohort_sealed === 0) {
+      const createReq = JSON.parse(rollout.create_request_raw);
+      const cohort = await planCohort(repo, {
+        rolloutId: rollout.rollout_id, cohortId: rollout.cohort_id, allocationEpoch: rollout.allocation_epoch,
+        policySha256: rollout.rollout_policy_sha256, publicationId: rollout.publication_id,
+        trustDomain: rollout.trust_domain, environment: rollout.environment, streamId: rollout.stream_id,
+        policy, pilotSet: new Set(createReq.pilot_tenants ?? []), env, now });
+      if (cohort) {
+        // freezeを別commitで先行させる(action commitのguardはseal後のrevisionを見る)
+        const fw = [
+          ...cohort.tenantRows.map(r => [TENANT_INSERT, r]),
+          ...cohort.deviceRows.map(r => [DEVICE_INSERT, r]),
+          [`UPDATE mcs_rollouts SET cohort_sha256=?,cohort_sealed=1,cohort_size=?,freeze_at=$NOW,revision=revision+1,updated_at=$NOW
+            WHERE rollout_id=? AND status='draft' AND cohort_sealed=0 AND revision=? AND $COMMIT`,
+            [cohort.cohortSha, cohort.cohortSize, rollout.rollout_id, rollout.revision]]];
+        const fg = `EXISTS(SELECT 1 FROM mcs_rollouts WHERE rollout_id=? AND status='draft' AND cohort_sealed=0 AND revision=?)
+          AND NOT EXISTS(SELECT 1 FROM mcs_rollout_tenants WHERE rollout_id=?)`;
+        await repo.commit('self', autoAttemptId(), now, 'rollout_freeze', fg, [rollout.rollout_id, rollout.revision, rollout.rollout_id], fw,
+          { admin: policyAuth(s, admin, env, now), audit: { action: 'MCS_AUTO_ROLLOUT_FREEZE', resource: rollout.rollout_id } });
+        rollout.revision += 1; rollout.cohort_sha256 = cohort.cohortSha; rollout.cohort_sealed = 1;
+      }
+    }
+    nextStatus = 'active';
+    auditAction = 'MCS_AUTO_ROLLOUT_ACTIVATE_SELF';
+  } else if (request.action === 'advance') {
+    check(request.target_stage === null || request.target_stage === nextStageOf(rollout.current_stage), 409, 'INVALID_TRANSITION');
+    if (rollout.status === 'active') {
+      const evaluation = await stageEvaluation(repo, rollout, policy, now);
+      check(evaluation.blockers.length === 0, 409, 'STAGE_NOT_READY');
+      nextStatus = 'awaiting_approval'; epochDelta = 0;
+      const evidenceId = await derivedUuid('rollout-evidence', { rollout_id: rollout.rollout_id, stage: rollout.current_stage, revision: rollout.revision });
+      extraWrites.push([`INSERT INTO mcs_rollout_health_evidence(rollout_id,stage,evidence_id,aggregate_sha256,coverage,observed_from,observed_until,counts,health_revision,created_at)
+        SELECT ?,?,?,?,?,?,?,?,?,? WHERE $COMMIT`,
+        [rollout.rollout_id, rollout.current_stage, evidenceId, await hashAutoV3('stage-evidence', evaluation),
+          canonical({ verified: evaluation.verified, blockers: [] }), now - 1, now, canonical({ verified: evaluation.verified }),
+          rollout.health_revision + 1, now]]);
+      epochDelta = 0;
+      auditAction = 'MCS_AUTO_ROLLOUT_AWAITING_APPROVAL';
+    } else if (rollout.status === 'awaiting_approval') {
+      const next = nextStageOf(rollout.current_stage);
+      if (next === null) {
+        nextStatus = 'completed';
+      } else {
+        const issued = await issueStageAssignments(repo, rollout, policy, next, now);
+        extraWrites.push(...issued.writes);
+        nextStage = next; nextStatus = 'active'; epochDelta = 1;
+      }
+      auditAction = 'MCS_AUTO_ROLLOUT_ADVANCE';
+    } else check(false, 409, 'INVALID_TRANSITION');
+  } else if (request.action === 'pause') {
+    check(['active', 'awaiting_approval'].includes(rollout.status), 409, 'INVALID_TRANSITION');
+    nextStatus = 'paused'; prePause = rollout.status; pauseReason = request.reason_code; epochDelta = 1;
+    auditAction = 'MCS_AUTO_ROLLOUT_PAUSE';
+  } else if (request.action === 'resume') {
+    check(rollout.status === 'paused' && rollout.pre_pause_status !== null, 409, 'INVALID_TRANSITION');
+    check(request.reason_code === 'CAUSE_RESOLVED', 409, 'INVALID_TRANSITION');
+    nextStatus = rollout.pre_pause_status; prePause = null; pauseReason = null; epochDelta = 1;
+    auditAction = 'MCS_AUTO_ROLLOUT_RESUME';
+  } else if (request.action === 'cancel') {
+    check(!['cancelled', 'completed'].includes(rollout.status), 409, 'INVALID_TRANSITION');
+    const unresolved = await unresolvedCount();
+    nextStatus = unresolved > 0 ? 'cancelling' : 'cancelled'; epochDelta = 1; pauseReason = request.reason_code;
+    auditAction = 'MCS_AUTO_ROLLOUT_CANCEL';
+  } else if (request.action === 'exclude_unstarted') {
+    check(rollout.status === 'active' || rollout.status === 'awaiting_approval', 409, 'INVALID_TRANSITION');
+    check(request.assignment_ids.length >= 1, 400, 'CONTRACT_INVALID');
+    check(new Set(request.assignment_ids).size === request.assignment_ids.length, 409, 'ASSIGNMENT_DUPLICATE');
+    const marks = request.assignment_ids.map(() => '?').join(',');
+    const targets = rowsOf(await repo.db.prepare(
+      `SELECT assignment_id,status FROM mcs_rollout_assignments WHERE rollout_id=? AND assignment_id IN (${marks})`)
+      .bind(rollout.rollout_id, ...request.assignment_ids).all());
+    check(targets.length === request.assignment_ids.length, 409, 'ASSIGNMENT_NOT_FOUND');
+    check(targets.every(t => t.status === 'assigned'), 409, 'ASSIGNMENT_NOT_UNSTARTED');
+    for (const id of request.assignment_ids) {
+      extraWrites.push([`UPDATE mcs_rollout_assignments SET status='deferred_no_grant' WHERE assignment_id=? AND rollout_id=? AND status='assigned' AND $COMMIT`,
+        [id, rollout.rollout_id]]);
+    }
+    epochDelta = 0;
+    auditAction = 'MCS_AUTO_ROLLOUT_EXCLUDE_UNSTARTED';
+  }
+
+  // ---- 単一commit: rollout UPDATE + 副作用 + action receipt ----
+  // receiptはcommit前に確定する。counterは現値へ本actionの既知差分だけを足す
+  // (assignment発行=advance、defer=exclude_unstarted。operation系は本actionで不変)。
+  const newRevision = rollout.revision + 1;
+  const newEpoch = rollout.authorization_epoch + epochDelta;
+  const healthBump = request.action === 'advance' && rollout.status === 'active' ? 1 : 0;
+  const newHealthRevision = rollout.health_revision + healthBump;
+  const countersNow = await rolloutCounters(repo, rollout.rollout_id);
+  const countersAfter = { ...countersNow };
+  if (request.action === 'advance' && rollout.status === 'awaiting_approval' && nextStage !== rollout.current_stage) {
+    countersAfter.device_assigned += extraWrites.filter(w => w[0].includes('mcs_rollout_assignments')).length;
+  }
+  if (request.action === 'exclude_unstarted') countersAfter.deferred_no_grant += request.assignment_ids.length;
+  const receipt = validateAutoValue({
+    schema_version: 'mcs.rollout-admin-receipt.v3', request_id: request.action_id,
+    request_nonce: request.request_nonce, rollout_id: rollout.rollout_id, action_sha256: inputSha,
+    revision: newRevision, health_revision: newHealthRevision, authorization_epoch: newEpoch,
+    stage: nextStage, status: nextStatus, cohort_sha256: rollout.cohort_sha256, counters: countersAfter, accepted_at: now,
+  }, { definition: 'RolloutAdminReceipt' });
+  const writes = [
+    [`UPDATE mcs_rollouts SET status=?,current_stage=?,revision=?,authorization_epoch=?,health_revision=?,pause_reason=?,pre_pause_status=?,updated_at=$NOW
+      WHERE rollout_id=? AND revision=? AND health_revision=? AND authorization_epoch=? AND status=? AND $COMMIT`,
+      [nextStatus, nextStage, newRevision, newEpoch, newHealthRevision, pauseReason, prePause,
+        rollout.rollout_id, rollout.revision, rollout.health_revision, rollout.authorization_epoch, rollout.status]],
+    ...extraWrites,
+    [`INSERT INTO mcs_rollout_actions(action_id,rollout_id,actor_ref,auth_binding,input_sha256,preview_id,preview_sha256,before_epoch,after_epoch,reason,receipt,created_at)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE $COMMIT`,
+      [request.action_id, rollout.rollout_id, await actorRef(admin),
+        canonical({ issuer: admin.issuer, subject: admin.subject, expires_at: admin.expiresAt }),
+        inputSha, null, request.preview_sha256, rollout.authorization_epoch, newEpoch, request.reason_code,
+        canonical(receipt), now]],
+  ];
+  const guard = `EXISTS(SELECT 1 FROM mcs_rollouts WHERE rollout_id=? AND revision=? AND health_revision=? AND authorization_epoch=? AND status=?)`;
+  const guardArgs = [rollout.rollout_id, rollout.revision, rollout.health_revision, rollout.authorization_epoch, rollout.status];
+  try {
+    await repo.commit('self', autoAttemptId(), now, 'rollout_action', guard, guardArgs, writes,
+      { admin: policyAuth(s, admin, env, now), audit: { action: auditAction, resource: rollout.rollout_id } });
+  } catch (error) {
+    const done = await repo.db.prepare('SELECT * FROM mcs_rollout_actions WHERE action_id=?').bind(request.action_id).first();
+    if (done && done.input_sha256 === inputSha) return JSON.parse(done.receipt);
+    throw error;
+  }
+  return receipt;
 }

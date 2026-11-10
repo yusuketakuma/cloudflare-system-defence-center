@@ -42,7 +42,8 @@ function rolloutPolicy(revision = 1, over = {}) {
 function setup(t) {
   const db = fleetDatabase(); t.after(() => db.close());
   for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql',
-    '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql', '0026_mcs_auto_rollout_create.sql']) db.sqlite.exec(sql(m));
+    '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql', '0026_mcs_auto_rollout_create.sql',
+    '0029_mcs_auto_rollout_actions.sql']) db.sqlite.exec(sql(m));
   db.sqlite.prepare("INSERT INTO admin_memberships VALUES(?,?,'tenant-admin-1','operator_owner',1)").run(TENANT, admin.issuer);
   db.sqlite.prepare("INSERT INTO tenant_contracts(tenant_id,created_at,updated_at) VALUES('self',?,?)").run(NOW, NOW);
   db.sqlite.prepare(`INSERT INTO admin_scope_grants(tenant_id,grant_id,issuer,subject,installation_id,environment,scope_kind,device_id,permission,policy_epoch,realm_epoch,not_before,expires_at,created_at)
@@ -246,4 +247,138 @@ test('freeze: ranking key不一致は503でfail-closed', async t => {
   seedEnrollment(x);
   const badEnv = { ...ENV, MCS_AUTO_RANKING_KEY_ID: 'other-key' };
   await assert.rejects(() => freezeRolloutCohort(freezeBody(), { repo: x.repo, s: S, admin, now: NOW, env: badEnv }), /RANKING_KEY_UNAVAILABLE/);
+});
+
+// ---- C7: admin read/preview/action ----
+import { readRollouts, previewRollout, rolloutAction } from '../fleet/releases/auto/rollout.js';
+
+function previewReq(rolloutId, action, over = {}) {
+  return { schema_version: 'mcs.rollout-preview-request.v3', request_id: uuid(), request_nonce: H,
+    rollout_id: rolloutId, action, target_stage: null, assignment_ids: [], ...over };
+}
+function actionReq(action, row, { preview_sha256 = null, target_stage = null, assignment_ids = [], reason_code = 'STAGE_ACCEPTED' } = {}) {
+  return { schema_version: 'mcs.rollout-action-request.v3', action_id: uuid(), request_nonce: H,
+    rollout_id: row.rollout_id, action, expected_revision: row.revision,
+    expected_health_revision: row.health_revision, expected_authorization_epoch: row.authorization_epoch,
+    preview_sha256, target_stage, assignment_ids, reason_code };
+}
+const rolloutRowOf = x => x.db.sqlite.prepare('SELECT * FROM mcs_rollouts').get();
+
+async function sealedRollout(t) {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  seedEnrollment(x, { pilot: 1 });
+  seedEnrollment(x, { tenant: 'tenant-b', device: uuid(), pilot: 0 });
+  await createRollout(createReq({ pilot_tenants: [TENANT_A], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  return x;
+}
+
+test('admin read: rollout一覧と単体viewを返す', async t => {
+  const x = await sealedRollout(t);
+  const list = await readRollouts({ schema_version: 'mcs.rollout-read-request.v3', request_id: uuid(), request_nonce: H,
+    rollout_id: null, cursor: null, limit: 10 }, { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(list.items.length, 1);
+  assert.equal(list.items[0].rollout_id, ROLLOUT_ID);
+  assert.equal(list.items[0].status, 'draft');
+  const one = await readRollouts({ schema_version: 'mcs.rollout-read-request.v3', request_id: uuid(), request_nonce: H,
+    rollout_id: ROLLOUT_ID, cursor: null, limit: 10 }, { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(one.items.length, 1);
+});
+
+test('activate_self: preview→actionでdraft→self active、replay/conflict', async t => {
+  const x = await sealedRollout(t);
+  const row = rolloutRowOf(x);
+  const pv = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(pv.action, 'activate_self'); assert.equal(pv.current_status, 'draft');
+  assert.ok(Array.isArray(pv.blockers));
+  const req = actionReq('activate_self', row, { preview_sha256: pv.evaluation_sha256, reason_code: 'STAGE_ACCEPTED' });
+  const receipt = await rolloutAction(req, { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(receipt.status, 'active'); assert.equal(receipt.stage, 'self');
+  assert.equal(receipt.revision, row.revision + 1);
+  // replay: 同action_id+同bytesは同receipt
+  const replay = await rolloutAction(req, { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(replay.action_sha256, receipt.action_sha256);
+  // preview無し・別bytes同action_idは拒否
+  await assert.rejects(() => rolloutAction({ ...req, request_nonce: 'b'.repeat(64) }, { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /ACTION_CONFLICT/);
+  await assert.rejects(() => rolloutAction(actionReq('activate_self', rolloutRowOf(x)), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /PREVIEW_REQUIRED|STATE_CONFLICT/);
+});
+
+test('advance: active→awaiting_approval→次stage active+assignment発行', async t => {
+  const x = await sealedRollout(t);
+  // activate
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  // self stage評価: verified 0件・min_new_verified=0なのでblockerなし→awaiting_approval
+  const r1 = rolloutRowOf(x);
+  const pv1 = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(pv1.target_stage, 'pilot');
+  const a1 = await rolloutAction(actionReq('advance', r1, { preview_sha256: pv1.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(a1.status, 'awaiting_approval'); assert.equal(a1.stage, 'self');
+  // awaiting_approval→pilot active: assignment発行+epoch増分
+  const r2 = rolloutRowOf(x);
+  const epochBefore = r2.authorization_epoch;
+  const pv2 = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const a2 = await rolloutAction(actionReq('advance', r2, { preview_sha256: pv2.evaluation_sha256, target_stage: 'pilot' }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(a2.status, 'active'); assert.equal(a2.stage, 'pilot');
+  assert.equal(a2.authorization_epoch, epochBefore + 1);
+  const assigns = x.db.sqlite.prepare(`SELECT assigned_stage,status,wave_index FROM mcs_rollout_assignments WHERE rollout_id=?`).all(ROLLOUT_ID);
+  assert.ok(assigns.length >= 1);
+  assert.ok(assigns.every(a => a.assigned_stage === 'pilot' && a.status === 'assigned'));
+  const waves = x.db.sqlite.prepare('SELECT stage,wave_index FROM mcs_rollout_waves WHERE rollout_id=?').all(ROLLOUT_ID);
+  assert.ok(waves.length >= 1);
+});
+
+test('pause/resume: epoch増分・pre_pause_status復帰・cancel終端', async t => {
+  const x = await sealedRollout(t);
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  // pauseはpreview不要のtyped action
+  const r1 = rolloutRowOf(x);
+  const epoch1 = r1.authorization_epoch;
+  const p = await rolloutAction(actionReq('pause', r1, { reason_code: 'OPERATOR_PAUSE' }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(p.status, 'paused');
+  assert.equal(p.authorization_epoch, epoch1 + 1);
+  assert.equal(rolloutRowOf(x).pause_reason, 'OPERATOR_PAUSE');
+  assert.equal(rolloutRowOf(x).pre_pause_status, 'active');
+  // paused中のadvanceは拒否
+  await assert.rejects(() => rolloutAction(actionReq('advance', rolloutRowOf(x)), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /INVALID_TRANSITION|STATE_CONFLICT|PREVIEW_REQUIRED/);
+  // resumeでactiveへ復帰
+  const r2 = rolloutRowOf(x);
+  const pvR = await previewRollout(previewReq(ROLLOUT_ID, 'resume'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const res = await rolloutAction(actionReq('resume', r2, { preview_sha256: pvR.evaluation_sha256, reason_code: 'CAUSE_RESOLVED' }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(res.status, 'active'); assert.equal(res.stage, 'self');
+  // cancel: 未解決operation無し→即cancelled
+  const r3 = rolloutRowOf(x);
+  const pvC = await previewRollout(previewReq(ROLLOUT_ID, 'cancel'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const c = await rolloutAction(actionReq('cancel', r3, { preview_sha256: pvC.evaluation_sha256, reason_code: 'ROLLOUT_CANCELLED' }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(c.status, 'cancelled');
+});
+
+test('exclude_unstarted: assignedのみdeferred_no_grant化、in_progressは拒否', async t => {
+  const x = await sealedRollout(t);
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const r1 = rolloutRowOf(x);
+  const pv1 = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('advance', r1, { preview_sha256: pv1.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const r2 = rolloutRowOf(x);
+  const pv2 = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('advance', r2, { preview_sha256: pv2.evaluation_sha256, target_stage: 'pilot' }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const asg = x.db.sqlite.prepare(`SELECT assignment_id FROM mcs_rollout_assignments WHERE rollout_id=? AND status='assigned' LIMIT 1`).get(ROLLOUT_ID);
+  assert.ok(asg);
+  const r3 = rolloutRowOf(x);
+  const pvE = await previewRollout(previewReq(ROLLOUT_ID, 'exclude_unstarted', { assignment_ids: [asg.assignment_id] }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const ex = await rolloutAction(actionReq('exclude_unstarted', r3, { preview_sha256: pvE.evaluation_sha256,
+    assignment_ids: [asg.assignment_id], reason_code: 'OFFLINE_BEFORE_GRANT' }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(ex.status, 'active');
+  assert.equal(x.db.sqlite.prepare('SELECT status FROM mcs_rollout_assignments WHERE assignment_id=?').get(asg.assignment_id).status, 'deferred_no_grant');
+  // 同一assignmentの再excludeは拒否
+  const r4 = rolloutRowOf(x);
+  const pvE2 = await previewRollout(previewReq(ROLLOUT_ID, 'exclude_unstarted', { assignment_ids: [asg.assignment_id] }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await assert.rejects(() => rolloutAction(actionReq('exclude_unstarted', r4, { preview_sha256: pvE2.evaluation_sha256,
+    assignment_ids: [asg.assignment_id], reason_code: 'OFFLINE_BEFORE_GRANT' }), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /ASSIGNMENT_NOT_UNSTARTED/);
 });
