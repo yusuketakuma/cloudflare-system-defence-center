@@ -508,6 +508,343 @@ export async function startRelease(body, { repo, s, auth, now, signing }) {
   return envelope;
 }
 
+// 自前で発行・保存したenvelopeのpayloadを束縛読取りする。署名検証は発行時に
+// 済んでいるため、期限切れgrantの観測(result/status/health)でもpayloadを読める。
+function envelopePayload(value) {
+  if (!value || typeof value !== 'object' || typeof value.payload !== 'string') return null;
+  try {
+    const b64 = value.payload.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - value.payload.length % 4) % 4);
+    return strictJSON(new TextDecoder('utf-8', { fatal: true }).decode(
+      Uint8Array.from(atob(b64), c => c.charCodeAt(0))), AUTO_LIMITS.depth);
+  } catch { return null; }
+}
+
+const operationFor = (repo, tenant, device, operationId) => repo.one(tenant,
+  'SELECT * FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=?', [device, operationId]);
+const ACK_TTL_MS = 60000;
+
+// kind別の観測objectをoperationへ束縛して解決する。見つからなければnull。
+async function statusObject(repo, op, kind, objectId) {
+  if (kind === 'start') {
+    if (!op.grant_id || op.grant_id !== objectId) return null;
+    return { object_sha256: op.grant_sha256 };
+  }
+  if (kind === 'prestart_abort') {
+    const row = await repo.one(op.tenant_id,
+      'SELECT request_id,receipt_sha256 FROM mcs_auto_abort_receipts WHERE tenant_id=? AND device_id=? AND operation_id=?',
+      [op.device_id, op.operation_id]);
+    if (!row || row.request_id !== objectId) return null;
+    return { object_sha256: row.receipt_sha256 };
+  }
+  const row = await repo.one(op.tenant_id,
+    'SELECT report_id,report_sha256 FROM mcs_auto_outcomes WHERE tenant_id=? AND device_id=? AND operation_id=? ORDER BY report_sequence LIMIT 1',
+    [op.device_id, op.operation_id]);
+  if (!row || row.report_id !== objectId) return null;
+  return { object_sha256: row.report_sha256 };
+}
+
+const OP_STATE = { signing_reserved: 'pending', grant_issued: 'granted', started: 'pending',
+  reported: 'received', verified: 'received', unknown: 'pending', cancelled: 'cancelled_prestart', released_prestart: 'cancelled_prestart' };
+
+function operationStatusPayload(request, scope, op, kind, object) {
+  return {
+    schema_version: 'mcs.operation-status.v3', request_id: request.request_id, request_nonce: request.request_nonce,
+    scope, operation_id: request.operation_id, kind, object_id: request.object_id,
+    object_sha256: object ? object.object_sha256 : null,
+    state: op ? OP_STATE[op.phase] : 'not_found',
+    issued_at: 0, expires_at: 0,
+  };
+}
+
+async function signStatus(request, scope, op, kind, object, { signing, now, issuedAt = now }) {
+  const payload = operationStatusPayload(request, scope, op, kind, object);
+  payload.issued_at = issuedAt; payload.expires_at = issuedAt + ACK_TTL_MS;
+  validateAutoValue(payload, { definition: 'OperationStatus' });
+  return signAutoPayload(payload, { purpose: 'mcs-auto-status-v3', ...signing, now });
+}
+
+/** POST /v3/mcs/releases/status: 保存済みoperation/objectの署名観測を返す(権限を与えない)。 */
+export async function statusRelease(body, { repo, s, auth, now, signing }) {
+  const request = parseAutoInput(body, { definition: 'StatusRequest' });
+  const scope = request.scope;
+  check(scopeMatches(scope, s) && scope.device_id === auth.device, 403, 'SCOPE_DENIED');
+  check(realmBound(scope, auth.credential), 403, 'SCOPE_DENIED');
+  const op = await operationFor(repo, s.tenant, auth.device, request.operation_id);
+  const object = op ? await statusObject(repo, op, request.kind, request.object_id) : null;
+  return signStatus(request, scope, op && object !== null ? op : null, request.kind,
+    op && object !== null ? object : null, { signing, now });
+}
+
+/** POST /v3/mcs/releases/cancel-prestart: 未消費予約の取消receiptを記録し署名statusを返す。 */
+export async function cancelPrestart(body, { repo, s, auth, now, signing }) {
+  const request = parseAutoInput(body, { definition: 'PrestartAbort' });
+  const scope = request.scope;
+  check(scopeMatches(scope, s) && scope.device_id === auth.device, 403, 'SCOPE_DENIED');
+  check(realmBound(scope, auth.credential), 403, 'SCOPE_DENIED');
+  const requestSha = await digest(canonicalAuto(request, { definition: 'PrestartAbort' }));
+  const stored = () => repo.one(s.tenant,
+    'SELECT * FROM mcs_auto_abort_receipts WHERE tenant_id=? AND device_id=? AND request_id=?',
+    [auth.device, request.request_id]);
+  const prior = await stored();
+  if (prior) {
+    check(prior.receipt_sha256 === requestSha, 409, 'ABORT_CONFLICT');
+    const op = await operationFor(repo, s.tenant, auth.device, request.operation_id);
+    return signStatus({ schema_version: 'mcs.status-request.v3', request_id: request.request_id,
+      request_nonce: request.request_nonce, scope, operation_id: request.operation_id,
+      kind: 'prestart_abort', object_id: request.local_abort_receipt_id }, scope, op, 'prestart_abort',
+      { object_sha256: prior.receipt_sha256 }, { signing, now, issuedAt: prior.created_at });
+  }
+  const op = await operationFor(repo, s.tenant, auth.device, request.operation_id);
+  check(op, 404, 'OPERATION_NOT_FOUND');
+  check(op.start_request_id === request.start_request_id && op.grant_id === request.grant_id
+    && op.prepare_nonce === request.prepare_nonce && op.execution_revision === request.execution_revision, 409, 'BINDING_MISMATCH');
+  // SEM21: spent/開始済みは解除不可。signing_reserved/grant_issuedの未消費予約だけをCASする。
+  check(op.phase === 'signing_reserved' || op.phase === 'grant_issued', 409, 'ALREADY_STARTED');
+  const receiptId = await derivedUuid('abort-receipt', { request_id: request.request_id });
+  const guard = `EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=?
+      AND phase IN ('signing_reserved','grant_issued') AND start_request_id=? AND grant_id=? AND prepare_nonce=? AND execution_revision=?)`;
+  const guardArgs = [s.tenant, auth.device, request.operation_id, request.start_request_id, request.grant_id,
+    request.prepare_nonce, request.execution_revision];
+  const writes = [
+    [`INSERT INTO mcs_auto_abort_receipts(tenant_id,device_id,request_id,operation_id,grant_id,prepare_nonce,receipt_id,receipt_raw,receipt_sha256,created_at)
+      SELECT ?,?,?,?,?,?,?,?,?,? WHERE $COMMIT`,
+      [s.tenant, auth.device, request.request_id, request.operation_id, request.grant_id, request.prepare_nonce,
+        receiptId, canonicalAuto(request, { definition: 'PrestartAbort' }), requestSha, now]],
+    [`UPDATE mcs_auto_operations SET phase='cancelled',slot_held=0,revision=revision+1,updated_at=$NOW
+      WHERE tenant_id=? AND device_id=? AND operation_id=? AND phase IN ('signing_reserved','grant_issued') AND $COMMIT`,
+      [s.tenant, auth.device, request.operation_id]],
+    slotRelease(s.tenant, scope.environment, request.operation_id),
+    [`UPDATE mcs_auto_attempts SET state='terminal',terminal_at=? WHERE tenant_id=? AND installation_id=? AND device_id=? AND operation_id=? AND state='reserved' AND $COMMIT`,
+      [now, s.tenant, scope.installation, auth.device, request.operation_id]],
+    [`UPDATE mcs_rollout_assignments SET status='assigned',current_operation_id=NULL WHERE rollout_id=? AND tenant_id=? AND installation_id=? AND device_id=? AND current_operation_id=? AND status='in_progress' AND $COMMIT`,
+      [op.rollout_id, s.tenant, scope.installation, auth.device, request.operation_id]],
+  ];
+  try {
+    await repo.commit(s.tenant, autoAttemptId(), now, 'prestart_abort', guard, guardArgs, writes,
+      { auth, audit: { action: 'MCS_AUTO_PRESTART_ABORT', resource: auth.device } });
+  } catch (error) {
+    const row = await stored();
+    if (row) {
+      check(row.receipt_sha256 === requestSha, 409, 'ABORT_CONFLICT');
+      const cur = await operationFor(repo, s.tenant, auth.device, request.operation_id);
+      return signStatus({ schema_version: 'mcs.status-request.v3', request_id: request.request_id,
+        request_nonce: request.request_nonce, scope, operation_id: request.operation_id,
+        kind: 'prestart_abort', object_id: request.local_abort_receipt_id }, scope, cur, 'prestart_abort',
+        { object_sha256: row.receipt_sha256 }, { signing, now, issuedAt: row.created_at });
+    }
+    throw error;
+  }
+  const cancelled = await operationFor(repo, s.tenant, auth.device, request.operation_id);
+  return signStatus({ schema_version: 'mcs.status-request.v3', request_id: request.request_id,
+    request_nonce: request.request_nonce, scope, operation_id: request.operation_id,
+    kind: 'prestart_abort', object_id: request.local_abort_receipt_id }, scope, cancelled, 'prestart_abort',
+    { object_sha256: requestSha }, { signing, now });
+}
+
+// SEM24-26: state/readiness/verified_at/error_codeの整合を強制する。
+function outcomeConsistent(o) {
+  if (o.state === 'verified') return o.readiness === 'ready' && o.error_code === 'NONE'
+    && o.verified_at !== null && o.started_at <= o.verified_at && o.verified_at <= o.observed_at
+    && canonical(o.installed) === canonical(o.target)
+    && canonical(o.verified_installed) === canonical(o.target);
+  if (o.state === 'unknown') return o.readiness === 'unknown' && o.verified_at === null && o.error_code !== 'NONE';
+  return o.state === 'cancelled_no_effect' && o.readiness === 'not_started'
+    && o.error_code === 'NO_EFFECT_CONFIRMED' && o.verified_at === null;
+}
+
+/** POST /v3/mcs/releases/result: Outcomeを検証・記録し署名OutcomeAckを返す。 */
+export async function resultRelease(body, { repo, s, auth, now, signing }) {
+  const outcome = parseAutoInput(body, { definition: 'Outcome' });
+  const scope = outcome.scope;
+  check(scopeMatches(scope, s) && scope.device_id === auth.device, 403, 'SCOPE_DENIED');
+  check(realmBound(scope, auth.credential), 403, 'SCOPE_DENIED');
+  check(outcomeConsistent(outcome), 409, 'OUTCOME_INCONSISTENT');
+  const reportSha = await digest(canonicalAuto(outcome, { definition: 'Outcome' }));
+  const stored = () => repo.one(s.tenant,
+    'SELECT * FROM mcs_auto_outcomes WHERE tenant_id=? AND device_id=? AND report_id=?',
+    [auth.device, outcome.report_id]);
+  const prior = await stored();
+  if (prior) {
+    check(prior.report_sha256 === reportSha, 409, 'RESULT_CONFLICT');
+    return outcomeAck(outcome, scope, prior, { signing, now });
+  }
+  const op = await operationFor(repo, s.tenant, auth.device, outcome.operation_id);
+  check(op && (op.phase === 'grant_issued' || op.phase === 'started' || op.phase === 'reported' || op.phase === 'unknown'), 409, 'OPERATION_STATE');
+  const grant = op.grant_envelope ? envelopePayload(strictJSON(op.grant_envelope, AUTO_LIMITS.depth)) : null;
+  check(grant !== null, 409, 'GRANT_MISSING');
+  check(outcome.grant_id === grant.grant_id && outcome.attempt_key === grant.attempt_key
+    && canonical(outcome.target) === canonical(grant.target)
+    && outcome.rollout.rollout_id === (op.rollout_id ?? outcome.rollout.rollout_id)
+    && outcome.runtime_generation === grant.runtime_generation, 409, 'BINDING_MISMATCH');
+  const dup = await repo.one(s.tenant,
+    'SELECT report_id FROM mcs_auto_outcomes WHERE tenant_id=? AND device_id=? AND operation_id=? AND report_sequence=?',
+    [auth.device, outcome.operation_id, outcome.report_sequence]);
+  check(dup === null, 409, 'REPORT_SEQUENCE_CONFLICT');
+  const phase = outcome.state === 'verified' ? 'verified' : outcome.state === 'unknown' ? 'unknown' : 'cancelled';
+  const attemptState = outcome.state === 'verified' ? 'consumed' : outcome.state === 'unknown' ? 'unknown' : 'terminal';
+  const releaseSlot = outcome.state !== 'unknown';
+  const guard = `EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=? AND phase IN ('grant_issued','started','reported','unknown'))
+    AND NOT EXISTS(SELECT 1 FROM mcs_auto_outcomes WHERE tenant_id=? AND device_id=? AND report_id=?)`;
+  const guardArgs = [s.tenant, auth.device, outcome.operation_id, s.tenant, auth.device, outcome.report_id];
+  const writes = [
+    [`INSERT INTO mcs_auto_outcomes(tenant_id,device_id,report_id,operation_id,report_sequence,report_raw,report_sha256,grant_id,issued_grant_sha256,received_at,adopted_state)
+      SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE $COMMIT`,
+      [s.tenant, auth.device, outcome.report_id, outcome.operation_id, outcome.report_sequence,
+        canonicalAuto(outcome, { definition: 'Outcome' }), reportSha, outcome.grant_id, op.grant_sha256, now, outcome.state]],
+    [`UPDATE mcs_auto_operations SET phase=?,slot_held=?,revision=revision+1,updated_at=$NOW
+      WHERE tenant_id=? AND device_id=? AND operation_id=? AND phase IN ('grant_issued','started','reported','unknown') AND $COMMIT`,
+      [phase, releaseSlot ? 0 : 1, s.tenant, auth.device, outcome.operation_id]],
+    [`UPDATE mcs_auto_attempts SET state=?,terminal_at=CASE WHEN ?='terminal' THEN ? ELSE terminal_at END
+      WHERE tenant_id=? AND installation_id=? AND device_id=? AND operation_id=? AND state IN ('reserved','consumed','unknown') AND $COMMIT`,
+      [attemptState, attemptState, now, s.tenant, scope.installation, auth.device, outcome.operation_id]],
+    ...(releaseSlot ? [slotRelease(s.tenant, scope.environment, outcome.operation_id)] : []),
+    ...(outcome.state === 'verified' && op.rollout_id
+      ? [[`UPDATE mcs_rollout_assignments SET status='completed' WHERE rollout_id=? AND tenant_id=? AND installation_id=? AND device_id=? AND current_operation_id=? AND status='in_progress' AND $COMMIT`,
+        [op.rollout_id, s.tenant, scope.installation, auth.device, outcome.operation_id]]]
+      : []),
+  ];
+  try {
+    await repo.commit(s.tenant, autoAttemptId(), now, 'result', guard, guardArgs, writes,
+      { auth, audit: { action: 'MCS_AUTO_RESULT', resource: auth.device } });
+  } catch (error) {
+    const row = await stored();
+    if (row) {
+      check(row.report_sha256 === reportSha, 409, 'RESULT_CONFLICT');
+      return outcomeAck(outcome, scope, row, { signing, now });
+    }
+    throw error;
+  }
+  const row = { received_at: now, report_sha256: reportSha };
+  return outcomeAck(outcome, scope, row, { signing, now });
+}
+
+// SEM27: OutcomeAckはrequest_id=report_id・nonce=Outcome.request_nonce・
+// hash=sha256(canonical Outcome bytes)。受領は実行stateを変えない。
+async function outcomeAck(outcome, scope, row, { signing, now }) {
+  const payload = {
+    schema_version: 'mcs.outcome-ack.v3', request_id: outcome.report_id, request_nonce: outcome.request_nonce,
+    scope, operation_id: outcome.operation_id, report_id: outcome.report_id,
+    outcome_sha256: row.report_sha256, state: 'received',
+    received_at: row.received_at, issued_at: row.received_at, expires_at: row.received_at + ACK_TTL_MS,
+  };
+  validateAutoValue(payload, { definition: 'OutcomeAck' });
+  return signAutoPayload(payload, { purpose: 'mcs-auto-ack-v3', ...signing, now });
+}
+
+/** POST /v3/mcs/releases/health: HealthObservationを単調headへ記録し署名HealthAckを返す。 */
+export async function healthRelease(body, { repo, s, auth, now, signing }) {
+  const obs = parseAutoInput(body, { definition: 'HealthObservation' });
+  const scope = obs.scope;
+  check(scopeMatches(scope, s) && scope.device_id === auth.device, 403, 'SCOPE_DENIED');
+  check(realmBound(scope, auth.credential), 403, 'SCOPE_DENIED');
+  const op = await operationFor(repo, s.tenant, auth.device, obs.operation_id);
+  check(op && (op.phase === 'grant_issued' || op.phase === 'started' || op.phase === 'reported' || op.phase === 'unknown' || op.phase === 'verified'), 409, 'OPERATION_STATE');
+  const grant = op.grant_envelope ? envelopePayload(strictJSON(op.grant_envelope, AUTO_LIMITS.depth)) : null;
+  check(grant !== null && obs.grant_id === grant.grant_id
+    && obs.target.release_id === grant.target.release_id
+    && obs.runtime_generation === grant.runtime_generation
+    && obs.boot_id === grant.boot_id
+    && obs.rollout.rollout_id === (op.rollout_id ?? obs.rollout.rollout_id), 409, 'BINDING_MISMATCH');
+  const observationSha = await digest(canonicalAuto(obs, { definition: 'HealthObservation' }));
+  const head = await repo.one(s.tenant,
+    'SELECT * FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=?',
+    [auth.device, obs.operation_id]);
+  // 単調health_sequence: 同一観測のreplayはack再発行、遅延/別bytesは拒否。
+  if (head && obs.health_sequence < head.latest_sequence) throw new HttpError(409, 'HEALTH_STALE');
+  if (head && obs.health_sequence === head.latest_sequence) {
+    check(head.observation_sha256 === observationSha, 409, 'HEALTH_CONFLICT');
+    return healthAck(obs, scope, observationSha, { signing, now, receivedAt: head.received_at });
+  }
+  const healthySince = obs.status === 'healthy' ? (head && head.status === 'healthy' ? head.healthy_since : now) : null;
+  const guard = `EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=?)
+    AND NOT EXISTS(SELECT 1 FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=? AND latest_sequence>=?)`;
+  const guardArgs = [s.tenant, auth.device, obs.operation_id, s.tenant, auth.device, obs.operation_id, obs.health_sequence];
+  const writes = [
+    [`INSERT INTO mcs_auto_health_heads(tenant_id,device_id,operation_id,latest_sequence,observation_sha256,boot_id,runtime_generation,observed_at,received_at,healthy_since,status,revision)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,1 WHERE $COMMIT
+      ON CONFLICT(tenant_id,device_id,operation_id) DO UPDATE SET latest_sequence=excluded.latest_sequence,
+        observation_sha256=excluded.observation_sha256,boot_id=excluded.boot_id,runtime_generation=excluded.runtime_generation,
+        observed_at=excluded.observed_at,received_at=excluded.received_at,healthy_since=excluded.healthy_since,
+        status=excluded.status,revision=mcs_auto_health_heads.revision+1`,
+      [s.tenant, auth.device, obs.operation_id, obs.health_sequence, observationSha, obs.boot_id,
+        obs.runtime_generation, obs.observed_at, now, healthySince, obs.status]],
+  ];
+  try {
+    await repo.commit(s.tenant, autoAttemptId(), now, 'health', guard, guardArgs, writes,
+      { auth, audit: { action: 'MCS_AUTO_HEALTH', resource: auth.device } });
+  } catch (error) {
+    const cur = await repo.one(s.tenant,
+      'SELECT * FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=?',
+      [auth.device, obs.operation_id]);
+    if (cur && obs.health_sequence === cur.latest_sequence && cur.observation_sha256 === observationSha)
+      return healthAck(obs, scope, observationSha, { signing, now, receivedAt: cur.received_at });
+    throw error;
+  }
+  return healthAck(obs, scope, observationSha, { signing, now, receivedAt: now });
+}
+
+// HealthAck: request_id=report_id、nonce=observation.request_nonce(SEM27系)。
+async function healthAck(obs, scope, observationSha, { signing, now, receivedAt }) {
+  const payload = {
+    schema_version: 'mcs.health-ack.v3', request_id: obs.report_id, request_nonce: obs.request_nonce,
+    scope, report_id: obs.report_id, observation_sha256: observationSha,
+    received_at: receivedAt, issued_at: receivedAt, expires_at: receivedAt + ACK_TTL_MS,
+  };
+  validateAutoValue(payload, { definition: 'HealthAck' });
+  return signAutoPayload(payload, { purpose: 'mcs-auto-health-ack-v3', ...signing, now });
+}
+
+/** POST /v3/mcs/releases/artifact: release/artifact digest/sizeへ束縛したbytesを返す。 */
+export async function artifactRelease(body, { repo, s, auth, now, store }) {
+  const request = parseAutoInput(body, { definition: 'ReadArtifactRequest' });
+  const scope = request.scope;
+  check(scopeMatches(scope, s) && scope.device_id === auth.device, 403, 'SCOPE_DENIED');
+  check(realmBound(scope, auth.credential), 403, 'SCOPE_DENIED');
+  check(store && typeof store.get === 'function', 503, 'MCS_AUTO_OBJECT_STORE_UNAVAILABLE');
+  const enrollment = await repo.one(s.tenant,
+    'SELECT * FROM mcs_auto_enrollments WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=?',
+    [scope.installation, scope.device_id, scope.realm_epoch]);
+  check(enrollment && enrollment.state === 'active' && enrollment.product === 'hermes-mcs'
+    && enrollment.environment === scope.environment && enrollment.stream_id === scope.stream_id, 404, 'ENROLLMENT_NOT_FOUND');
+  const pub = await repo.db.prepare(
+    `SELECT * FROM mcs_auto_publications WHERE core_digest=? AND product='hermes-mcs' AND trust_domain=? AND environment=? AND stream_id=? AND phase='registered'`)
+    .bind(request.release_id, enrollment.trust_domain, scope.environment, scope.stream_id).first();
+  check(pub, 404, 'RELEASE_NOT_FOUND');
+  // artifact digest/sizeは登録coreのReleaseRefへ束縛する(端末申告を信用しない)。
+  const release = await releaseRef(await assetJson(repo, pub.publication_id, 'release-core.json'), pub);
+  check(request.artifact_sha256 === release.artifact_sha256 && request.artifact_size === release.artifact_size,
+    409, 'ARTIFACT_MISMATCH');
+  const obj = await repo.db.prepare(
+    `SELECT * FROM mcs_auto_objects WHERE publication_id=? AND object_sha256=? AND size=? AND status='ready' AND retention_class='release'`)
+    .bind(pub.publication_id, request.artifact_sha256, request.artifact_size).first();
+  check(obj, 404, 'ARTIFACT_NOT_FOUND');
+  const chunks = await repo.db.prepare(
+    'SELECT * FROM mcs_auto_chunks WHERE publication_id=? AND object_sha256=? ORDER BY chunk_index')
+    .bind(pub.publication_id, request.artifact_sha256).all().then(r => r.results);
+  check(chunks.length >= 1, 409, 'ARTIFACT_INVALID');
+  const parts = [];
+  let total = 0;
+  for (const chunk of chunks) {
+    check(chunk.uploaded === 1, 409, 'ARTIFACT_INCOMPLETE');
+    const bytes = await store.get(chunk.r2_key);
+    check(bytes, 409, 'ARTIFACT_MISSING');
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    check(data.length === chunk.size && await digest(data) === chunk.chunk_sha256, 409, 'ARTIFACT_CORRUPT');
+    parts.push(data); total += data.length;
+  }
+  check(total === request.artifact_size, 409, 'ARTIFACT_CORRUPT');
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) { merged.set(part, offset); offset += part.length; }
+  check(await digest(merged) === request.artifact_sha256, 409, 'ARTIFACT_CORRUPT');
+  return new Response(merged, { status: 200, headers: {
+    'content-type': 'application/octet-stream',
+    'content-length': String(total),
+    'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+    'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  } });
+}
+
 /** POST /v3/mcs/releases/select: scope/consent/rollout束縛の署名Offerを発行する。 */
 export async function selectRelease(body, { repo, s, auth, now, signing }) {
   const request = parseAutoInput(body, { definition: 'SelectionRequest' });

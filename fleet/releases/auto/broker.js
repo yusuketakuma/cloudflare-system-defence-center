@@ -5,7 +5,7 @@ import { AutoRepository } from './repository.js';
 import { issueConsentPreview, confirmConsent, revokeConsent, proposeEnrollment } from './consent.js';
 import { previewPolicy, actionPolicy } from './admin.js';
 import { createRollout } from './rollout.js';
-import { selectRelease, metadataRelease, startRelease } from './releases.js';
+import { selectRelease, metadataRelease, startRelease, statusRelease, cancelPrestart, resultRelease, healthRelease, artifactRelease } from './releases.js';
 import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
 
 // CEN03: v3 auto routeは全flag既定OFF。MCS_AUTO_ENABLEDがdevice面、
@@ -43,6 +43,11 @@ const DEVICE_ROUTES = {
   '/v3/mcs/releases/select': selectRelease,
   '/v3/mcs/releases/metadata': metadataRelease,
   '/v3/mcs/releases/start': startRelease,
+  '/v3/mcs/releases/status': statusRelease,
+  '/v3/mcs/releases/cancel-prestart': cancelPrestart,
+  '/v3/mcs/releases/result': resultRelease,
+  '/v3/mcs/releases/health': healthRelease,
+  '/v3/mcs/releases/artifact': artifactRelease,
   '/v3/mcs/releases/consent-preview': issueConsentPreview,
   '/v3/mcs/releases/consent-confirm': confirmConsent,
   '/v3/mcs/releases/consent-revoke': revokeConsent,
@@ -67,9 +72,10 @@ export function createAutoBroker(clock = () => Date.now(), { observer = createPl
       auth.allowedArgs = [s.installation, s.environment];
       // CEN03: 既存realm gate(quarantine=0・realm_epoch一致)を全device commitへ維持する。
       auth.realmGuard = credentialRealmGuard(env, s);
-      const data = await DEVICE_ROUTES[path](body, { repo, s, auth, now, signing: autoSigning(env) });
+      const data = await DEVICE_ROUTES[path](body, { repo, s, auth, now, signing: autoSigning(env), store: env.MCS_AUTO_OBJECT_STORE });
       // 署名envelopeは閉じた契約文書。transport用request_idを外側へ足さない。
-      return contractResponse(200, data);
+      // artifact等のbinary経路はhandlerがResponseを直接返す。
+      return data instanceof Response ? data : contractResponse(200, data);
     } catch (error) {
       await reportPlatformFailure(observer, 'mcs-auto', error, env, clock());
       return response(error instanceof HttpError ? error.status : 503,
