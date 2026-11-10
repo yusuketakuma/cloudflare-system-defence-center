@@ -1,0 +1,3409 @@
+{
+ "schema_version": "mcs-autoupdate-v3-acceptance-ledger.v1",
+ "recorded_at": "2026-11-10",
+ "source": {
+  "document": "acceptance-tests.json",
+  "document_version": "3.0",
+  "package": "hermes-mcs-csdc-auto-update-devin-only-v3.1",
+  "tests": 150
+ },
+ "authoritative_note": "statusは実装・試験・固定SHAの実測のみを記録する。synthetic_coveredは完全合成試験の成功を意味し、macos_native_required=trueの16件・G09実機・実D1/R2/Cloudflare受入を代替しない。product_tests_executedはsource documentの値を転記し、本ledgerの合格判定には使わない。",
+ "repositories": {
+  "csdc": {
+   "worktree": "/Users/yusuke/workspace/csdc-autoupdate-v3",
+   "branch": "feat/mcs-autoupdate-v3-central",
+   "head": "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+  },
+  "hermes-mcs": {
+   "worktree": "/Users/yusuke/.mcs-wt/auto-update-v2-20261110",
+   "branch": "feat/mcs-autoupdate-v3-client",
+   "head": "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+  }
+ },
+ "status_definitions": {
+  "synthetic_covered": "該当scenarioの中核を断言する合成試験が存在し現HEADで成功",
+  "partial": "実装または試験の一部のみ存在しscenario全体は未カバー",
+  "not_implemented": "実装なし",
+  "blocked_external": "実環境/実機/外部承認が必須で合成では判定不能",
+  "not_approved": "gate全体として未承認"
+ },
+ "acceptance_tests": [
+  {
+   "id": "AT001",
+   "group": "PUB",
+   "scenario": "tagのみ、Release未公開",
+   "assertions": "START/SPENT/effect=0。現在の正常版を継続。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV15"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "tag/Release未公開の拒否はpublication finalize/register未実装"
+  },
+  {
+   "id": "AT002",
+   "group": "PUB",
+   "scenario": "draft/prerelease表示だけ変更",
+   "assertions": "登録済み正式candidate以外を開始しない。mutable表示から認可しない。",
+   "invariants": [
+    "INV01",
+    "INV02"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "draft/prerelease識別はregister未実装"
+  },
+  {
+   "id": "AT003",
+   "group": "PUB",
+   "scenario": "workflow_run側SHAがmainの別commit",
+   "assertions": "upstream run head_shaとpeeled tagを採用し、publisher SHAをtargetにしない。",
+   "invariants": [
+    "INV01"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "upstream run head_sha/peeled tag採用はregister未実装"
+  },
+  {
+   "id": "AT004",
+   "group": "PUB",
+   "scenario": "annotated tag多段/循環/別OID",
+   "assertions": "8段まで正確にpeel。上限/循環/変更は拒否。正常lightweightも通る。",
+   "invariants": [
+    "INV01",
+    "INV14"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "annotated tag peel検査はregister未実装"
+  },
+  {
+   "id": "AT005",
+   "group": "PUB",
+   "scenario": "main非祖先とmain先行進行",
+   "assertions": "非祖先拒否。同一snapshot祖先でmainが先行する正常候補は受入。",
+   "invariants": [
+    "INV01"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "main祖先/先行検査はregister未実装"
+  },
+  {
+   "id": "AT006",
+   "group": "PUB",
+   "scenario": "fork/PR起因の同名ci workflow",
+   "assertions": "repo/workflow/event/IDを検証し、署名・write権限を渡さない。",
+   "invariants": [
+    "INV02"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "fork/PR起因workflow拒否はpublisher OIDC未実装"
+  },
+  {
+   "id": "AT007",
+   "group": "PUB",
+   "scenario": "candidate helper/cache/workspace汚染",
+   "assertions": "privileged jobは固定closureだけを実行。候補artifactはデータとして扱う。",
+   "invariants": [
+    "INV01",
+    "INV18"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "privileged job closure固定はpublisher workflow未実装"
+  },
+  {
+   "id": "AT008",
+   "group": "PUB",
+   "scenario": "GITHUB_TOKEN公開後release event不発",
+   "assertions": "verify-registerは明示jobとして動き、イベント再帰に依存しない。",
+   "invariants": [
+    "INV19"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "verify-register明示jobは未実装"
+  },
+  {
+   "id": "AT009",
+   "group": "PUB",
+   "scenario": "OIDC正署名だが別repo/env/workflow/audience",
+   "assertions": "全claimsとclosureを照合。job_workflow_ref不存在の通常jobを誤って必須化しない。",
+   "invariants": [
+    "INV02",
+    "INV18"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "OIDC claims全照合はpublisher OIDC未実装"
+  },
+  {
+   "id": "AT010",
+   "group": "PUB",
+   "scenario": "workflow差分によるcreate404/403",
+   "assertions": "権限HOLD。盲目createループやPAT/Workflows権限自動拡張なし。",
+   "invariants": [
+    "INV02",
+    "INV19"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "workflow差分の権限HOLDは未実装"
+  },
+  {
+   "id": "AT011",
+   "group": "PUB",
+   "scenario": "composed受入：実測再利用＋失敗再検証",
+   "assertions": "正式policyと影響証拠で公開可能。元GitHub job failureをsuccessへ書換えない。",
+   "invariants": [
+    "INV16",
+    "INV20"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "composed受入の実測再利用は受入登録route未実装"
+  },
+  {
+   "id": "AT012",
+   "group": "PUB",
+   "scenario": "未修正製品failureをinfraと偽装",
+   "assertions": "受入票拒否。必要lane重複/欠落/未知skipを通さない。",
+   "invariants": [
+    "INV16",
+    "INV20"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "受入票拒否は受入登録未実装"
+  },
+  {
+   "id": "AT013",
+   "group": "PUB",
+   "scenario": "同名artifact別run/attemptと2page目のjob",
+   "assertions": "全page/attempt/ID結合。自己申告attemptだけでは採用しない。",
+   "invariants": [
+    "INV01",
+    "INV16"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "artifact run/attempt/page結合はregister未実装"
+  },
+  {
+   "id": "AT014",
+   "group": "PUB",
+   "scenario": "Actions artifact期限切れ",
+   "assertions": "中央に固定保存済み原証拠があれば使える。原証拠不明なら拒否。",
+   "invariants": [
+    "INV01",
+    "INV16"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "中央固定原証拠は受入登録未実装"
+  },
+  {
+   "id": "AT015",
+   "group": "PUB",
+   "scenario": "concurrency pending置換/queue上限",
+   "assertions": "durable registryから未完requestを識別。queueを完了台帳にしない。",
+   "invariants": [
+    "INV19"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/publication.js",
+    "fleet/migrations/0025_mcs_auto_publication_request.sql"
+   ],
+   "tests": [
+    "test/release-auto-publication.test.js"
+   ],
+   "commits": [
+    "87ef9a3",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-publication.test.js",
+   "notes": "durable registry(mcs_auto_publications)で未完request識別の土台あり。queue完了台帳化の拒否試験は未完"
+  },
+  {
+   "id": "AT016",
+   "group": "PUB",
+   "scenario": "高番号公開後に低番号build完了",
+   "assertions": "配信current/epoch非後退、既実行operation不変。",
+   "invariants": [
+    "INV05",
+    "INV19"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "配信current/epoch非後退はrollout select未実装"
+  },
+  {
+   "id": "AT017",
+   "group": "PUB",
+   "scenario": "同tagで異bytesを再build",
+   "assertions": "初回CASの固定bytes再利用だけ。異bytes/異tagOIDはconflict。",
+   "invariants": [
+    "INV01",
+    "INV05"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/publication.js",
+    "fleet/migrations/0025_mcs_auto_publication_request.sql"
+   ],
+   "tests": [
+    "test/release-auto-publication.test.js"
+   ],
+   "commits": [
+    "87ef9a3",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-publication.test.js",
+   "notes": "request_hash決定的導出による同一bytes冪等/replayと異bytes conflictをpublication試験で検証。tag OID再照合はregister未完"
+  },
+  {
+   "id": "AT018",
+   "group": "PUB",
+   "scenario": "24時間後にattestation更新",
+   "assertions": "release_id/core/artifact固定。新manifestで古いplan/grantを流用しない。",
+   "invariants": [
+    "INV01",
+    "INV06"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "release_id/core/artifact固定とplan/grant非流用はfinalize未完"
+  },
+  {
+   "id": "AT019",
+   "group": "PUB",
+   "scenario": "公開後GitHub release証拠生成",
+   "assertions": "公開後asset追加をしない。中央にattestation/検証証拠を保持。",
+   "invariants": [
+    "INV01",
+    "INV19"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "公開後証拠保持はregister未実装"
+  },
+  {
+   "id": "AT020",
+   "group": "PUB",
+   "scenario": "publish応答timeout、実際は公開済み",
+   "assertions": "同Release IDを照会・照合。再公開/同version置換なし。",
+   "invariants": [
+    "INV01",
+    "INV19"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "公開応答timeout照会はregister未実装"
+  },
+  {
+   "id": "AT021",
+   "group": "PUB",
+   "scenario": "upload502→starter asset残存",
+   "assertions": "state/size/hashを確認しHOLD。無承認削除と無限uploadなし。",
+   "invariants": [
+    "INV01",
+    "INV19"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "upload502 starter asset残存HOLDは未実装"
+  },
+  {
+   "id": "AT022",
+   "group": "PUB",
+   "scenario": "filename正規化とduplicate422",
+   "assertions": "予定ASCII名と集合を完全照合。不一致は上書きせず拒否。",
+   "invariants": [
+    "INV01"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "filename正規化/duplicate422照合はregister未実装"
+  },
+  {
+   "id": "AT023",
+   "group": "PUB",
+   "scenario": "asset metadata digest一致、download bytes相違",
+   "assertions": "実bytes hashと公式verify-assetの両方で拒否。",
+   "invariants": [
+    "INV01"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "asset metadata digest+実bytes hash照合はregister未実装"
+  },
+  {
+   "id": "AT024",
+   "group": "PUB",
+   "scenario": "自動生成source ZIPを配布物と指定",
+   "assertions": "明示bundle asset以外拒否。source archiveをverify済みと主張しない。",
+   "invariants": [
+    "INV01"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "明示bundle asset限定はregister未実装"
+  },
+  {
+   "id": "AT025",
+   "group": "PUB",
+   "scenario": "API404/不完全pagination/immutable false",
+   "assertions": "不存在・未取得・公開未検証を区別、登録しない。",
+   "invariants": [
+    "INV01",
+    "INV16"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "API404/不完全pagination/immutable false区別はregister未実装"
+  },
+  {
+   "id": "AT026",
+   "group": "PUB",
+   "scenario": "release eventで1版のノートだけ修正",
+   "assertions": "そのtagだけsync。manual無指定の既存一括動作は別に回帰確認。",
+   "invariants": [
+    "INV19"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "release event tag syncは未実装"
+  },
+  {
+   "id": "AT027",
+   "group": "PUB",
+   "scenario": "検証後タグ移動・別repository同名復活",
+   "assertions": "rawOID/repo数値IDの最終再照合で拒否。",
+   "invariants": [
+    "INV01",
+    "INV05"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "rawOID/repo数値ID最終再照合はregister未実装"
+  },
+  {
+   "id": "AT028",
+   "group": "PUB",
+   "scenario": "environmentがprotected onlyだがbranch保護なし",
+   "assertions": "enablement gateが拒否。Selected mainと実effective保護を確認。",
+   "invariants": [
+    "INV02"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "environment保護gateはpublisher enablement未実装"
+  },
+  {
+   "id": "AT029",
+   "group": "ART",
+   "scenario": "source manifestあり依存lockなし",
+   "assertions": "LOCK_MISSING拒否。タグ前に実lockが揃う正常系は検査成功。",
+   "invariants": [
+    "INV01",
+    "INV17"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "source manifest/lock検査はfinalizeのmaterials解決未完"
+  },
+  {
+   "id": "AT030",
+   "group": "ART",
+   "scenario": "通常app変更とprivileged closure変更",
+   "assertions": "前者は署名/互換性成立で更新可、後者はbridge要求。",
+   "invariants": [
+    "INV17",
+    "INV18"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "app変更vs privileged closure変更の分類はartifact inspection未実装"
+  },
+  {
+   "id": "AT031",
+   "group": "ART",
+   "scenario": "targetは無害だが過去packに秘密canary",
+   "assertions": "全packの公開検査で拒否。無関係branchを含めない。",
+   "invariants": [
+    "INV12",
+    "INV14"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "過去pack秘密canary公開検査は未実装"
+  },
+  {
+   "id": "AT032",
+   "group": "ART",
+   "scenario": "symlink/submodule/.gitattributes/case/NFC衝突",
+   "assertions": "既存tree検査を保持。git cleanで消さない。",
+   "invariants": [
+    "INV01",
+    "INV10"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "symlink/submodule/.gitattributes衝突検査は未実装"
+  },
+  {
+   "id": "AT033",
+   "group": "ART",
+   "scenario": "圧縮爆弾/深いdelta/prerequisite/切断",
+   "assertions": "上限/deadlineで停止。不足objectをネットワーク補完しない。",
+   "invariants": [
+    "INV14"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "圧縮爆弾/delta/deadline停止は未実装"
+  },
+  {
+   "id": "AT034",
+   "group": "ART",
+   "scenario": "期限切れmetadataと304/cache",
+   "assertions": "新START不可、現在業務は継続。期限を受信時刻で延長しない。",
+   "invariants": [
+    "INV06",
+    "INV15"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/contracts.js",
+    "fleet/releases/auto/signatures.js",
+    "adapters/sdc/release_auto_contract.py",
+    "mcs/ops/sdc_support_signatures.py"
+   ],
+   "tests": [
+    "test/release-auto-contracts.test.js",
+    "test/release-auto-signatures-interop.test.js",
+    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
+    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "notes": "metadata期限の契約検査はあるが、新START不可・業務継続の製品適用は未完"
+  },
+  {
+   "id": "AT035",
+   "group": "ART",
+   "scenario": "鍵ローテーションと未pin鍵",
+   "assertions": "旧/新threshold chainは通り、自己提示の新keyは拒否。",
+   "invariants": [
+    "INV02",
+    "INV18"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/contracts.js",
+    "fleet/releases/auto/signatures.js",
+    "adapters/sdc/release_auto_contract.py",
+    "mcs/ops/sdc_support_signatures.py"
+   ],
+   "tests": [
+    "test/release-auto-contracts.test.js",
+    "test/release-auto-signatures-interop.test.js",
+    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
+    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "notes": "署名pinがkid/not_before/expires_at/purposesを持ち複数pin対応。旧/新threshold chainと拒否の製品検証は未完"
+  },
+  {
+   "id": "AT036",
+   "group": "CON",
+   "scenario": "重複/escape重複/NaN/float/-0/bool-as-int",
+   "assertions": "strict parse拒否。unknown schema/propertyを補正しない。",
+   "invariants": [
+    "INV13"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/releases/auto/contracts.js",
+    "fleet/releases/auto/signatures.js",
+    "adapters/sdc/release_auto_contract.py",
+    "mcs/ops/sdc_support_signatures.py"
+   ],
+   "tests": [
+    "test/release-auto-contracts.test.js",
+    "test/release-auto-signatures-interop.test.js",
+    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
+    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "notes": "strictJSON/parseAutoInputがduplicate key・NaN・-0・bool/int・未知propertyを拒否。JS/Python両側でvector検証"
+  },
+  {
+   "id": "AT037",
+   "group": "CON",
+   "scenario": "v1署名をv2 purposeへ再解釈",
+   "assertions": "domain/purpose/key用途不一致で拒否。v1正常fixtureは維持。",
+   "invariants": [
+    "INV07",
+    "INV18"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/releases/auto/contracts.js",
+    "fleet/releases/auto/signatures.js",
+    "adapters/sdc/release_auto_contract.py",
+    "mcs/ops/sdc_support_signatures.py"
+   ],
+   "tests": [
+    "test/release-auto-contracts.test.js",
+    "test/release-auto-signatures-interop.test.js",
+    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
+    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "notes": "purpose/domain不一致・v1→v2再解釈を署名verifyが拒否。purpose mismatch試験あり"
+  },
+  {
+   "id": "AT038",
+   "group": "CON",
+   "scenario": "signed payload 8KiB、envelope16KiB境界",
+   "assertions": "境界以内正常、超過拒否。catalogは該当profile一件へ分離。",
+   "invariants": [
+    "INV14"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/contracts.js",
+    "fleet/releases/auto/signatures.js",
+    "adapters/sdc/release_auto_contract.py",
+    "mcs/ops/sdc_support_signatures.py"
+   ],
+   "tests": [
+    "test/release-auto-contracts.test.js",
+    "test/release-auto-signatures-interop.test.js",
+    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
+    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "notes": "16KiB envelope/input上限は契約試験済み。catalogのprofile分離と8KiB payload境界の製品側適用は未完"
+  },
+  {
+   "id": "AT039",
+   "group": "CON",
+   "scenario": "stat ns=1.7e18、inode64bit",
+   "assertions": "private decimalstringでlossless照合。JSsafe intへ丸めない。",
+   "invariants": [
+    "INV13",
+    "INV16"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/releases/auto/contracts.js",
+    "fleet/releases/auto/signatures.js",
+    "adapters/sdc/release_auto_contract.py",
+    "mcs/ops/sdc_support_signatures.py"
+   ],
+   "tests": [
+    "test/release-auto-contracts.test.js",
+    "test/release-auto-signatures-interop.test.js",
+    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
+    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "notes": "FileIdentity UInt64 decimalstring lossless照合・inode=\"0\"拒否（R10）。JS/Python semantic walk適用済み"
+  },
+  {
+   "id": "AT040",
+   "group": "CON",
+   "scenario": "別tenant/device/realm/profile正署名",
+   "assertions": "保存scope/credential由来expectedと不一致でSTARTなし。",
+   "invariants": [
+    "INV02"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/consent.js",
+    "fleet/releases/auto/broker.js",
+    "fleet/console.js",
+    "fleet/migrations/0022_mcs_auto_enrollment_profile.sql"
+   ],
+   "tests": [
+    "test/release-auto-consent.test.js"
+   ],
+   "commits": [
+    "cb3738e",
+    "457392b",
+    "112c3a9",
+    "9d9333b",
+    "70a5102",
+    "6713e4f",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-consent.test.js",
+   "notes": "device routeがenrollment/credential由来scopeと照合。別tenant/device/realm正署名の網羅拒否は未完"
+  },
+  {
+   "id": "AT041",
+   "group": "CON",
+   "scenario": "backup/config/pathをwireへ混入",
+   "assertions": "closedDTOとallowlistで拒否。公開artifact hashは正常に送る。",
+   "invariants": [
+    "INV12"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/releases/auto/contracts.js",
+    "fleet/releases/auto/signatures.js",
+    "adapters/sdc/release_auto_contract.py",
+    "mcs/ops/sdc_support_signatures.py"
+   ],
+   "tests": [
+    "test/release-auto-contracts.test.js",
+    "test/release-auto-signatures-interop.test.js",
+    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
+    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "notes": "closed DTO+allowlistでbackup/config/path混入を拒否。契約vectorで検証"
+  },
+  {
+   "id": "AT042",
+   "group": "NET",
+   "scenario": "JSON transportへ巨大bundle",
+   "assertions": "専用streamのみ。既存16KiB/10秒制約不変。",
+   "invariants": [
+    "INV14"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "bundle専用streamはtransport未実装"
+  },
+  {
+   "id": "AT043",
+   "group": "NET",
+   "scenario": "redirect/proxy/TLS不正",
+   "assertions": "端末拒否。中央の限定redirectでも別hostへ認証headerを転送しない。",
+   "invariants": [
+    "INV12",
+    "INV14"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "redirect/proxy/TLS拒否と認証header非転送はtransport未実装"
+  },
+  {
+   "id": "AT044",
+   "group": "NET",
+   "scenario": "stream size超過/Content-Encoding変更/総deadline",
+   "assertions": "最初の違反で中止、stageは非採用、現行業務継続。",
+   "invariants": [
+    "INV14",
+    "INV15"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "stream size超過/encoding/deadline中止はtransport未実装"
+  },
+  {
+   "id": "AT045",
+   "group": "NET",
+   "scenario": "429/Retry-After・GET障害",
+   "assertions": "有限backoff、stateとrequest identity保持。通信失敗を候補なしにしない。",
+   "invariants": [
+    "INV15",
+    "INV16"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "429/Retry-After有限backoffはtransport未実装"
+  },
+  {
+   "id": "AT046",
+   "group": "DEV",
+   "scenario": "update.mode=autoのみ、standing consentなし",
+   "assertions": "prepareさえ開始しない。旧modeから同意を昇格させない。",
+   "invariants": [
+    "INV02",
+    "INV07"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "update.mode=auto+standing consent gateはMCS runtime未実装"
+  },
+  {
+   "id": "AT047",
+   "group": "DEV",
+   "scenario": "同意撤回とgrantの競合",
+   "assertions": "effect前に観測した撤回で停止、SPENTは残す。effect後は整合確定のみ。",
+   "invariants": [
+    "INV02",
+    "INV04"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "adapters/sdc/release_auto_state.py",
+    "adapters/sdc/release_auto_migration.py",
+    "adapters/sdc/storage.py"
+   ],
+   "tests": [
+    "tests/adapters/sdc/test_sdc_release_auto_state.py"
+   ],
+   "commits": [
+    "231ea529",
+    "724c13f7",
+    "d9279ba8",
+    "bb75616b",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
+   "notes": "owner stateのconsent/hold分類基盤あり。effect前撤回停止・SPENT保全の製品動作は未完"
+  },
+  {
+   "id": "AT048",
+   "group": "DEV",
+   "scenario": "保守窓跨ぎ/夏時間/clock後退",
+   "assertions": "明示timezone、window境界、monotonic照合。過去lease再生なし。",
+   "invariants": [
+    "INV02",
+    "INV14"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "保守窓/timezone/monotonic照合はMCS側未実装"
+  },
+  {
+   "id": "AT049",
+   "group": "DEV",
+   "scenario": "worker通信中にRを解放",
+   "assertions": "drain中Rを保持せず結果/費用を既存規則で確定。未drainで切替しない。",
+   "invariants": [
+    "INV08",
+    "INV11"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "drain中R保持はruntime未実装"
+  },
+  {
+   "id": "AT050",
+   "group": "DEV",
+   "scenario": "lockless bookkeeping/第3worker/LINE WORKS残存",
+   "assertions": "profile別必要集合で未退役を検出、Q EX取れず延期。",
+   "invariants": [
+    "INV08"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "profile別必要process集合検出は未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT051",
+   "group": "DEV",
+   "scenario": "長時間inflight、prepare期限超過",
+   "assertions": "新STARTなし。元の同じserviceのみ再開、別hold維持。",
+   "invariants": [
+    "INV08",
+    "INV15"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "inflight期限超過の同service再開は未実装"
+  },
+  {
+   "id": "AT052",
+   "group": "DEV",
+   "scenario": "operation/release変更で準備予算回避",
+   "assertions": "rolling24h3回/360秒をinstallation単位で維持。",
+   "invariants": [
+    "INV14",
+    "INV15"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "installation単位24h準備予算は未実装"
+  },
+  {
+   "id": "AT053",
+   "group": "DEV",
+   "scenario": "PREPARED後ロック解放中に別Updater",
+   "assertions": "耐久fence/nonceで二重開始不可。正常grant取得は全lock外。",
+   "invariants": [
+    "INV03",
+    "INV08"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "PREPARED後fence/nonce二重開始防止は未実装"
+  },
+  {
+   "id": "AT054",
+   "group": "DEV",
+   "scenario": "grant待ち中config/credential/source/inode変更",
+   "assertions": "final witness/CASで拒否。設定を元へ上書きしない。",
+   "invariants": [
+    "INV02",
+    "INV10"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "grant待ち中final witness/CASは未実装"
+  },
+  {
+   "id": "AT055",
+   "group": "DEV",
+   "scenario": "Q EX保持中に新processのQ SH ready待ち",
+   "assertions": "検出・修正。APPLIED後Q/R等解放して起動、deadlockなし。",
+   "invariants": [
+    "INV03",
+    "INV08"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "Q EX保持中ready待ちdeadlockは未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT056",
+   "group": "DEV",
+   "scenario": "A/M/G/U/Q/R/C/O競合とcallback再入",
+   "assertions": "DAG逆順/再入拒否、有限deadline、同意取消を失わない。",
+   "invariants": [
+    "INV03",
+    "INV14"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "lock DAG逆順/再入拒否は未実装",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT057",
+   "group": "DEV",
+   "scenario": "grant timeout再送",
+   "assertions": "同request同bytesのみ。別ID/自動期限延長禁止。",
+   "invariants": [
+    "INV04",
+    "INV06"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "grant timeout同bytes再送は未実装"
+  },
+  {
+   "id": "AT058",
+   "group": "DEV",
+   "scenario": "未STARTの正当なprestart abortとACK喪失",
+   "assertions": "ローカル耐久終結→中央CAS。旧nonce grant拒否、次prepare可。",
+   "invariants": [
+    "INV04",
+    "INV06"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "adapters/sdc/release_auto_state.py",
+    "adapters/sdc/release_auto_migration.py",
+    "adapters/sdc/storage.py"
+   ],
+   "tests": [
+    "tests/adapters/sdc/test_sdc_release_auto_state.py"
+   ],
+   "commits": [
+    "231ea529",
+    "724c13f7",
+    "d9279ba8",
+    "bb75616b",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
+   "notes": "StartIntent open/retireと終端outcome hash束縛はowner state試験済み。prestart abort全経路は未完"
+  },
+  {
+   "id": "AT059",
+   "group": "DEV",
+   "scenario": "START intent不明なのにprestart abort",
+   "assertions": "拒否。timeout/旧HEADだけでは未実行にしない。",
+   "invariants": [
+    "INV04",
+    "INV06"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "adapters/sdc/release_auto_state.py",
+    "adapters/sdc/release_auto_migration.py",
+    "adapters/sdc/storage.py"
+   ],
+   "tests": [
+    "tests/adapters/sdc/test_sdc_release_auto_state.py"
+   ],
+   "commits": [
+    "231ea529",
+    "724c13f7",
+    "d9279ba8",
+    "bb75616b",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
+   "notes": "intent不明時のretire拒否はstate層で検証。製品abort経路は未完"
+  },
+  {
+   "id": "AT060",
+   "group": "DEV",
+   "scenario": "start-intentの各write/fsync点でkill",
+   "assertions": "beforeを証明できなければUNKNOWN、capabilityなし。",
+   "invariants": [
+    "INV04",
+    "INV06"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "start-intent write/fsync点killは未実装（macos_native_required）"
+  },
+  {
+   "id": "AT061",
+   "group": "DEV",
+   "scenario": "SPENT rename後directory fsync失敗",
+   "assertions": "RAMcapなし。再起動で再実行せず全証拠保全。",
+   "invariants": [
+    "INV04",
+    "INV05"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "SPENT rename後fsync失敗は未実装"
+  },
+  {
+   "id": "AT062",
+   "group": "DEV",
+   "scenario": "copy/fork/保存JSON/CLIでcapability偽造",
+   "assertions": "同processlive factory以外拒否。二重claimは一勝者。",
+   "invariants": [
+    "INV04",
+    "INV06"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "capability偽造拒否は未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT063",
+   "group": "DEV",
+   "scenario": "別スレッドが同capabilityを同時claim",
+   "assertions": "exactly一回effect、FD同一性/状態不変。",
+   "invariants": [
+    "INV03",
+    "INV04"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "同capability同時claim一勝者は未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT064",
+   "group": "DEV",
+   "scenario": "初回effect直前にgrant期限切れ",
+   "assertions": "effect0、SPENT保全。同生存ownerだけno-effect終結可能。",
+   "invariants": [
+    "INV04",
+    "INV06"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "effect直前grant期限切れeffect0は未実装"
+  },
+  {
+   "id": "AT065",
+   "group": "DEV",
+   "scenario": "開始後にgrant期限切れ",
+   "assertions": "同じ有限操作の整合性確定は可能、新操作/再試行不可。",
+   "invariants": [
+    "INV04",
+    "INV06"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "開始後期限切れの整合確定は未実装"
+  },
+  {
+   "id": "AT066",
+   "group": "DEV",
+   "scenario": "Git merge/post-merge失敗",
+   "assertions": "v2はcode reset/DB置換なし。v1人承認rollback回帰を維持。",
+   "invariants": [
+    "INV07",
+    "INV10"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "Git merge/post-merge失敗時code reset/DB置換なしはv2未実装"
+  },
+  {
+   "id": "AT067",
+   "group": "DEV",
+   "scenario": "Git child停止結果不明",
+   "assertions": "子の退役を証明せずfence解放/成功化しない。",
+   "invariants": [
+    "INV03",
+    "INV08"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "Git child停止結果不明のfence保持は未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT068",
+   "group": "DEV",
+   "scenario": "アプリimport中のcode切替要求",
+   "assertions": "Q SHの寿命中はcode切替不可。candidateimport前bootstrap固定。",
+   "invariants": [
+    "INV08",
+    "INV18"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "import中code切替禁止は未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT069",
+   "group": "DEV",
+   "scenario": "同mtime/sizeの古いpyc",
+   "assertions": "世代cacheとloadedsource検証で旧bytecode不採用。-B単独に頼らない。",
+   "invariants": [
+    "INV08",
+    "INV09"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "pyc世代cache/loadedsource検証は未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT070",
+   "group": "DEV",
+   "scenario": "HEAD新版、旧PID・古いheartbeat・PID再利用",
+   "assertions": "runtime proof拒否。実loaded identity/newgenerationを要求。",
+   "invariants": [
+    "INV09"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "runtime proofのloaded identity/newgenerationは未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT071",
+   "group": "DEV",
+   "scenario": "quarantine constructorが通信/DB移行",
+   "assertions": "profile資格拒否。実APIや臨床writeでヘルスチェックしない。",
+   "invariants": [
+    "INV10",
+    "INV11"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "quarantine constructor拒否は未実装"
+  },
+  {
+   "id": "AT072",
+   "group": "DEV",
+   "scenario": "timer/disabled serviceの正常起動",
+   "assertions": "desired状態のproofを受入。非residentへ常時PIDを要求しない。",
+   "invariants": [
+    "INV09",
+    "INV15"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "timer/disabled service desired proofは未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT073",
+   "group": "DEV",
+   "scenario": "新processが自己申告だけtarget",
+   "assertions": "native birth/起動nonce/importrootとの照合で拒否。",
+   "invariants": [
+    "INV09",
+    "INV18"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "native birth/起動nonce/importroot照合は未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT074",
+   "group": "DEV",
+   "scenario": "activation前後で同意・別hold変更",
+   "assertions": "自op以外のhold保持。activation証拠なしに業務開始不可。",
+   "invariants": [
+    "INV02",
+    "INV11"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "activation前後consent/hold検査は未実装"
+  },
+  {
+   "id": "AT075",
+   "group": "DEV",
+   "scenario": "VERIFIED保存とoutbox保存の間でkill",
+   "assertions": "一つのatomic owner保存。部分成功ならUNKNOWN/観測確定。",
+   "invariants": [
+    "INV04",
+    "INV09"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "adapters/sdc/release_auto_state.py",
+    "adapters/sdc/release_auto_migration.py",
+    "adapters/sdc/storage.py"
+   ],
+   "tests": [
+    "tests/adapters/sdc/test_sdc_release_auto_state.py"
+   ],
+   "commits": [
+    "231ea529",
+    "724c13f7",
+    "d9279ba8",
+    "bb75616b",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
+   "notes": "owner stateのload/save単一file原子性とrevision分類は試験済み。VERIFIED/outbox間killの製品検証は未完"
+  },
+  {
+   "id": "AT076",
+   "group": "DEV",
+   "scenario": "A→B→C、B ACKだけ喪失",
+   "assertions": "2操作が個別VERIFIED、B raw再送可、旧B grant再実行拒否。",
+   "invariants": [
+    "INV05",
+    "INV06",
+    "INV19"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "adapters/sdc/release_auto_state.py",
+    "adapters/sdc/release_auto_migration.py",
+    "adapters/sdc/storage.py"
+   ],
+   "tests": [
+    "tests/adapters/sdc/test_sdc_release_auto_state.py"
+   ],
+   "commits": [
+    "231ea529",
+    "724c13f7",
+    "d9279ba8",
+    "bb75616b",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
+   "notes": "outbox dedupe+report/op hash束縛+ACK冪等はstate試験済み。A→B→C実連続更新は未完"
+  },
+  {
+   "id": "AT077",
+   "group": "DEV",
+   "scenario": "遅れたACKと新grant witness競合",
+   "assertions": "ACKはrevisionだけ更新。execution_revision不変で正規grantを誤拒否しない。",
+   "invariants": [
+    "INV03",
+    "INV19"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "synthetic_covered",
+   "implementation": [
+    "adapters/sdc/release_auto_state.py",
+    "adapters/sdc/release_auto_migration.py",
+    "adapters/sdc/storage.py"
+   ],
+   "tests": [
+    "tests/adapters/sdc/test_sdc_release_auto_state.py"
+   ],
+   "commits": [
+    "231ea529",
+    "724c13f7",
+    "d9279ba8",
+    "bb75616b",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
+   "notes": "ACKはrevisionのみ前進・execution_revision不変の分類をstate試験で検証"
+  },
+  {
+   "id": "AT078",
+   "group": "DEV",
+   "scenario": "unknown→実際に既完了の観測",
+   "assertions": "historical署名/同op/activation/proofで終結可、追加effect0。",
+   "invariants": [
+    "INV06",
+    "INV09"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "adapters/sdc/release_auto_state.py",
+    "adapters/sdc/release_auto_migration.py",
+    "adapters/sdc/storage.py"
+   ],
+   "tests": [
+    "tests/adapters/sdc/test_sdc_release_auto_state.py"
+   ],
+   "commits": [
+    "231ea529",
+    "724c13f7",
+    "d9279ba8",
+    "bb75616b",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
+   "notes": "終端証拠照合付きretireは実装済み。historical署名/activation/proof全束縛は未完"
+  },
+  {
+   "id": "AT079",
+   "group": "DEV",
+   "scenario": "unknownでservice未起動",
+   "assertions": "観測だけでは成功不可。旧grantでstartせず別承認保守。",
+   "invariants": [
+    "INV06",
+    "INV09"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "unknown未起動の観測のみ成功拒否は製品側未実装"
+  },
+  {
+   "id": "AT080",
+   "group": "DEV",
+   "scenario": "別op ACK/同report異bytes/sequence後退",
+   "assertions": "拒否。正しい重複ACKだけ冪等。",
+   "invariants": [
+    "INV05",
+    "INV19"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "adapters/sdc/release_auto_state.py",
+    "adapters/sdc/release_auto_migration.py",
+    "adapters/sdc/storage.py"
+   ],
+   "tests": [
+    "tests/adapters/sdc/test_sdc_release_auto_state.py"
+   ],
+   "commits": [
+    "231ea529",
+    "724c13f7",
+    "d9279ba8",
+    "bb75616b",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
+   "notes": "別op ACK/同report異bytes/sequence後退の拒否はstate試験で一部検証"
+  },
+  {
+   "id": "AT081",
+   "group": "DEV",
+   "scenario": "owner容量は残るが完了予約量不足",
+   "assertions": "START前にHOLD。履歴削除や上限引上げなし。",
+   "invariants": [
+    "INV05",
+    "INV14"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "owner容量残存でも完了予約量不足ならSTART前HOLD。履歴削除/上限引上げなし — capacity gate未実装"
+  },
+  {
+   "id": "AT082",
+   "group": "DEV",
+   "scenario": "download/pack/backupが別filesystemの容量不足",
+   "assertions": "各mountの同時ピーク検査。患者data掃除なし。",
+   "invariants": [
+    "INV10",
+    "INV14"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "download/pack/backup別filesystem容量の同時ピーク検査 — 未実装"
+  },
+  {
+   "id": "AT083",
+   "group": "DEV",
+   "scenario": "完了記録disk full/atomic replace不明",
+   "assertions": "成功断定なし、同op証拠保持、再applyなし。",
+   "invariants": [
+    "INV04",
+    "INV16"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "完了記録disk full/atomic replace不明時の成功断定なし — 未実装"
+  },
+  {
+   "id": "AT084",
+   "group": "DEV",
+   "scenario": "backup後新着/送信receiptが増加",
+   "assertions": "自動DB復元なし。attempt/budget/notification履歴不変。",
+   "invariants": [
+    "INV10",
+    "INV11"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "backup後新着/receipt増加の自動DB復元なしは未実装"
+  },
+  {
+   "id": "AT085",
+   "group": "DEV",
+   "scenario": "patch版だがDB/SDK/model/config/default権限変更",
+   "assertions": "実diff/profile検査でcode-only拒否。版番号で許可しない。",
+   "invariants": [
+    "INV11",
+    "INV17"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "patch版code-only検査は未実装"
+  },
+  {
+   "id": "AT086",
+   "group": "MIG",
+   "scenario": "v1 spent/unknown/pending successorあり",
+   "assertions": "移行しない。旧bytes削除・成功化なし。",
+   "invariants": [
+    "INV05",
+    "INV07"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "partial",
+   "implementation": [
+    "adapters/sdc/release_auto_state.py",
+    "adapters/sdc/release_auto_migration.py",
+    "adapters/sdc/storage.py",
+    "adapters/sdc/release_auto_migration.py"
+   ],
+   "tests": [
+    "tests/adapters/sdc/test_sdc_release_auto_state.py"
+   ],
+   "commits": [
+    "231ea529",
+    "724c13f7",
+    "d9279ba8",
+    "bb75616b",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
+   "notes": "v1 spent/unknown/pending successorの移行拒否はmigration intent設計済み。全拒否scenario試験は未完（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT087",
+   "group": "MIG",
+   "scenario": "migration intent/oldarchive/replace各点でcrash",
+   "assertions": "同before/afterだけ照合。legacy入口が開かない。",
+   "invariants": [
+    "INV03",
+    "INV07"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "partial",
+   "implementation": [
+    "adapters/sdc/release_auto_migration.py"
+   ],
+   "tests": [
+    "tests/adapters/sdc/test_sdc_release_auto_state.py"
+   ],
+   "commits": [
+    "231ea529",
+    "724c13f7",
+    "d9279ba8",
+    "bb75616b",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
+   "notes": "phase prepared→old_archived→owner_replaced→verifiedの単調前進・逆行/飛越し拒否を試験。crash各点の照合は未完（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT088",
+   "group": "MIG",
+   "scenario": "recovery entry/support混成、.prev起動",
+   "assertions": "混成拒否、旧版は自世代support利用。",
+   "invariants": [
+    "INV07",
+    "INV18"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "recovery entry/support混成・.prev起動拒否は未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT089",
+   "group": "MIG",
+   "scenario": "全disk復元・他deviceへcredential/ownerコピー",
+   "assertions": "中央floor/realm/root不一致でHOLD。fresh扱いなし。",
+   "invariants": [
+    "INV05",
+    "INV07"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "全disk復元/他device credential owner copyのfloor拒否は未実装"
+  },
+  {
+   "id": "AT090",
+   "group": "MIG",
+   "scenario": "旧別checkout/非協調manual writer",
+   "assertions": "AUTO_ELIGIBLE拒否。Qだけで全process検証済みとしない。",
+   "invariants": [
+    "INV08",
+    "INV18"
+   ],
+   "required_execution": "product_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "旧別checkout/非協調manual writerのAUTO_ELIGIBLE拒否は未実装（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT091",
+   "group": "OPS",
+   "scenario": "FileVault/未ログイン/Keychain locked/再起動",
+   "assertions": "未稼働を正常扱いしない。root化/自動ログインで回避しない。",
+   "invariants": [
+    "INV15",
+    "INV16"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": true,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "FileVault/未ログイン/Keychain locked/再起動は実機gate未実施（macos_native_required）",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT092",
+   "group": "OPS",
+   "scenario": "self/pilot成功未観測・offline",
+   "assertions": "未STARTと開始後不明を区別。後者でbatch拡大停止。",
+   "invariants": [
+    "INV09",
+    "INV19"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "self/pilot未観測offline区別はrollout未実装"
+  },
+  {
+   "id": "AT093",
+   "group": "OPS",
+   "scenario": "途中cohort増減・新Release出現",
+   "assertions": "固定assignment/target、二重STARTなし。",
+   "invariants": [
+    "INV05",
+    "INV19"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "cohort増減/新Release固定assignmentはrollout未実装"
+  },
+  {
+   "id": "AT094",
+   "group": "OPS",
+   "scenario": "同commitを別tag/再圧縮して再配布",
+   "assertions": "attempt_keyが一致し消費済み枠復活なし。",
+   "invariants": [
+    "INV05",
+    "INV06"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "同commit別tag/再圧縮attempt_key一致は未実装"
+  },
+  {
+   "id": "AT095",
+   "group": "OPS",
+   "scenario": "server停止・報告未送信",
+   "assertions": "正常アプリ継続。新grantは停止、結果は同bytesoutbox保持。",
+   "invariants": [
+    "INV15",
+    "INV19"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "server停止時の正常継続/outbox保持はtransport未実装"
+  },
+  {
+   "id": "AT096",
+   "group": "OPS",
+   "scenario": "fixture鍵/mock backend/空profileの有効化",
+   "assertions": "本番gate拒否。実装済みと配備済みを分ける。",
+   "invariants": [
+    "INV16",
+    "INV20"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "fixture鍵/mock backend/空profileの本番gate拒否はproduction gate未整備"
+  },
+  {
+   "id": "AT097",
+   "group": "OPS",
+   "scenario": "全失敗ケースHOLD、正常系も進まない実装",
+   "assertions": "正常end-to-endと2連続更新を必須にし、全HOLDを合格にしない。",
+   "invariants": [
+    "INV09",
+    "INV20"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "正常end-to-end+2連続更新必須はE2E未実施"
+  },
+  {
+   "id": "AT098",
+   "group": "OPS",
+   "scenario": "旧人承認restore・課金unknownに更新を適用",
+   "assertions": "別ゲート/不確定履歴の意味不変。更新同意で解除しない。",
+   "invariants": [
+    "INV07",
+    "INV11"
+   ],
+   "required_execution": "product_contract_or_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "旧人承認restore/課金unknown非解除は未実装"
+  },
+  {
+   "id": "AT099",
+   "group": "PAR",
+   "scenario": "両repoのcontract mirrorが1byteだけ異なる",
+   "assertions": "C0/I1を拒否。独自optional fieldで継続しない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "contracts/mcs-auto/v3/CONTRACT_MANIFEST.json",
+    "contracts/mcs-auto/v3/contracts/contracts-v3.schema.json"
+   ],
+   "tests": [
+    "test/release-auto-contracts.test.js"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "node --test test/release-auto-contracts.test.js",
+   "notes": "両worktreeのCONTRACT_MANIFEST.jsonと26 entry digest一致を確認（bundle digest 7c97c21d…）。1byte差異の自動CI gateは未整備"
+  },
+  {
+   "id": "AT100",
+   "group": "PAR",
+   "scenario": "CSDC/ClientのHEADが受入票と変わった",
+   "assertions": "両SHAとdigestを再記録し影響範囲再検証。古い成功を新実行と表示しない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "受入票SHA/HEAD再記録と影響再検証の運用gateは未整備"
+  },
+  {
+   "id": "AT101",
+   "group": "CON",
+   "scenario": "旧提案v2のpayloadを新v3へ送る",
+   "assertions": "schema/purpose/path不一致を拒否、v1既存API不変。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/contracts.js",
+    "fleet/releases/auto/signatures.js",
+    "adapters/sdc/release_auto_contract.py",
+    "mcs/ops/sdc_support_signatures.py"
+   ],
+   "tests": [
+    "test/release-auto-contracts.test.js",
+    "test/release-auto-signatures-interop.test.js",
+    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
+    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "notes": "schema_version/purpose/path不一致は契contract層で拒否。v2 payloadのv3経路拒否はroute実装後に再検証"
+  },
+  {
+   "id": "AT102",
+   "group": "CON",
+   "scenario": "JS/PythonのCJSON・hash・PS256用途を相互検証",
+   "assertions": "同じfixtureが相互検証でき、duplicate/-0/別purposeは両側拒否。テスト鍵のみ。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/releases/auto/contracts.js",
+    "fleet/releases/auto/signatures.js",
+    "adapters/sdc/release_auto_contract.py",
+    "mcs/ops/sdc_support_signatures.py"
+   ],
+   "tests": [
+    "test/release-auto-contracts.test.js",
+    "test/release-auto-signatures-interop.test.js",
+    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
+    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+   ],
+   "evidence": "node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
+   "notes": "JS↔Python PS256/purpose/hash相互検証vector（gen_auto_v3_signature_fixture.py生成fixture）"
+  },
+  {
+   "id": "AT103",
+   "group": "CEN",
+   "scenario": "旧支援operationとautoが同時に枠取得",
+   "assertions": "同一commit current guardで一方だけ。勝者を逆にした正例/反例も通る。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/repository.js",
+    "fleet/releases/auto/contracts.js"
+   ],
+   "tests": [
+    "test/release-auto-repository.test.js"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-repository.test.js",
+   "notes": "deviceConflictGuardが旧4 family+auto未解決を同一commitで排他。勝者逆順の正例/反例はrepository試験で一部"
+  },
+  {
+   "id": "AT104",
+   "group": "CEN",
+   "scenario": "旧restart/config/release-v1とautoの各同時開始",
+   "assertions": "各family両方向で競合拒否。case制限とintegrity holdを保持。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/repository.js",
+    "fleet/releases/auto/contracts.js"
+   ],
+   "tests": [
+    "test/release-auto-repository.test.js"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-repository.test.js",
+   "notes": "restart/config/release-v1各familyとの双方向競合guardはdeviceConflictGuardで実装。family別の全組合せ試験は未完"
+  },
+  {
+   "id": "AT105",
+   "group": "CEN",
+   "scenario": "同tenantの別Macへ同時start、異tenantへ並行start",
+   "assertions": "同tenantは最大1、異tenantはglobal上限内で前進。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/repository.js",
+    "fleet/releases/auto/contracts.js"
+   ],
+   "tests": [
+    "test/release-auto-repository.test.js"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-repository.test.js",
+   "notes": "slotFreeGuardが同tenant最大1を原子取得。異tenant並行のglobal上限内前進は未試験"
+  },
+  {
+   "id": "AT106",
+   "group": "CEN",
+   "scenario": "11台が同時にglobal cap10へreserve",
+   "assertions": "signing reservationを含め最大10。後続が検証済みslot解放後に進む。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/repository.js",
+    "fleet/releases/auto/contracts.js"
+   ],
+   "tests": [
+    "test/release-auto-repository.test.js"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-repository.test.js",
+   "notes": "global slot上限のguard実装済み。11台同時reserveの実測試験は未完"
+  },
+  {
+   "id": "AT107",
+   "group": "CEN",
+   "scenario": "grant期限切れで応答喪失、端末がoffline",
+   "assertions": "timerだけでslot/attemptを解放せずunknown保持。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/repository.js",
+    "fleet/releases/auto/contracts.js"
+   ],
+   "tests": [
+    "test/release-auto-repository.test.js"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-repository.test.js",
+   "notes": "未解決operation familyをdurable tableで保持。timerのみでのslot解放禁止は設計済み・試験未完"
+  },
+  {
+   "id": "AT108",
+   "group": "CEN",
+   "scenario": "request_commitsが24h cleanupで消えた後同request",
+   "assertions": "専用durable receiptからsame bytes、grant/副作用再生成なし。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/repository.js",
+    "fleet/releases/auto/contracts.js"
+   ],
+   "tests": [
+    "test/release-auto-repository.test.js"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-repository.test.js",
+   "notes": "mcs_auto_start_requests/operations/attempts/enrollmentsのdurable dedupe実装済み。24h cleanup後のsame bytes再送試験は未完"
+  },
+  {
+   "id": "AT109",
+   "group": "CEN",
+   "scenario": "pause/同意撤回とsigning-reserved→grant commit競合",
+   "assertions": "現在guard敗者の署名bytesを返さない。先に発行済みなら30秒以内残存を正しく扱う。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/consent.js",
+    "fleet/releases/auto/broker.js",
+    "fleet/console.js",
+    "fleet/migrations/0022_mcs_auto_enrollment_profile.sql"
+   ],
+   "tests": [
+    "test/release-auto-consent.test.js"
+   ],
+   "commits": [
+    "cb3738e",
+    "457392b",
+    "112c3a9",
+    "9d9333b",
+    "70a5102",
+    "6713e4f",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-consent.test.js",
+   "notes": "consent revoke CAS+世代guard実装・試験済み。signing-reserved→grant commit競合の敗者bytes不返却は未完"
+  },
+  {
+   "id": "AT110",
+   "group": "CEN",
+   "scenario": "resultがflagOFF、pause、古いauthorization_epochで到着",
+   "assertions": "元grantへ照合して過去結果を受領。新STARTは拒否。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "flag OFF後の過去結果受領の限定認証経路は未実装（CEN03例外条項）"
+  },
+  {
+   "id": "AT111",
+   "group": "CEN",
+   "scenario": "credential正規rotation後に同じ結果bytesを再送",
+   "assertions": "同device/realm/current認証と元operation照合で受領、scope変更/compromised keyは拒否。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "credential rotation後の同bytes結果受領・compromised key拒否は未実装"
+  },
+  {
+   "id": "AT112",
+   "group": "CEN",
+   "scenario": "監視/R4 case同意だけでauto enrollment",
+   "assertions": "拒否。専用standing previewと実local確認/中央ACKを要求。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/consent.js",
+    "fleet/releases/auto/broker.js",
+    "fleet/console.js",
+    "fleet/migrations/0022_mcs_auto_enrollment_profile.sql"
+   ],
+   "tests": [
+    "test/release-auto-consent.test.js"
+   ],
+   "commits": [
+    "cb3738e",
+    "457392b",
+    "112c3a9",
+    "9d9333b",
+    "70a5102",
+    "6713e4f",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-consent.test.js",
+   "notes": "中央は専用standing preview/confirm/revokeを要求しR4 case同意を代替しない。端末側の実local確認/中央ACK連携は未完"
+  },
+  {
+   "id": "AT113",
+   "group": "CEN",
+   "scenario": "local撤回の中央通知が失敗",
+   "assertions": "localは直ちに新STARTを拒否。古い同意へ戻さない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/consent.js",
+    "fleet/releases/auto/broker.js",
+    "fleet/console.js",
+    "fleet/migrations/0022_mcs_auto_enrollment_profile.sql"
+   ],
+   "tests": [
+    "test/release-auto-consent.test.js"
+   ],
+   "commits": [
+    "cb3738e",
+    "457392b",
+    "112c3a9",
+    "9d9333b",
+    "70a5102",
+    "6713e4f",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-consent.test.js",
+   "notes": "中央revokeはlocal consent epoch前進をCAS要求。local側の即時新START拒否・旧consent非復帰はMCS未完"
+  },
+  {
+   "id": "AT114",
+   "group": "ROL",
+   "scenario": "N=1/2/10/30、pilot=1又は4の対象件数",
+   "assertions": "08章の累積capと一致。pilot込み。rank閾値で近似しない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "累積cap/pilot coverageはrollout未実装"
+  },
+  {
+   "id": "AT115",
+   "group": "ROL",
+   "scenario": "顧客N=0でselfだけ正常",
+   "assertions": "self検証だけとして表示し、顧客配信完了を偽装しない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "N=0 selfのみ表示はrollout未実装"
+  },
+  {
+   "id": "AT116",
+   "group": "ROL",
+   "scenario": "freeze後の新tenant/device/profile登録",
+   "assertions": "元cohort/hash/Nに追加なし。次campaignへ。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "freeze後新規登録のcohort非追加はrollout未実装"
+  },
+  {
+   "id": "AT117",
+   "group": "ROL",
+   "scenario": "freeze途中で停止、rank再計算時に元registryが変化",
+   "assertions": "同snapshot不変行だけから再計算。変更registryから同IDへ作り直さない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "freeze途中停止の同snapshot再計算はrollout未実装"
+  },
+  {
+   "id": "AT118",
+   "group": "ROL",
+   "scenario": "pilotが全runtime profileを覆わない",
+   "assertions": "未coverage profileの昇格/start拒否。他profile成功で代用しない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "pilot runtime profile coverageはrollout未実装"
+  },
+  {
+   "id": "AT119",
+   "group": "ROL",
+   "scenario": "pilot割合が10%を上回る小母集団",
+   "assertions": "明示pilot_minimum_exception承認・表示。10%厳守と誤表示しない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "pilot_minimum_exception承認はrollout未実装"
+  },
+  {
+   "id": "AT120",
+   "group": "ROL",
+   "scenario": "self→generalの飛越し、pausedからadvance",
+   "assertions": "拒否。前stageとresume/advanceの責任を分離。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "stage飛越し/paused advance拒否はrollout未実装"
+  },
+  {
+   "id": "AT121",
+   "group": "ROL",
+   "scenario": "次stageの新対象0件",
+   "assertions": "NO_NEW_TARGETSを記録し明示skip可。重複適用/二重成功件数なし。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "NO_NEW_TARGETS記録skipはrollout未実装"
+  },
+  {
+   "id": "AT122",
+   "group": "ROL",
+   "scenario": "同tenantに複数profile/複数Mac",
+   "assertions": "各profile canaryを直列適用し60分観測前に残端末へ広げない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "profile別canary直列+60分観測はrollout未実装"
+  },
+  {
+   "id": "AT123",
+   "group": "ROL",
+   "scenario": "concurrency10だがverified直後に次々100台開始要求",
+   "assertions": "wave対象最大10tenant、前wave60分healthy完了前は次waveを開かない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "wave前wave60分healthy完了gateはrollout未実装"
+  },
+  {
+   "id": "AT124",
+   "group": "ROL",
+   "scenario": "新Releaseが進行中に公開",
+   "assertions": "既存grant/assignment target不変。同stream未解決を新campaignで隠さない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "進行中新Releaseのtarget固定はrollout未実装"
+  },
+  {
+   "id": "AT125",
+   "group": "ROL",
+   "scenario": "HMAC鍵を交換して再poll",
+   "assertions": "保存済み順位は再計算/変更しない。鍵IDとsnapshotを維持。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "HMAC鍵交換時の順位snapshot維持はrollout未実装"
+  },
+  {
+   "id": "AT126",
+   "group": "ROL",
+   "scenario": "未許可canaryの高いcode_seqが存在",
+   "assertions": "auto selectは適格exact releaseだけ返し、不必要にhighest_seenを上げない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "auto selectの適格exact release限定はrollout未実装"
+  },
+  {
+   "id": "AT127",
+   "group": "HLT",
+   "scenario": "同じhealthy reportを24時間再送",
+   "assertions": "受信fresh時刻/soakを進めない。same hashだけ冪等ACK。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "healthy report 24h再送のfresh時刻非前進はhealth未実装"
+  },
+  {
+   "id": "AT128",
+   "group": "HLT",
+   "scenario": "報告を止めたまま24時間が経過",
+   "assertions": "soak成功にしない。gapを検知し停止/未確認表示。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "報告停止gap検知はhealth未実装"
+  },
+  {
+   "id": "AT129",
+   "group": "HLT",
+   "scenario": "boot変更/世代変更/長いgap後にhealthy",
+   "assertions": "新しいtrusted runtime proofで連続区間をリセット。旧grantを新bootの開始許可にしない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "boot/世代変更の連続区間resetはhealth未実装"
+  },
+  {
+   "id": "AT130",
+   "group": "HLT",
+   "scenario": "future timestamp、過去sequence、同ID異bytes",
+   "assertions": "freshとして採用しない。異bytesはintegrity hold。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "future timestamp/過去sequence/同ID異bytes拒否はhealth未実装"
+  },
+  {
+   "id": "AT131",
+   "group": "HLT",
+   "scenario": "別device/op/target/profileのhealthy報告",
+   "assertions": "scopeと元verified outcomeへのbinding不一致で拒否。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "device/op/target/profile bindingはhealth未実装"
+  },
+  {
+   "id": "AT132",
+   "group": "HLT",
+   "scenario": "advance preview後にlate critical outcomeがcommit",
+   "assertions": "health_revision CASでadvance拒否。逆順なら以後pauseし新grant停止。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "advance preview後late criticalのhealth_revision CASは未実装"
+  },
+  {
+   "id": "AT133",
+   "group": "HLT",
+   "scenario": "grant前offline期限切れ/発行後offlineを比較",
+   "assertions": "前者だけ理由付き未START延期可能。後者unknownで昇格停止/slot保持。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "grant前offline期限切れ延期と後者unknown停止は未実装"
+  },
+  {
+   "id": "AT134",
+   "group": "HLT",
+   "scenario": "全割当を未START除外して成功sample0",
+   "assertions": "profile必須coverageと最低1成功を満たさず昇格しない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "未START除外sample0の昇格拒否は未実装"
+  },
+  {
+   "id": "AT135",
+   "group": "ADM",
+   "scenario": "tenant_adminが別tenant/全campaignを操作",
+   "assertions": "Access/CSRF/current membership/グローバル許可で拒否。自tenant停止のみ許可。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/admin.js",
+    "fleet/migrations/0023_mcs_auto_policy_admin.sql",
+    "fleet/migrations/0024_mcs_auto_rollout_permission.sql"
+   ],
+   "tests": [
+    "test/release-auto-policy.test.js",
+    "test/release-auto-console.test.js",
+    "test/migration-0024.test.js"
+   ],
+   "commits": [
+    "112c3a9",
+    "9d9333b",
+    "70a5102",
+    "6713e4f",
+    "dd538ff",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-policy.test.js test/release-auto-console.test.js test/migration-0024.test.js",
+   "notes": "console policy試験でtenant_admin/operator_owner以外・grant欠落/失効・CSRF不正を拒否。全campaign操作範囲と自tenant停止許可は未完"
+  },
+  {
+   "id": "AT136",
+   "group": "ADM",
+   "scenario": "同じaction_idを同/異bodyで再送",
+   "assertions": "同bytesは同receipt、異bytesは409。二回stageを進めない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/releases/auto/admin.js",
+    "fleet/migrations/0023_mcs_auto_policy_admin.sql",
+    "fleet/migrations/0024_mcs_auto_rollout_permission.sql"
+   ],
+   "tests": [
+    "test/release-auto-policy.test.js",
+    "test/release-auto-console.test.js",
+    "test/migration-0024.test.js"
+   ],
+   "commits": [
+    "112c3a9",
+    "9d9333b",
+    "70a5102",
+    "6713e4f",
+    "dd538ff",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-policy.test.js test/release-auto-console.test.js test/migration-0024.test.js",
+   "notes": "policy actionの同request_id異bytes→409 ACTION_CONFLICT・同bytes→同receiptをpolicy/console試験で検証"
+  },
+  {
+   "id": "AT137",
+   "group": "ADM",
+   "scenario": "GitHub workflowにstage100%を直接入力",
+   "assertions": "中央承認済みticketが無ければ拒否。GitHub environmentの存在だけで許可しない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "GitHub workflow直接stage入力拒否はpublisher/rollout ticket未実装"
+  },
+  {
+   "id": "AT138",
+   "group": "ADM",
+   "scenario": "private CSDCでGitHub required reviewersが使えない",
+   "assertions": "Console承認で運用可能。有料plan追加や公開化を自動実行しない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "Console承認運用のprivate CSDC経路は未実装"
+  },
+  {
+   "id": "AT139",
+   "group": "OBJ",
+   "scenario": "256MiB artifactを一括PUTしようとする",
+   "assertions": "対象routeなし/上限拒否。16MiB×16chunk正常系は全hash一致でREADY。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/artifact-store.js"
+   ],
+   "tests": [
+    "test/release-auto-artifact.test.js"
+   ],
+   "commits": [
+    "881e6b3",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-artifact.test.js",
+   "notes": "chunk layout(16MiB×n,≤256MiB,連番)とsize/SHA-256検証をartifact試験で検証。HTTP stream入口とmetadata上限routeは未完"
+  },
+  {
+   "id": "AT140",
+   "group": "OBJ",
+   "scenario": "chunk欠損/順序変更/同index別hash/最終size不一致",
+   "assertions": "READY禁止。同publication異bytes上書き不可。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/artifact-store.js"
+   ],
+   "tests": [
+    "test/release-auto-artifact.test.js"
+   ],
+   "commits": [
+    "881e6b3",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-artifact.test.js",
+   "notes": "chunk hash/順序/size不一致でREADY禁止・manifest冪等conflictを試験。同publication異bytes上書き不可は未完"
+  },
+  {
+   "id": "AT141",
+   "group": "OBJ",
+   "scenario": "R2 put成功後D1 commit失敗、又は逆側停止",
+   "assertions": "未READYの存在だけで配信せず、same bytes再照合。証拠無断削除なし。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/artifact-store.js"
+   ],
+   "tests": [
+    "test/release-auto-artifact.test.js"
+   ],
+   "commits": [
+    "881e6b3",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-artifact.test.js",
+   "notes": "R2 put→D1 CAS順序とorphan許容は実装済み。put成功後commit失敗の故障注入試験は未完"
+  },
+  {
+   "id": "AT142",
+   "group": "OBJ",
+   "scenario": "途中stream失敗/不正Content-Encoding/過大response",
+   "assertions": "MCSは未採用、size/hash/absolute deadline維持。metadata上限を広げない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "途中stream失敗/encoding/deadlineのMCS未採用維持はtransport未実装"
+  },
+  {
+   "id": "AT143",
+   "group": "OBJ",
+   "scenario": "WorkerのCPU/memory/subrequest実上限が不足",
+   "assertions": "本番gate HOLD。全量arrayBufferや費用変更で隠さない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "blocked_external",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "Worker CPU/memory/subrequest実上限は本番gate。実測なしに合格としない",
+   "physical_approval_required": true
+  },
+  {
+   "id": "AT144",
+   "group": "DB",
+   "scenario": "D1 batchの最初の条件付きINSERTが0行",
+   "assertions": "後続write0、成功レスポンス禁止。SQL例外だけを根拠にしない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/releases/auto/admin.js",
+    "fleet/migrations/0023_mcs_auto_policy_admin.sql",
+    "fleet/migrations/0024_mcs_auto_rollout_permission.sql"
+   ],
+   "tests": [
+    "test/release-auto-policy.test.js",
+    "test/release-auto-console.test.js",
+    "test/migration-0024.test.js"
+   ],
+   "commits": [
+    "112c3a9",
+    "9d9333b",
+    "70a5102",
+    "6713e4f",
+    "dd538ff",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-policy.test.js test/release-auto-console.test.js test/migration-0024.test.js",
+   "notes": "R8 TX01試験: 業務request_idの過去commit行存在下でguard拒否時にaction/audit/state不変・request_commitsへ業務IDを残さない"
+  },
+  {
+   "id": "AT145",
+   "group": "DB",
+   "scenario": "途中SQL unique制約エラー",
+   "assertions": "batch全体rollback。slot/receipt片側だけ成功を作らない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/repository.js",
+    "fleet/releases/auto/contracts.js"
+   ],
+   "tests": [
+    "test/release-auto-repository.test.js"
+   ],
+   "commits": [
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-repository.test.js",
+   "notes": "D1 batch原子性はplatform保証。batch途中SQL例外の全体rollbackを対象にした明示試験は未完"
+  },
+  {
+   "id": "AT146",
+   "group": "DB",
+   "scenario": "別realm/installationのownerを同deviceへcopy",
+   "assertions": "中央floorとscopeが拒否。新realmで未解決attemptを消さない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "別realm/installation owner copyの中央floor拒否は未実装"
+  },
+  {
+   "id": "AT147",
+   "group": "E2E",
+   "scenario": "A→B完了のACK喪失後、同じ環境へB→C",
+   "assertions": "両製品handlerで2連続VERIFIED、B旧grant拒否、C結果をBへ誤帰属しない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "A→B ACK喪失後B→Cの2連続VERIFIEDはI系E2E未実施"
+  },
+  {
+   "id": "AT148",
+   "group": "E2E",
+   "scenario": "CSDC旧Workerと新autoWorkerが同じD1へ混在",
+   "assertions": "全旧family guard対応完了までauto enable拒否。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "旧Worker混在時のauto enable拒否は未実装"
+  },
+  {
+   "id": "AT149",
+   "group": "E2E",
+   "scenario": "本仕様参照modelがgreenだが製品handler未実装",
+   "assertions": "I6未完と報告。stubs/mockだけを本番完成としない。",
+   "invariants": [
+    "INV01",
+    "INV02",
+    "INV05",
+    "INV15",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "not_implemented",
+   "implementation": [],
+   "tests": [],
+   "commits": [],
+   "evidence": "",
+   "notes": "製品handler証明はI6未完。model-only greenを完成としない"
+  },
+  {
+   "id": "AT150",
+   "group": "CON",
+   "scenario": "tenant別proposal後に保守窓/pilot opt-in/profileを変更して古いpreviewでconfirm",
+   "assertions": "proposal/rollout両hashとrevisionを照合して拒否。中央proposalだけでlocal同意を作らない。",
+   "invariants": [
+    "INV02",
+    "INV07",
+    "INV20"
+   ],
+   "required_execution": "cross_repository_product_integration",
+   "macos_native_required": false,
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/consent.js",
+    "fleet/releases/auto/broker.js",
+    "fleet/console.js",
+    "fleet/migrations/0022_mcs_auto_enrollment_profile.sql"
+   ],
+   "tests": [
+    "test/release-auto-consent.test.js"
+   ],
+   "commits": [
+    "cb3738e",
+    "457392b",
+    "112c3a9",
+    "9d9333b",
+    "70a5102",
+    "6713e4f",
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+   ],
+   "evidence": "node --test test/release-auto-consent.test.js",
+   "notes": "consent R1-R4試験がproposal/policy/enrollment revisionのstale拒否を検証。保守窓/pilot/profile変更の完全scenarioと実入口confirm失敗は未完"
+  }
+ ],
+ "activation_gates": [
+  {
+   "id": "G01",
+   "name": "基準と契約",
+   "status": "partial",
+   "evidence": "契約manifest 26entry digest一致・旧v1 migration保持・P0棚卸し文書あり。両実装HEADの最終受入記録は未完",
+   "commits": []
+  },
+  {
+   "id": "G02",
+   "name": "公開",
+   "status": "not_approved",
+   "evidence": "tag/publisher許可・正式受入・実lock・source manifest・同asset・Immutable実確認は未実施",
+   "commits": []
+  },
+  {
+   "id": "G03",
+   "name": "中央認可",
+   "status": "partial",
+   "evidence": "tenant/realm/provision/同意/slot/相互排他のguard実装と合成試験あり。署名鍵用途分離の全family検証は未完",
+   "commits": []
+  },
+  {
+   "id": "G04",
+   "name": "中央資源",
+   "status": "not_approved",
+   "evidence": "承認済みD1/R2/binding/費用・chunk/streamメモリ/CPU/容量実測は未実施",
+   "commits": []
+  },
+  {
+   "id": "G05",
+   "name": "端末",
+   "status": "not_approved",
+   "evidence": "control/recovery全世代・drain・Q・pycache・profile起動停止受入は未実施",
+   "commits": []
+  },
+  {
+   "id": "G06",
+   "name": "状態終結",
+   "status": "partial",
+   "evidence": "START耐久境界・owner state基盤は合成試験済み。連続2更新・ACK喪失・容量予約の製品E2Eは未完",
+   "commits": []
+  },
+  {
+   "id": "G07",
+   "name": "段階配信",
+   "status": "not_approved",
+   "evidence": "fixed snapshot/cap/profile coverage・pause/advance競合・offline区分はrollout未実装",
+   "commits": []
+  },
+  {
+   "id": "G08",
+   "name": "試験",
+   "status": "partial",
+   "evidence": "両repo合成suiteはgreen（CSDC 1129・MCS sdc subset）。v1回帰・影響範囲再検証・未実行明示の受入票運用は未完",
+   "commits": []
+  },
+  {
+   "id": "G09",
+   "name": "実環境",
+   "status": "not_approved",
+   "evidence": "別承認の自社Mac/FileVault/Keychain/再起動/sleep/回線/真正root実鍵は未実施。16件macos_native_requiredは合成で代替不可",
+   "commits": []
+  },
+  {
+   "id": "G10",
+   "name": "顧客",
+   "status": "not_approved",
+   "evidence": "tenant/device初回同意・pilot opt-in・保守窓/復旧責任/停止手順の顧客受入は未実施",
+   "commits": []
+  }
+ ]
+}
