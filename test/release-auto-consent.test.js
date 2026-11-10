@@ -49,25 +49,36 @@ function auth(nonce) {
   return { device: DEVICE, key: KEY_ID, epoch: 1, credential: { ciphertext: CIPHERTEXT }, signedAt: NOW, nonce, requestHash: H, allowed: "d.state='active' AND c.status='active'" };
 }
 
+const STAGES = ['self', 'pilot', 'pct10', 'pct50', 'general']
+  .map((stage, i) => ({ stage, cumulative_basis_points: [0, 0, 1000, 5000, 10000][i], soak_ms: 3600000, min_new_verified: 0, requires_manual_advance: i < 4 }));
+
 async function seedPolicy(t, { expires = NOW + 86400000 } = {}) {
-  const policy = { schema_version: 'mcs.rollout-policy.v3', policy_id: uuid(), policy_revision: 1, expires_at: expires };
+  const policy = {
+    schema_version: 'mcs.rollout-policy.v3', policy_id: uuid(), policy_revision: 1,
+    product_scope: { product: 'hermes-mcs', environment: ENV_NAME, trust_domain: 'td', stream_id: STREAM },
+    promotion_mode: 'manual', start_self_on_registration: false, stages: STAGES,
+    max_parallel_devices: 2, max_parallel_per_tenant: 1, health_interval_ms: 60000, max_health_gap_ms: 120000,
+    max_health_observation_age_ms: 30000, assignment_wait_ms: 3600000, max_tenants: 10, max_devices: 100, max_profiles: 2,
+    rank_key_id: 'rank-key-1', issued_at: NOW - 1000, expires_at: expires,
+    max_wave_tenants: 2, wave_soak_ms: 3600000, tenant_canary_soak_ms: 3600000,
+  };
   const sha = await hashAutoV3('rollout-policy', policy);
   t.db.sqlite.prepare(`INSERT INTO mcs_auto_policy_versions(policy_id,policy_revision,policy_raw,policy_sha256,approved_actor_ref,approval_receipt_sha256,valid_from,valid_until,active)
     VALUES(?,1,?,?,?,?,?,NULL,1)`).run(policy.policy_id, canonical(policy), sha, H, H, NOW - 1);
   return { policy, sha };
 }
 
-function seedEnrollment(t, { revision = 1, state = 'pending' } = {}) {
+function seedEnrollment(t, { revision = 1, state = 'pending', device = DEVICE } = {}) {
   t.db.sqlite.prepare(`INSERT INTO mcs_auto_enrollments(tenant_id,installation_id,device_id,realm_epoch,product,trust_domain,environment,stream_id,
     consent_id,consent_sha256,consent_raw,profile_sha256,profile_raw,local_consent_epoch,central_policy_epoch,state,qualification_id,qualification_sha256,pilot_opt_in,enrollment_revision,expires_at,updated_at)
     VALUES(?,?,?,?,'hermes-mcs','td',?,?,NULL,NULL,NULL,?,?,1,1,?,NULL,NULL,0,?,NULL,?)`)
-    .run(TENANT, INSTALL, DEVICE, REALM, ENV_NAME, STREAM, PROFILE.profile_sha256, canonical(PROFILE), state, revision, NOW);
+    .run(TENANT, INSTALL, device, REALM, ENV_NAME, STREAM, PROFILE.profile_sha256, canonical(PROFILE), state, revision, NOW);
 }
 
-function proposalBody({ policy, sha, revision = 1, consentExpires = NOW + 86400000 } = {}) {
+function proposalBody({ policy, sha, revision = 1, consentExpires = NOW + 86400000, scope = SCOPE } = {}) {
   return {
     schema_version: 'mcs.enrollment-proposal-request.v3', request_id: uuid(), request_nonce: H,
-    proposal_id: uuid(), scope: SCOPE, profile_sha256: PROFILE.profile_sha256,
+    proposal_id: uuid(), scope, profile_sha256: PROFILE.profile_sha256,
     rollout_policy_id: policy.policy_id, rollout_policy_sha256: sha,
     expected_enrollment_revision: revision, timezone: 'Asia/Tokyo',
     windows: [{ weekday: 0, start_minute: 120, end_minute: 240 }],
@@ -78,10 +89,12 @@ function proposalBody({ policy, sha, revision = 1, consentExpires = NOW + 864000
 
 const admin = { issuer: 'https://synthetic.cloudflareaccess.com', subject: 'tenant-admin-1', expiresAt: NOW + 60000, csrfExpiresAt: NOW + 60000 };
 
-async function propose(t, { policy, sha, revision = 1, consentExpires } = {}) {
-  const body = proposalBody({ policy, sha, revision, consentExpires });
-  t.db.sqlite.prepare("INSERT OR IGNORE INTO admin_memberships VALUES(?,?,'tenant-admin-1','tenant_admin',1)").run(TENANT, admin.issuer);
-  const receipt = await proposeEnrollment(body, { repo: t.repo, s: S, admin, now: NOW });
+async function propose(t, { policy, sha, revision = 1, consentExpires, scope, env, subject = 'tenant-admin-1' } = {}) {
+  const body = proposalBody({ policy, sha, revision, consentExpires, scope });
+  t.db.sqlite.prepare("INSERT OR IGNORE INTO admin_memberships VALUES(?,?,'tenant-admin-1','operator_owner',1)").run(TENANT, admin.issuer);
+  if (subject !== 'tenant-admin-1')
+    t.db.sqlite.prepare("INSERT OR IGNORE INTO admin_memberships VALUES(?,?,?, 'tenant_admin',1)").run(TENANT, admin.issuer, subject);
+  const receipt = await proposeEnrollment(body, { repo: t.repo, s: S, admin: { ...admin, subject }, now: NOW, env: env ?? t.env });
   return { body, receipt };
 }
 
@@ -278,4 +291,66 @@ test('broker: 必須flag OFF/未設定・realm quarantineをcommit前に拒否�
   assert.equal(receipts(), before);
   // 全flag正常なら200
   assert.equal((await hit(env)).status, 200);
+});
+
+// R24: 正規承認済みでも別environment/stream/trust_domain向けのpolicyはproposeを拒否する。
+test('consent R24: policy product_scopeがscopeと不一致なら提案・同意を保存しない', async t => {
+  const x = setup(t); await seedCredential(x);
+  seedEnrollment(x);
+  for (const product_scope of [
+    { product: 'hermes-mcs', environment: 'other-env', trust_domain: 'td', stream_id: STREAM },
+    { product: 'hermes-mcs', environment: ENV_NAME, trust_domain: 'td', stream_id: 'other-stream' },
+    { product: 'hermes-mcs', environment: ENV_NAME, trust_domain: 'other-td', stream_id: STREAM },
+  ]) {
+    const { policy, sha } = await seedPolicy(x);
+    // policy_rawを差し替えて正規hashを再計算する(構造は有効・scopeのみ不一致)
+    const doc = { ...policy, product_scope };
+    const docSha = await hashAutoV3('rollout-policy', doc);
+    x.db.sqlite.prepare('UPDATE mcs_auto_policy_versions SET policy_raw=?,policy_sha256=?').run(canonical(doc), docSha);
+    await assert.rejects(propose(x, { policy: doc, sha: docSha }), e => e.status === 409 && e.code === 'POLICY_SCOPE_MISMATCH');
+    assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals').get().c, 0);
+    assert.equal(x.db.sqlite.prepare('SELECT enrollment_revision FROM mcs_auto_enrollments').get().enrollment_revision, 1);
+    x.db.sqlite.prepare('DELETE FROM mcs_auto_policy_versions').run();
+  }
+  // 正規scopeのpolicyはpositiveを保持
+  const { policy, sha } = await seedPolicy(x);
+  const { receipt } = await propose(x, { policy, sha });
+  assert.equal(receipt.enrollment_revision, 2);
+});
+
+// R27: device限定のfleet.manage grantは対象device以外へのproposeを拒否し、
+// 入口通過後のgrant失効もcommit guardで拒否する。
+test('consent R27: device限定grantの対象外device拒否とcommit時再検査', async t => {
+  const x = setup(t);
+  const { policy, sha } = await seedPolicy(x);
+  const deviceY = crypto.randomUUID();
+  const scopeY = { ...SCOPE, device_id: deviceY };
+  x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'self','synthetic','Synthetic Y','suspended',?)")
+    .run(deviceY, NOW);
+  seedEnrollment(x); seedEnrollment(x, { device: deviceY });
+  const subject = 'device-admin-1';
+  x.db.sqlite.prepare("INSERT INTO admin_memberships VALUES('self',?,'device-admin-1','tenant_admin',1)").run(admin.issuer);
+  x.db.sqlite.prepare("INSERT INTO tenant_contracts(tenant_id,created_at,updated_at) VALUES('self',?,?)").run(NOW, NOW);
+  x.db.sqlite.prepare('UPDATE realm_settings SET initialized=1,quarantine=0,realm_epoch=?').run(REALM);
+  const grantEnv = { ...x.env, REALM_EPOCH: REALM };
+  const grant = (device, revoked = null) => x.db.sqlite.prepare(`INSERT INTO admin_scope_grants
+      (tenant_id,grant_id,issuer,subject,installation_id,environment,scope_kind,device_id,permission,policy_epoch,realm_epoch,not_before,expires_at,revoked_at,created_at)
+      VALUES('self',?,?,'device-admin-1','self','synthetic','device',?,'fleet.manage',1,?,?,?,?,?)`)
+    .run(crypto.randomUUID(), admin.issuer, device, REALM, NOW - 1, NOW + 86400000, revoked, NOW);
+  const revision = () => x.db.sqlite.prepare('SELECT enrollment_revision FROM mcs_auto_enrollments WHERE device_id=?').get(DEVICE).enrollment_revision;
+  // X限定grant: Yへのproposeは入口で403、proposal/revisionは不変
+  grant(DEVICE);
+  await assert.rejects(propose(x, { policy, sha, scope: scopeY, env: grantEnv, subject }), e => e.status === 403);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals').get().c, 0);
+  assert.equal(revision(), 1);
+  // Xへのproposeは成功する
+  const { receipt } = await propose(x, { policy, sha, env: grantEnv, subject });
+  assert.equal(receipt.enrollment_revision, 2);
+  // 入口通過後のgrant失効はcommit guardで拒否しwrite/revisionを残さない
+  const body = proposalBody({ policy, sha, revision: 2 });
+  x.db.beforeBatch = async () => { x.db.sqlite.prepare("UPDATE admin_scope_grants SET revoked_at=? WHERE subject='device-admin-1'").run(NOW); };
+  await assert.rejects(proposeEnrollment(body, { repo: x.repo, s: S, admin: { ...admin, subject }, now: NOW, env: grantEnv }),
+    e => e.status === 403);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals').get().c, 1);
+  assert.equal(revision(), 2);
 });

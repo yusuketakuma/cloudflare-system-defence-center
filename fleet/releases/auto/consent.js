@@ -1,6 +1,7 @@
 import { HttpError } from '../../../src/security.js';
 import { canonical } from '../../support/contracts.js';
 import { uuid } from '../../crypto.js';
+import { adminScopeGuard, lookupMembership } from '../../tenancy.js';
 import { hashAutoV3, parseAutoInput, canonicalAuto, validateAutoValue } from './contracts.js';
 import { signAutoPayload } from './signatures.js';
 import { autoAttemptId } from './repository.js';
@@ -51,11 +52,29 @@ function enrollmentMatches(enrollment, scope) {
   return enrollment && enrollment.stream_id === scope.stream_id && enrollment.environment === scope.environment;
 }
 
+// R24: policy本文をtyped RolloutPolicyとして検査し、product_scopeがrequest/enrollmentの
+// 正規scopeと一致することを確認する。policy_rawはpolicy_sha256で内容に束縛された
+// 不変recordのため、読取時の検査でcommitまでの整合が保たれる。
+async function rolloutPolicyForScope(policyRow, scope, enrollment) {
+  const policy = validateAutoValue(JSON.parse(policyRow.policy_raw), { definition: 'RolloutPolicy' });
+  const product = policy.product_scope;
+  check(product.environment === scope.environment && product.stream_id === scope.stream_id
+    && product.trust_domain === enrollment.trust_domain
+    && policy.policy_id === policyRow.policy_id
+    && (await hashAutoV3('rollout-policy', policy)) === policyRow.policy_sha256,
+    409, 'POLICY_SCOPE_MISMATCH');
+  return policy;
+}
+
 /** POST /admin/v3/mcs/enrollments/propose: tenant_admin/operatorがpolicy案を固定する。端末同意は触れない。 */
-export async function proposeEnrollment(body, { repo, s, admin, now }) {
+export async function proposeEnrollment(body, { repo, s, admin, now, env }) {
   const request = parseAutoInput(body, { definition: 'EnrollmentProposalRequest' });
   check(scopeMatches(request.scope, s), 403, 'SCOPE_DENIED');
   const scope = request.scope;
+  // R27: device限定のfleet.manage grantを対象deviceへ再検査する。入口で早期拒否し、
+  // commit guard側でも同じadminScopeGuardを再評価する(race安全)。
+  await lookupMembership(repo.db, s, admin, env, { permission: 'fleet.manage', device: scope.device_id });
+  const deviceGuard = adminScopeGuard(env, s, admin, { permission: 'fleet.manage', device: scope.device_id });
   const proposalSha = await hashAutoV3('enrollment-proposal', request);
   const prior = await repo.one(s.tenant, 'SELECT * FROM mcs_auto_enrollment_proposals WHERE tenant_id=? AND proposal_id=?',
     [request.proposal_id]);
@@ -63,16 +82,16 @@ export async function proposeEnrollment(body, { repo, s, admin, now }) {
     check(prior.proposal_sha256 === proposalSha && prior.request_id === request.request_id, 409, 'PROPOSAL_CONFLICT');
     return proposalReceipt(request, prior.proposal_sha256, prior.expected_enrollment_revision + 1, prior.created_at, prior.expires_at);
   }
+  const enrollment = await enrollmentRow(repo, s.tenant, scope);
+  check(enrollment && enrollmentMatches(enrollment, scope), 404, 'ENROLLMENT_NOT_FOUND');
   // mcs_auto_policy_versionsはtenant非依存のglobal tableのためrepo.oneのtenant自動bindを使わない
   const policy = await repo.db.prepare('SELECT * FROM mcs_auto_policy_versions WHERE policy_id=? AND policy_sha256=? AND active=1')
     .bind(request.rollout_policy_id, request.rollout_policy_sha256).first();
   check(policy, 404, 'POLICY_NOT_FOUND');
-  const policyRaw = JSON.parse(policy.policy_raw);
-  check(policyRaw.schema_version === 'mcs.rollout-policy.v3' && policy.valid_from <= now
+  const policyDoc = await rolloutPolicyForScope(policy, scope, enrollment);
+  check(policy.valid_from <= now
     && (policy.valid_until === null || policy.valid_until > now)
-    && request.consent_expires_at <= policyRaw.expires_at, 409, 'POLICY_MISMATCH');
-  const enrollment = await enrollmentRow(repo, s.tenant, scope);
-  check(enrollment && enrollmentMatches(enrollment, scope), 404, 'ENROLLMENT_NOT_FOUND');
+    && request.consent_expires_at <= policyDoc.expires_at, 409, 'POLICY_MISMATCH');
   const profile = enrollmentProfile(enrollment);
   check(profile.profile_sha256 === request.profile_sha256
     && enrollment.profile_sha256 === request.profile_sha256, 409, 'PROFILE_MISMATCH');
@@ -96,10 +115,9 @@ export async function proposeEnrollment(body, { repo, s, admin, now }) {
       WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=? AND enrollment_revision=? AND $COMMIT`,
       [s.tenant, scope.installation, scope.device_id, scope.realm_epoch, enrollment.enrollment_revision]],
   ];
-  const membership = `EXISTS(SELECT 1 FROM admin_memberships WHERE tenant_id=? AND issuer=? AND subject=? AND active=1 AND role IN ('tenant_admin','operator_owner'))`;
   await repo.commit(s.tenant, autoAttemptId(), now, 'enrollment_proposal', guard, guardArgs, writes,
     { admin: { issuer: admin.issuer, subject: admin.subject, expiresAt: admin.expiresAt, csrfExpiresAt: admin.csrfExpiresAt,
-      guard: { sql: membership, args: [s.tenant, admin.issuer, admin.subject] } },
+      guard: deviceGuard },
       audit: { action: 'MCS_AUTO_ENROLLMENT_PROPOSED', resource: `${scope.tenant}/${scope.device_id}` } });
   return receipt;
 }
@@ -212,6 +230,8 @@ export async function confirmConsent(body, { repo, s, auth, now, signing }) {
     'SELECT * FROM mcs_auto_policy_versions WHERE policy_sha256=? AND active=1 AND valid_from<=? AND (valid_until IS NULL OR valid_until>?)')
     .bind(preview.rollout_policy_sha256, now, now).first();
   check(policy, 409, 'POLICY_STALE');
+  // R24: confirm時点でもpolicy本文のproduct_scopeをconsent scopeへ再照合する。
+  await rolloutPolicyForScope(policy, consent.scope, enrollment);
   const receipt = {
     schema_version: 'mcs.consent-receipt.v3', request_id: request.request_id, request_nonce: request.request_nonce,
     scope: consent.scope, consent_id: consent.consent_id, consent_sha256: consentSha,
