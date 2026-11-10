@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fleetDatabase, NOW } from './support.js';
+import { AutoRepository } from '../fleet/releases/auto/repository.js';
+import { createRollout, freezeRolloutCohort } from '../fleet/releases/auto/rollout.js';
+import { canonicalAuto, hashAutoV3 } from '../fleet/releases/auto/contracts.js';
+
+const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
+const H = 'a'.repeat(64);
+const TENANT = 'self';
+const S = { tenant: TENANT, installation: 'self', environment: 'synthetic' };
+const POLICY_ID = crypto.randomUUID();
+const ROLLOUT_ID = crypto.randomUUID();
+const PUB_ID = crypto.randomUUID();
+const uuid = () => crypto.randomUUID();
+const ENV_NAME = 'synthetic';
+const STREAM = 'st';
+const TD = 'td';
+const REALM = 'realm-1';
+const INSTALL = 'inst-a';
+const DEVICE = uuid();
+const TENANT_A = 'tenant-a';
+const PROFILE = { profile_id: 'auto-mini', profile_sha256: H, runtime_mode: 'standalone', os: 'macos', cpu: 'arm64', python: [3, 14], control_closure_sha256: 'b'.repeat(64) };
+const ENV = { REALM_EPOCH: REALM, MCS_AUTO_RANKING_KEY_ID: 'rank-key-1', MCS_AUTO_RANKING_KEY: btoa('k'.repeat(32)) };
+const admin = { issuer: 'https://synthetic.cloudflareaccess.com', subject: 'tenant-admin-1', expiresAt: NOW + 60000, csrfExpiresAt: NOW + 60000 };
+const STAGES = ['self', 'pilot', 'pct10', 'pct50', 'general']
+  .map((stage, i) => ({ stage, cumulative_basis_points: [0, 0, 1000, 5000, 10000][i], soak_ms: 3600000, min_new_verified: 0, requires_manual_advance: i < 4 }));
+
+function rolloutPolicy(revision = 1, over = {}) {
+  return {
+    schema_version: 'mcs.rollout-policy.v3', policy_id: POLICY_ID, policy_revision: revision,
+    product_scope: { product: 'hermes-mcs', environment: ENV_NAME, trust_domain: TD, stream_id: STREAM },
+    promotion_mode: 'manual', start_self_on_registration: false, stages: STAGES,
+    max_parallel_devices: 2, max_parallel_per_tenant: 1, health_interval_ms: 60000, max_health_gap_ms: 120000,
+    max_health_observation_age_ms: 30000, assignment_wait_ms: 3600000, max_tenants: 10, max_devices: 100, max_profiles: 2,
+    rank_key_id: 'rank-key-1', issued_at: NOW - 1000, expires_at: NOW + 86400000,
+    max_wave_tenants: 2, wave_soak_ms: 3600000, tenant_canary_soak_ms: 3600000, ...over,
+  };
+}
+
+function setup(t) {
+  const db = fleetDatabase(); t.after(() => db.close());
+  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql',
+    '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql', '0026_mcs_auto_rollout_create.sql']) db.sqlite.exec(sql(m));
+  db.sqlite.prepare("INSERT INTO admin_memberships VALUES(?,?,'tenant-admin-1','operator_owner',1)").run(TENANT, admin.issuer);
+  db.sqlite.prepare("INSERT INTO tenant_contracts(tenant_id,created_at,updated_at) VALUES('self',?,?)").run(NOW, NOW);
+  db.sqlite.prepare(`INSERT INTO admin_scope_grants(tenant_id,grant_id,issuer,subject,installation_id,environment,scope_kind,device_id,permission,policy_epoch,realm_epoch,not_before,expires_at,created_at)
+    VALUES('self',?,?,'tenant-admin-1','self','synthetic','installation',NULL,'release.rollout.manage',1,?,?,?,?)`)
+    .run(crypto.randomUUID(), admin.issuer, REALM, NOW - 1, NOW + 86400000, NOW);
+  return { db, repo: new AutoRepository(db, () => NOW, { tenant: TENANT }) };
+}
+
+async function seedPolicy(x, over = {}) {
+  const policy = rolloutPolicy(1, over);
+  const sha = await hashAutoV3('rollout-policy', policy);
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_policy_versions(policy_id,policy_revision,policy_raw,policy_sha256,approved_actor_ref,approval_receipt_sha256,valid_from,valid_until,active)
+    VALUES(?,1,?,?,?,?,?,NULL,1)`).run(policy.policy_id, canonicalAuto(policy, { definition: 'RolloutPolicy' }), sha, H, H, NOW - 1);
+  return { policy, sha };
+}
+
+function seedPublication(x, { phase = 'registered' } = {}) {
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,repo_id,tag,tag_oid,source_commit,
+    request_id,request_hash,publisher_policy_sha256,publisher_identity,acceptance_sha256,phase,revision,fencing_token,code_seq,
+    core_digest,target_digest,asset_set_sha256,github_release_id,lease_expires_at,created_at,updated_at)
+    VALUES(?,'hermes-mcs',?,?,?,1,'v1.0.0',?,?,?,?,?,'pub',?,?,1,1,1,?,?,?,NULL,?,?,?)`)
+    .run(PUB_ID, TD, ENV_NAME, STREAM, 'b'.repeat(40), 'c'.repeat(40), uuid(), H, H, H, phase,
+      'd'.repeat(64), 'e'.repeat(64), 'f'.repeat(64), NOW + 60000, NOW, NOW);
+}
+
+function seedArtifact(x, { sha = '1'.repeat(64), size = 12345, status = 'ready', retention = 'release' } = {}) {
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_objects(publication_id,object_sha256,manifest_raw,manifest_sha256,size,status,revision,retention_class)
+    VALUES(?,?,?, ?,?,?,1,?)`)
+    .run(PUB_ID, sha, '{"kind":"bundle"}', H, size, status, retention);
+}
+
+function consentRaw(scope, { enabled = true, early = false } = {}) {
+  return JSON.stringify({
+    schema_version: 'mcs.standing-consent.v3', consent_id: uuid(), scope,
+    profile: PROFILE, allowed_class: 'code-only-compatible', timezone: 'Asia/Tokyo',
+    windows: [{ weekday: 0, start_minute: 120, end_minute: 240 }],
+    max_prepare_seconds: 60, max_prepare_count_24h: 2, max_prepare_seconds_24h: 120,
+    local_consent_epoch: 1, policy_epoch: 1, central_policy_id: POLICY_ID, central_policy_sha256: H,
+    confirmation_receipt_id: uuid(), confirmed_at: NOW - 1000, expires_at: NOW + 86400000,
+    enabled, early_adopter: early, rollout_policy_sha256: H,
+  });
+}
+
+function seedEnrollment(x, { tenant = TENANT_A, device = DEVICE, pilot = 0, consent = null, state = 'active', expires = null, qual = true } = {}) {
+  const scope = { product: 'hermes-mcs', tenant, installation: INSTALL, device_id: device, realm_epoch: REALM, environment: ENV_NAME, stream_id: STREAM };
+  const raw = consent ?? consentRaw(scope);
+  const consentId = JSON.parse(raw).consent_id;
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_enrollments(tenant_id,installation_id,device_id,realm_epoch,product,trust_domain,environment,stream_id,
+    consent_id,consent_sha256,consent_raw,profile_sha256,profile_raw,local_consent_epoch,central_policy_epoch,state,qualification_id,qualification_sha256,pilot_opt_in,enrollment_revision,expires_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1,1,?,?,?,?,?,?,?)`)
+    .run(tenant, INSTALL, device, REALM, 'hermes-mcs', TD, ENV_NAME, STREAM,
+      consentId, H, raw, PROFILE.profile_sha256, canonicalAuto(PROFILE, { definition: 'Profile' }),
+      state, qual ? uuid() : null, qual ? H : null, pilot, 1, expires, NOW);
+}
+
+function createReq({ pilot_tenants = [], sha, request_id = uuid(), rollout_id = ROLLOUT_ID } = {}) {
+  return {
+    schema_version: 'mcs.rollout-create-request.v3', request_id, request_nonce: H,
+    rollout_id,
+    product_scope: { product: 'hermes-mcs', environment: ENV_NAME, trust_domain: TD, stream_id: STREAM },
+    publication_id: PUB_ID, policy_id: POLICY_ID, policy_sha256: sha, expected_policy_revision: 1,
+    pilot_tenants,
+  };
+}
+
+const freezeBody = () => ({ rollout_id: ROLLOUT_ID });
+
+test('rollout create: enrollment存在時は同一commitでcohort sealされる', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  seedEnrollment(x, { pilot: 1 });
+  seedEnrollment(x, { tenant: 'tenant-b', device: uuid(), pilot: 0 });
+  const receipt = await createRollout(createReq({ pilot_tenants: [TENANT_A], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(receipt.schema_version, 'mcs.rollout-admin-receipt.v3');
+  assert.equal(receipt.status, 'draft'); assert.equal(receipt.stage, 'self');
+  assert.match(receipt.cohort_sha256, /^[0-9a-f]{64}$/);
+  assert.equal(receipt.counters.customer_total, 2);
+  // 冪等replay: 同requestは同receipt内容、別requestで同rollout_idは409
+  const replay = await createRollout(createReq({ pilot_tenants: [TENANT_A], sha, request_id: receipt.request_id }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(replay.cohort_sha256, receipt.cohort_sha256);
+  await assert.rejects(() => createRollout(createReq({ pilot_tenants: [], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /STATE_CONFLICT|ROLLOUT_CONFLICT/);
+  const tenants = x.db.sqlite.prepare('SELECT tenant_id,pilot,rank,rank_sha256 FROM mcs_rollout_tenants ORDER BY rank').all();
+  assert.equal(tenants.length, 2);
+  assert.equal(tenants.filter(r => r.pilot === 1).length, 1);
+  const devices = x.db.sqlite.prepare('SELECT device_rank,early_adopter FROM mcs_rollout_devices ORDER BY device_rank').all();
+  assert.equal(devices.length, 2);
+  assert.deepEqual(devices.map(d => d.device_rank), [1, 2]);
+  const rollout = x.db.sqlite.prepare('SELECT cohort_sealed,cohort_size,cohort_sha256,freeze_at,revision FROM mcs_rollouts').get();
+  assert.equal(rollout.cohort_sealed, 1); assert.equal(rollout.cohort_size, 2);
+  assert.equal(rollout.cohort_sha256, receipt.cohort_sha256); assert.ok(rollout.freeze_at > 0);
+  // seal済みへの再freezeは拒否
+  await assert.rejects(() => freezeRolloutCohort(freezeBody(), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /STATE_CONFLICT/);
+});
+
+test('rollout create: 対象0件はcohort未sealのdraft、後からfreezeできる', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  const receipt = await createRollout(createReq({ sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(receipt.status, 'draft');
+  assert.equal(receipt.cohort_sha256, null);
+  assert.equal(receipt.counters.customer_total, 0);
+  // enrollment追加後にfreeze
+  seedEnrollment(x);
+  const view = await freezeRolloutCohort(freezeBody(), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.match(view.cohort_sha256, /^[0-9a-f]{64}$/);
+  assert.equal(view.counters.customer_total, 1);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_rollout_devices').get().c, 1);
+  // 二重freezeは拒否
+  await assert.rejects(() => freezeRolloutCohort(freezeBody(), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /STATE_CONFLICT/);
+});
+
+test('rollout create: publication未登録・scope不一致・policy不一致を拒否', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  await assert.rejects(() => createRollout(createReq({ sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /PUBLICATION_NOT_READY/);
+  seedPublication(x, { phase: 'reserved' });
+  await assert.rejects(() => createRollout(createReq({ sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /PUBLICATION_NOT_READY/);
+  x.db.sqlite.prepare("UPDATE mcs_auto_publications SET phase='registered'").run();
+  await assert.rejects(() => createRollout(createReq({ sha: '0'.repeat(64) }), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /POLICY_MISMATCH/);
+  const bad = createReq({ sha });
+  bad.product_scope = { ...bad.product_scope, stream_id: 'other' };
+  await assert.rejects(() => createRollout(bad, { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /POLICY_SCOPE_MISMATCH|SCOPE_MISMATCH/);
+});
+
+test('freeze: 適格外enrollmentはcohortへ入らず、全て不適格なら未sealのまま', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  const receipt = await createRollout(createReq({ sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(receipt.cohort_sha256, null);
+  // consent欠落のactive enrollmentは不適格 → freezeしても対象0件で未seal維持
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_enrollments(tenant_id,installation_id,device_id,realm_epoch,product,trust_domain,environment,stream_id,
+    consent_id,consent_sha256,consent_raw,profile_sha256,profile_raw,local_consent_epoch,central_policy_epoch,state,qualification_id,qualification_sha256,pilot_opt_in,enrollment_revision,expires_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,NULL,NULL,?,?,1,1,'active',NULL,NULL,0,1,NULL,?)`)
+    .run(TENANT_A, INSTALL, DEVICE, REALM, 'hermes-mcs', TD, ENV_NAME, STREAM,
+      uuid(), PROFILE.profile_sha256, canonicalAuto(PROFILE, { definition: 'Profile' }), NOW);
+  const view = await freezeRolloutCohort(freezeBody(), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(view.cohort_sha256, null);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_rollout_devices').get().c, 0);
+});
+
+test('freeze: pilot未opt-inのtenant選択は拒否', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  // create時点ではenrollment無し → draft。pilot選択はcohortに無いのでPILOT_NOT_IN_COHORT
+  await createRollout(createReq({ pilot_tenants: [TENANT_A], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  seedEnrollment(x, { pilot: 0 }); // opt-inなし
+  await assert.rejects(() => freezeRolloutCohort(freezeBody(), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /PILOT_NOT_IN_COHORT|PILOT_NOT_OPTED_IN/);
+});
+
+test('freeze: ranking key不一致は503でfail-closed', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  await createRollout(createReq({ sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  seedEnrollment(x);
+  const badEnv = { ...ENV, MCS_AUTO_RANKING_KEY_ID: 'other-key' };
+  await assert.rejects(() => freezeRolloutCohort(freezeBody(), { repo: x.repo, s: S, admin, now: NOW, env: badEnv }), /RANKING_KEY_UNAVAILABLE/);
+});

@@ -35,6 +35,8 @@ const policyAuth = (s, admin, env, now) => ({ issuer: admin.issuer, subject: adm
 // commit guardはrace安全な最終防衛。入口では同じ条件を読取り専用で先に検査し403で早期拒否する。
 const policyPermitted = (repo, admin, env, now) => repo.db.prepare(`SELECT 1 AS ok WHERE ${POLICY_GUARD_READ}`)
   .bind(admin.issuer, admin.subject, admin.issuer, admin.subject, now, now, env?.REALM_EPOCH ?? null).first();
+// rollout.jsも同じglobal policy権限(self operator_owner+release.rollout.manage grant)を使う。
+export { policyPermitted, policyAuth };
 
 function policyReceipt(request, policyId, policySha, revision, status, acceptedAt) {
   return { schema_version: 'mcs.policy-receipt.v3', request_id: request.request_id, request_nonce: request.request_nonce,

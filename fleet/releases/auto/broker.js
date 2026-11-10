@@ -4,6 +4,7 @@ import { credentialRealmGuard, resolveDeviceScope, tenantRealmGuard } from '../.
 import { AutoRepository } from './repository.js';
 import { issueConsentPreview, confirmConsent, revokeConsent, proposeEnrollment } from './consent.js';
 import { previewPolicy, actionPolicy } from './admin.js';
+import { createRollout } from './rollout.js';
 import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
 
 // CEN03: v3 auto routeは全flag既定OFF。MCS_AUTO_ENABLEDがdevice面、
@@ -78,6 +79,7 @@ const ADMIN_ROUTES = {
   '/admin/v3/mcs/policies/preview': previewPolicy,
   '/admin/v3/mcs/policies/approve': actionPolicy,
   '/admin/v3/mcs/policies/revoke': actionPolicy,
+  '/admin/v3/mcs/rollouts/create': createRollout,
 };
 
 // CEN03: realm quarantineをauto admin commitへも一律適用する。
