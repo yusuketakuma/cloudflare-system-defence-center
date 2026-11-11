@@ -2277,7 +2277,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/repository.js",
     "fleet/releases/auto/contracts.js"
@@ -2287,10 +2287,11 @@
    ],
    "commits": [
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
-    "0b25109"
+    "0b25109",
+    "16a2aae"
    ],
-   "evidence": "node --test test/release-auto-releases.test.js (AT105)",
-   "notes": "migration 0034でone_active_deviceを(tenant_id,installation_id)単位へ変更(ユーザー承認)後、同tenant別installationの2台目deviceがdevices active認証を通りselect candidate・start経路を完走するe2eを実測(test/release-auto-releases.test.js AT105): slot占有中のstartは409拒否でstart_request残留0、第1op verified終端のslot解放後に第2deviceがStartGrant受理。tenant slotは(tenant_id,environment)行のため異tenantとは構造的に独立、global capのtenant横断計数はAT106/AT123で実測済み。異tenant別deviceの完全start e2eと実Mac 2台結合はcross-repo依存のためpartial維持"
+   "evidence": "node --test test/release-auto-releases.test.js (AT105 x2)",
+   "notes": "migration 0034でone_active_deviceを(tenant_id,installation_id)単位へ変更(ユーザー承認)後、同tenant別installationの2台目deviceがdevices active認証を通りselect candidate・start経路を完走するe2eを実測。同tenant側: slot占有中のstartは409拒否でstart_request残留0、第1op verified終端のslot解放後に第2deviceがStartGrant受理。異tenant側: tenant slotは(tenant_id,environment)行のためself占有中でも別tenant deviceが独立slot行でglobal cap(max_parallel_devices=2)未満のstartを完了しslot2行が共存。実Mac 2台の実機結合はcross-repo/macOS依存としてnotesに残す"
   },
   {
    "id": "AT106",
