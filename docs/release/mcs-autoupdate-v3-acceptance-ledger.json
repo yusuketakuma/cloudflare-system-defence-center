@@ -2456,20 +2456,20 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/releases.js",
     "fleet/releases/auto/broker.js"
    ],
    "tests": [
-    "test/release-auto-broker-e2e.test.js",
-    "test/release-auto-repository.test.js"
+    "test/release-auto-broker-e2e.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "75a7238be5026d63898a3423d5d08c1855429fa8"
    ],
-   "evidence": "csdc: node --test test/release-auto-broker-e2e.test.js ; csdc: node --test test/release-auto-repository.test.js",
-   "notes": "receipt経路は現行有効credentialでdevice/realm/op束縛を再検査し、durable dedupeで同bytes再送はreceiptを再構成。credential正規rotation後の同bytes結果受領とcompromised key拒否の明示試験なし"
+   "evidence": "csdc: node --test test/release-auto-broker-e2e.test.js",
+   "notes": "credential正規rotation(旧key→retiring・新key_id gen2 active・新secret)後、同一Outcome bytesを現行credentialで再送するとdurable dedupe(mcs_auto_outcomes by report_id)が同一payloadの署名receiptを再構成しoutcome行/phaseは不変。retiring旧keyはresult/status共に401(本修正: auto broker認証時にd.state/c.status=activeを要求。従来はreplay/read経路がcommit guardを通らずretiring/pending/prepared credentialとpending deviceが既受領envelopeを再取得できた)。revokedはscope解決で403。実Keychain rotation・MCS側resend実装はcross-repo依存で未検証。"
   },
   {
    "id": "AT112",
