@@ -121,7 +121,8 @@ async function setup(t) {
     const res = await dev.fetch(await fleetRequest(path, body, IDENT, { now: NOW, host: 'support.invalid' }), env);
     return { status: res.status, data: await res.json().catch(() => null) };
   };
-  return { db, env, sign, oidc, store, pubHit, devHit, setGhRelease: r => { ghRelease = r; } };
+  const devRaw = async (path, body) => dev.fetch(await fleetRequest(path, body, IDENT, { now: NOW, host: 'support.invalid' }), env);
+  return { db, env, sign, oidc, store, pubHit, devHit, devRaw, setGhRelease: r => { ghRelease = r; } };
 }
 
 // ---- publisher側材料 ----
@@ -219,7 +220,7 @@ const selectReq = (f, over = {}) => ({ schema_version: 'mcs.selection-request.v3
   current_release: refFor(1), verified_release: refFor(1), consent_id: f.consentId,
   local_consent_epoch: 1, policy_epoch: 1, runtime_generation: 1, ...over });
 
-test('I5: OIDC publish(reserve→finalize→register)→device select→start→result→healthが結合する', async t => {
+test('I5: OIDC publish(reserve→finalize→register)→device select→start→result→health→artifact bytes取得が結合する', async t => {
   const f = await setup(t);
   // streamをcode_seq=5開始へ事前seedし、v1 attestationも同seqでseed
   f.db.sqlite.prepare(`INSERT INTO mcs_auto_streams(product,trust_domain,environment,stream_id,next_code_seq,highest_reserved,revision,updated_at)
@@ -375,4 +376,13 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
   const hl = await f.devHit('/v3/mcs/releases/health', obs);
   assert.equal(hl.status, 200);
   assert.ok(f.db.sqlite.prepare('SELECT healthy_since FROM mcs_auto_health_heads WHERE operation_id=?').get(startBody.operation_id).healthy_since !== null);
+
+  // 7) artifact: deviceが登録publicationのbundle bytesをそのまま取得できる
+  const artRes = await f.devRaw('/v3/mcs/releases/artifact',
+    { schema_version: 'mcs.read-artifact-request.v3', request_id: uuid(), request_nonce: H2,
+      scope: SCOPE, release_id: releaseId, artifact_sha256: bundleSha, artifact_size: BUNDLE.length });
+  assert.equal(artRes.status, 200);
+  const got = new Uint8Array(await artRes.arrayBuffer());
+  assert.equal(got.length, BUNDLE.length);
+  assert.equal(await digest(got), bundleSha);
 });
