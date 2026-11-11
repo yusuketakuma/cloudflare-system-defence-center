@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fleetDatabase, NOW } from './support.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { createRollout, freezeRolloutCohort, planStageTargets, reconcileRolloutWaves } from '../fleet/releases/auto/rollout.js';
+import { createRollout, freezeRolloutCohort, planStageTargets, reconcileRolloutWaves, detectRolloutAutoPause } from '../fleet/releases/auto/rollout.js';
 import { canonicalAuto, hashAutoV3 } from '../fleet/releases/auto/contracts.js';
 
 const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
@@ -425,4 +425,57 @@ test('wave soak: forming→active→soaking→completedで次waveを開く', asy
   assert.deepEqual(waves().map(w => w.state), ['completed', 'forming']);
   assert.equal(await reconcileRolloutWaves(x.repo, TENANT, NOW), 1);
   assert.deepEqual(waves().map(w => w.state), ['completed', 'active']);
+});
+
+const seedAutoOp = (x, { phase = 'verified', rollout = ROLLOUT_ID, updated = NOW, tenant = TENANT_A, device = DEVICE } = {}) => {
+  const opId = uuid();
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_operations(tenant_id,device_id,operation_id,product,trust_domain,environment,stream_id,
+    installation_id,realm_epoch,rollout_id,target_release_id,request_hash,phase,slot_held,execution_revision,revision,created_at,updated_at)
+    VALUES(?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,?,0,1,1,?,?)`)
+    .run(tenant, device, opId, TD, ENV_NAME, STREAM, INSTALL, REALM, rollout, 'a'.repeat(64), 'b'.repeat(64), phase, NOW, updated);
+  return opId;
+};
+
+test('ROL07 auto-pause: outcome unknownでepoch増分pause・再検出しない', async t => {
+  const x = await sealedRollout(t);
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const before = rolloutRowOf(x);
+  seedAutoOp(x, { phase: 'unknown', updated: NOW });
+  assert.equal(await detectRolloutAutoPause(x.repo, TENANT, NOW), 1);
+  const after = rolloutRowOf(x);
+  assert.equal(after.status, 'paused'); assert.equal(after.pre_pause_status, 'active');
+  assert.equal(after.pause_reason, 'ROL07_OUTCOME_UNKNOWN');
+  assert.equal(after.authorization_epoch, before.authorization_epoch + 1);
+  assert.equal(await detectRolloutAutoPause(x.repo, TENANT, NOW), 0);
+});
+
+test('ROL07 auto-pause: verified端末のhealth gap超過でpause、fresh healthyは対象外', async t => {
+  const x = await sealedRollout(t);
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  // verifiedだがhealth未着でmax_health_gap_ms(120s)超過 → gap
+  seedAutoOp(x, { phase: 'verified', updated: NOW - 130000 });
+  assert.equal(await detectRolloutAutoPause(x.repo, TENANT, NOW), 1);
+  assert.equal(rolloutRowOf(x).pause_reason, 'ROL07_HEALTH_GAP');
+});
+
+test('ROL07 auto-pause: pre-start失敗とfresh healthはpauseしない', async t => {
+  const x = await sealedRollout(t);
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  // released_prestart/cancelledは単発pre-start失敗でcampaign停止対象外
+  seedAutoOp(x, { phase: 'released_prestart', updated: NOW - 999999 });
+  seedAutoOp(x, { phase: 'cancelled', updated: NOW - 999999 });
+  // verified + fresh healthy head → gapなし
+  const opId = seedAutoOp(x, { phase: 'verified', updated: NOW - 50000 });
+  const m = x.db.sqlite.prepare(`SELECT * FROM mcs_rollout_assignments LIMIT 1`).get();
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_health_heads(tenant_id,device_id,operation_id,latest_sequence,observation_sha256,boot_id,runtime_generation,observed_at,received_at,healthy_since,status,revision)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,1)`)
+    .run(TENANT_A, DEVICE, opId, 1, 'c'.repeat(64), 'boot', 1, NOW - 1000, NOW - 1000, NOW - 50000, 'healthy');
+  assert.equal(await detectRolloutAutoPause(x.repo, TENANT, NOW), 0);
+  assert.equal(rolloutRowOf(x).status, 'active');
 });

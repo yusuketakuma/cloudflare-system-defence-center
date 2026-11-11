@@ -787,3 +787,50 @@ export async function reconcileRolloutWaves(repo, tenant, now, { limit = 50 } = 
   }
   return moved;
 }
+
+// ROL07自動停止: 同release内でoutcome unknownまたは期待verified端末のhealth gapが
+// policy.max_health_gap_msを超えたら、新規grantを止めるためrolloutをpauseし
+// authorization_epochを増分する。pre-startの単発失敗(released_prestart/cancelled)や
+// 未だ結果未着のstartedは対象外。pauseは後続配信の停止であり、発行済みgrantの
+// 有限結果保存は妨害しない。再開はoperatorのresume(CAUSE_RESOLVED)のみ。
+export async function detectRolloutAutoPause(repo, tenant, now, { limit = 50 } = {}) {
+  if (!await repo.db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='mcs_rollouts'").first()) return 0;
+  const rollouts = rowsOf(await repo.db.prepare(
+    `SELECT * FROM mcs_rollouts WHERE status IN ('active','awaiting_approval') LIMIT ?`)
+    .bind(limit).all());
+  let paused = 0;
+  for (const rollout of rollouts) {
+    let reason = null;
+    const unknown = await repo.db.prepare(
+      `SELECT COUNT(*) AS c FROM mcs_auto_operations WHERE rollout_id=? AND phase='unknown'`)
+      .bind(rollout.rollout_id).first();
+    if ((unknown?.c ?? 0) > 0) reason = 'ROL07_OUTCOME_UNKNOWN';
+    if (reason === null) {
+      let gapMs = 3600000;
+      try { gapMs = (await activePolicy(repo, rollout, now)).policy.max_health_gap_ms ?? gapMs; } catch { continue; }
+      const verified = rowsOf(await repo.db.prepare(
+        `SELECT tenant_id,device_id,operation_id,updated_at FROM mcs_auto_operations
+         WHERE rollout_id=? AND phase='verified'`).bind(rollout.rollout_id).all());
+      for (const op of verified) {
+        const head = await repo.db.prepare(
+          `SELECT status,received_at FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=?`)
+          .bind(op.tenant_id, op.device_id, op.operation_id).first();
+        const freshHealthy = head !== null && head.status === 'healthy' && head.received_at >= now - gapMs;
+        const since = head === null ? op.updated_at : head.received_at;
+        if (!freshHealthy && now - since > gapMs) { reason = 'ROL07_HEALTH_GAP'; break; }
+      }
+    }
+    if (reason === null) continue;
+    const guard = `EXISTS(SELECT 1 FROM mcs_rollouts WHERE rollout_id=? AND status IN ('active','awaiting_approval') AND revision=?)`;
+    try {
+      await repo.commit('self', autoAttemptId(), now, 'rollout_autopause', guard,
+        [rollout.rollout_id, rollout.revision],
+        [[`UPDATE mcs_rollouts SET status='paused',pre_pause_status=status,pause_reason=?,
+            authorization_epoch=authorization_epoch+1,revision=revision+1,updated_at=$NOW
+          WHERE rollout_id=? AND $COMMIT`, [reason, rollout.rollout_id]]],
+        { audit: { action: 'MCS_AUTO_ROLLOUT_AUTO_PAUSE', resource: rollout.rollout_id } });
+      paused++;
+    } catch { /* CAS負けは次回passで収束する */ }
+  }
+  return paused;
+}
