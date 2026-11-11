@@ -172,6 +172,30 @@ function selectReq({ consentId, scope = SCOPE, profile = PROFILE, currentSeq = 1
     consent_id: consentId, local_consent_epoch: 1, policy_epoch: 1, runtime_generation: 1 };
 }
 
+// AT146: 同device_idのenrollmentが別realm/installationへcopyされても、
+// scopeのrealm_epoch/installationでenrollment検索が絞られるため誤realmの
+// ownerが選択・startへ流用されない。enrollment行を別realm/installationへ
+// 付け替えるとselectはcandidateを発行せずfail-closedになることを確認。
+test('AT146: 別realm/installationのenrollment copyはselectでfail-closed', async t => {
+  const { x, sign, consentId } = await fullFixture(t);
+  const noneOffer = async () => {
+    const env = await selectRelease(selectReq({ consentId, requestId: uuid() }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+    const offer = await offerOf(env, sign);
+    assert.equal(offer.status, 'none');
+    return offer.reason;
+  };
+  // enrollmentを別realmへcopyした状態: scope realm-1の検索に掛からずnone
+  x.db.sqlite.prepare(`UPDATE mcs_auto_enrollments SET realm_epoch='realm-2'`).run();
+  assert.equal(await noneOffer(), 'POLICY_HOLD');
+  // realmを戻しinstallationだけ別値へcopy: 同様にnone
+  x.db.sqlite.prepare(`UPDATE mcs_auto_enrollments SET realm_epoch=?, installation_id='inst-b'`).run(REALM);
+  assert.equal(await noneOffer(), 'POLICY_HOLD');
+  // 正しいscopeへ戻せばcandidateへ復帰(copyは上書きせず別行/別scopeであるべき)
+  x.db.sqlite.prepare(`UPDATE mcs_auto_enrollments SET installation_id=?`).run(INSTALL);
+  const env = await selectRelease(selectReq({ consentId, requestId: uuid() }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  assert.equal((await offerOf(env, sign)).status, 'candidate');
+});
+
 async function offerOf(envelope, sign) {
   return verifyAutoEnvelope(envelope, { purpose: 'mcs-auto-offer-v3', pins: sign.pins, now: NOW, expected: { schema_version: 'mcs.offer.v3' } });
 }

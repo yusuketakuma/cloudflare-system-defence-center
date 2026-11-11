@@ -3428,20 +3428,20 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/releases.js",
     "fleet/releases/auto/repository.js"
    ],
    "tests": [
-    "test/release-auto-consent.test.js",
-    "test/release-auto-repository.test.js"
+    "test/release-auto-releases.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "8b5dfe60a385d243cae496453f6aad17a13a3c27"
    ],
-   "evidence": "csdc: node --test test/release-auto-consent.test.js ; csdc: node --test test/release-auto-repository.test.js",
-   "notes": "enrollment/scopeのrealm_epoch・installation・device束縛とdeviceConflictGuardで別realm/installation混入を拒否。consent R32でrealm_epoch正本+登録credential realm束縛を試験済み。owner copy固有の明示試験なし"
+   "evidence": "csdc: node --test test/release-auto-releases.test.js",
+   "notes": "enrollment検索は(tenant,installation,device,realm_epoch)で絞られる。同device_idのenrollmentを別realm_epoch/別installationへ付け替えるとscope realm-1のselectはenrollment不一致でcandidateを発行せずPOLICY_HOLDへfail-closed。正scopeへ戻せばcandidate復帰 — 誤realm ownerの流用なし。MCS側owner copy実経路(Keychain/owner state)はcross-repo依存。"
   },
   {
    "id": "AT147",
