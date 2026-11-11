@@ -144,3 +144,41 @@ test('sign/verify round-trip: purpose pin・expected照合・改竄拒否', asyn
   await assert.rejects(verifyAutoEnvelope(badInner, { purpose: 'mcs-auto-offer-v3', pins: [pin], expected, now }));
   await assert.rejects(signAutoPayload(offer, { purpose: 'sdc.support.intent.v1', kid, privateJwk, pins: [pin], now }));
 });
+
+test('AT035: 署名pin新旧chain併存受理・未pin鍵と未来not_before拒否', async () => {
+  const offer = fixtures.find(f => f.definition === 'Offer').data;
+  const mk = async () => {
+    const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+    const spki = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey));
+    return { kid: await digest(spki), spki: b64u(spki), privateJwk: await crypto.subtle.exportKey('jwk', pair.privateKey) };
+  };
+  const now = Date.now(), MAX = 9007199254740991;
+  const oldK = await mk(), newK = await mk(), rogueK = await mk(), futureK = await mk();
+  const pinOf = (k, not_before = 0, expires_at = MAX) => ({ kid: k.kid, purposes: ['mcs-auto-offer-v3'], spki: k.spki, not_before, expires_at });
+  // rotation threshold期: 旧pinと新pinが併存し、どちらの鍵の署名も受理される
+  const pins = [pinOf(oldK), pinOf(newK)];
+  const expected = { request_id: offer.request_id };
+  for (const k of [oldK, newK]) {
+    const env = await signAutoPayload(offer, { purpose: 'mcs-auto-offer-v3', kid: k.kid, privateJwk: k.privateJwk, pins, now });
+    await verifyAutoEnvelope(env, { purpose: 'mcs-auto-offer-v3', pins, expected, now });
+  }
+  // 自己提示の新key(pin一覧に無いkidで正しく署名)は拒否
+  const roguePin = pinOf(rogueK);
+  const envRogue = await signAutoPayload(offer, { purpose: 'mcs-auto-offer-v3', kid: rogueK.kid, privateJwk: rogueK.privateJwk, pins: [roguePin], now });
+  await assert.rejects(verifyAutoEnvelope(envRogue, { purpose: 'mcs-auto-offer-v3', pins, expected, now }));
+  // not_beforeが未来のpinはpayload.issued_atがそれより前なら拒否
+  // (署名時は同一kidの緩和pinで生成し、検証側の厳格pinでwindow拒否を確認)
+  const futurePin = pinOf(futureK, now + 86400000);
+  const envFuture = await signAutoPayload(offer, { purpose: 'mcs-auto-offer-v3', kid: futureK.kid, privateJwk: futureK.privateJwk, pins: [pinOf(futureK)], now });
+  await assert.rejects(verifyAutoEnvelope(envFuture, { purpose: 'mcs-auto-offer-v3', pins: [futurePin], expected, now }));
+});
+
+test('AT101: v1/v2系schema_versionのv3契ordinate投入を拒否する', async () => {
+  const offer = fixtures.find(f => f.definition === 'Offer').data;
+  // v3 routeが解釈するのはmcs.*.v3のみ。旧版schema_versionはcontract parseで拒否される
+  for (const sv of ['mcs.offer.v2', 'mcs.offer.v1', 'sdc.release.core.v1', 'mcs.offer.v3.extra']) {
+    assert.throws(() => parseAutoInput({ ...offer, schema_version: sv }, { definition: 'Offer' }), undefined, sv);
+  }
+  // 対照: 正規v3 payloadは受理される
+  assert.ok(parseAutoInput({ ...offer }, { definition: 'Offer' }));
+});
