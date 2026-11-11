@@ -91,9 +91,17 @@ async function setup(t) {
   const fetcher = async url => {
     if (String(url).includes('token.actions.githubusercontent.com'))
       return new Response(JSON.stringify({ keys: [oidc.jwk] }), { status: 200 });
-    if (String(url).includes('api.github.com'))
+    if (String(url).includes('api.github.com')) {
+      // registerのtag→commit peel照合: SOURCE.tag_oid(annotated tag object)→SOURCE.commit
+      if (String(url).includes('/git/ref/tags/'))
+        return new Response(JSON.stringify({ ref: 'refs/tags/' + SOURCE.tag, object: { sha: SOURCE.tag_oid, type: 'tag' } }),
+          { status: 200, headers: { 'content-type': 'application/json' } });
+      if (String(url).includes('/git/tags/'))
+        return new Response(JSON.stringify({ sha: SOURCE.tag_oid, object: { sha: SOURCE.commit, type: 'commit' } }),
+          { status: 200, headers: { 'content-type': 'application/json' } });
       return ghRelease ? new Response(JSON.stringify(ghRelease), { status: 200, headers: { 'content-type': 'application/json' } })
         : new Response('not found', { status: 404 });
+    }
     throw new Error('UNEXPECTED_URL ' + url);
   };
   const env = { ...env0, SUPPORT_HOST: 'support.invalid', SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true',
