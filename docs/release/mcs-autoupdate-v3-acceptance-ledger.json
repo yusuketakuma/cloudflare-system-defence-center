@@ -2335,19 +2335,20 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/repository.js",
     "fleet/releases/auto/contracts.js"
    ],
    "tests": [
-    "test/release-auto-repository.test.js"
+    "test/release-auto-releases.test.js"
    ],
    "commits": [
-    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "37c70fd971fed4b73286c26dc28871ece06a32d4"
    ],
-   "evidence": "node --test test/release-auto-repository.test.js",
-   "notes": "未解決operation familyをdurable tableで保持。timerのみでのslot解放禁止は設計済み・試験未完"
+   "evidence": "csdc: node --test test/release-auto-releases.test.js",
+   "notes": "grant_issuedのoperationはexpires_at超過後もdurableに未解決のまま残り、reconcileOrphanedStartsはsigning_reserved(pre-grant)のみ掃討するためtimer経路のslot解放は存在しない。tenant slotも保持され、offline復帰後のresult報告はverified受理・slot解放されることを明示試験で確認(37c70fd)。真の長期offline中の他deviceへの影響・MCS側timer実装はcross-repo依存。"
   },
   {
    "id": "AT108",
@@ -2832,20 +2833,20 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/rollout.js",
     "fleet/releases/auto/releases.js"
    ],
    "tests": [
-    "test/release-auto-rollout.test.js",
     "test/release-auto-releases.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "7c090b65fbf6008675162760f8dfef579ec75354"
    ],
-   "evidence": "csdc: node --test test/release-auto-rollout.test.js ; csdc: node --test test/release-auto-releases.test.js",
-   "notes": "assignment/operation/startはrollout.publication_idへ固定束縛され、進行中rolloutは旧publicationを参照し続ける。新release公開は別rolloutを要し既存campaignへ混入しない構造。進行中の新規公開を対象にした明示試験なし"
+   "evidence": "csdc: node --test test/release-auto-releases.test.js",
+   "notes": "campaign進行中に別releaseの第2publication(repo/tag/release_id別)をseedしても、select offerはrollout束縛の旧publication_id/target_release_idを返し、rollout行のpublication_id・assignmentのtarget_release_idは不変。新releaseは既存campaignへ混入せず別rollout作成を要する構造を明示試験で確認(7c090b6)。register経路での実公開競合・device側観測はcross-repo依存。"
   },
   {
    "id": "AT125",
