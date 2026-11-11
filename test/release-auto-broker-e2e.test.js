@@ -295,6 +295,52 @@ test('I2: flag OFFで新規startは404だが発行済operationのreceiptは継�
   assert.equal(hl.status, 200);
 });
 
+test('AT111: credential正規rotation後の同一結果bytes再送はdedupe receiptを返し失効keyを拒否する', async t => {
+  const f = await fullFixture(t);
+  const verify = (env, purpose, definition) => verifyAutoEnvelope(env, { purpose, pins: f.sign.pins, now: NOW, expected: { schema_version: definition } });
+  const sel = await f.hit('/v3/mcs/releases/select', selectReq(f));
+  assert.equal(sel.status, 200);
+  const startBody = await startReqFor(f);
+  const started = await f.hit('/v3/mcs/releases/start', startBody);
+  assert.equal(started.status, 200);
+  const grant = await verify(started.data, 'mcs-auto-grant-v3', 'mcs.start-grant.v3');
+  const outcome = outcomeReq(startBody.operation_id, grant);
+  const res1 = await f.hit('/v3/mcs/releases/result', outcome);
+  assert.equal(res1.status, 200);
+  const ack1 = await verify(res1.data, 'mcs-auto-ack-v3', 'mcs.outcome-ack.v3');
+  const outcomesBefore = f.db.sqlite.prepare('SELECT COUNT(*) AS c FROM mcs_auto_outcomes').get().c;
+
+  // 正規rotation: 旧key_idをretiring(grace)へ落とし、新key_id(generation=2)をactiveで発行する。
+  // retiringはscope解決を通過するため、auto経路の認証時active検査が無いと
+  // 旧keyがreplay/read経路を通過し得た(本修正で401化)。
+  const KEY_ID2 = uuid(), KEY2 = 'f'.repeat(64);
+  f.db.sqlite.prepare("UPDATE device_credentials SET status='retiring',expires_at=? WHERE tenant_id=? AND device_id=? AND key_id=?")
+    .run(NOW + 86400000, TENANT, DEVICE, KEY_ID);
+  const ciphertext2 = await encryptKey(f.env, { tenant: TENANT, environment: ENV_NAME }, DEVICE, KEY_ID2, KEY2);
+  f.db.sqlite.prepare(`INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at,realm_epoch)
+    VALUES(?,?,?,2,'active',?,?,?,?,?)`)
+    .run(TENANT, DEVICE, KEY_ID2, ciphertext2, 'synthetic-1', await digest(bytes(KEY2)), NOW, REALM);
+
+  // 現行credentialで同一Outcome bytesを再送 → durable dedupeが同一receiptを再構成する
+  const rotated = { device_id: DEVICE, key_id: KEY_ID2 };
+  const res2 = await f.broker.fetch(await fleetRequest('/v3/mcs/releases/result', outcome, rotated, { now: NOW, host: 'support.invalid', key: KEY2 }), f.env);
+  assert.equal(res2.status, 200);
+  const raw2 = await res2.json();
+  const ack2 = await verify(raw2, 'mcs-auto-ack-v3', 'mcs.outcome-ack.v3');
+  assert.equal(ack2.report_id, outcome.report_id);
+  assert.equal(ack2.state, 'received');
+  // PS256署名はrandomizedだが、dedupe再構成のpayload(received_at/outcome_sha256等)は完全一致する
+  assert.deepEqual(ack2, ack1);
+  assert.equal(f.db.sqlite.prepare('SELECT COUNT(*) AS c FROM mcs_auto_outcomes').get().c, outcomesBefore);
+  assert.equal(f.db.sqlite.prepare('SELECT phase FROM mcs_auto_operations WHERE operation_id=?').get(startBody.operation_id).phase, 'verified');
+
+  // retiringへ落ちた旧keyはreceipt再取得も拒否される(新keyへの切替後はauto経路を使えない)
+  const oldRes = await f.broker.fetch(await fleetRequest('/v3/mcs/releases/result', outcome, IDENT, { now: NOW, host: 'support.invalid' }), f.env);
+  assert.equal(oldRes.status, 401);
+  const oldStatus = await f.broker.fetch(await fleetRequest('/v3/mcs/releases/status', statusReq(startBody.operation_id, 'verified', outcome.report_id), IDENT, { now: NOW, host: 'support.invalid' }), f.env);
+  assert.equal(oldStatus.status, 401);
+});
+
 test('I2: 未登録device・改竄署名・別hostは境界で拒否する', async t => {
   const f = await fullFixture(t);
   // 未知device→scope解決で403、改竄署名→401、別host→403 ORIGIN_DENIED

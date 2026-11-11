@@ -77,6 +77,12 @@ export function createAutoBroker(clock = () => Date.now(), { observer = createPl
       if (s.environment !== env.ENVIRONMENT) throw new HttpError(403, 'SCOPE_DENIED');
       const repo = new AutoRepository(env.FLEET_DB, clock, { tenant: s.tenant, globalLimits: true });
       const auth = await verifyDevice(request, raw, env, s, repo, now);
+      // replay/read経路はcommit guardを通らないため、失効credential・停止deviceが
+      // 既受領envelope/receiptを再取得するのを認証時点で遮断する。auto経路の書込みは
+      // 全て d.state='active' AND c.status='active' を要求する(ingest経路の
+      // prepared/retiring graceは別brokerのallowed句が担う)。
+      if (auth.credential.status !== 'active' || auth.credential.device_state !== 'active')
+        throw new HttpError(401, 'UNAUTHENTICATED');
       auth.allowed = "d.state='active' AND c.status='active' AND d.installation_id=? AND d.environment=?";
       auth.allowedArgs = [s.installation, s.environment];
       // CEN03: 既存realm gate(quarantine=0・realm_epoch一致)を全device commitへ維持する。
