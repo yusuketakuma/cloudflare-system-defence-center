@@ -20,9 +20,10 @@ test('Console UI shell keeps the existing page contract and CSP-safe output',()=
 });
 
 test('Console UI navigation groups features, marks the current page and hides only disabled optional entries',()=>{
-  const self=navigation('','devices',{support:true,web:false}),customer=navigation('/tenants/tenant-a/installation-a','overview',{});
+  const self=navigation('','devices',{support:true,web:false,provision:true}),customer=navigation('/tenants/tenant-a/installation-a','overview',{});
   for(const href of ['/','/devices','/enrollments','/provisioning','/audit','/support'])assert.ok(self.includes(`href="${href}"`),href);
   assert.ok(!self.includes('/web/observations'));assert.match(self,/href="\/devices" aria-current="page"/);assert.equal((self.match(/aria-current/g)??[]).length,1);
+  assert.ok(!navigation('','devices',{provision:false}).includes('/provisioning'));
   assert.ok(customer.includes('href="/tenants/tenant-a/installation-a/audit"')&&!customer.includes('/support"'));
   assert.match(navigation('','',{web:true}),/href="\/web\/observations"/);
 });
