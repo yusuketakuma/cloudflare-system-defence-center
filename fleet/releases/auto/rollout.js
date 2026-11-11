@@ -746,7 +746,7 @@ export async function reconcileRolloutWaves(repo, tenant, now, { limit = 50 } = 
   if (!await repo.db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='mcs_rollout_waves'").first()) return 0;
   // mcs_rolloutsはtenant横断のグローバル表(管理commitは常に'self'スコープ)。
   const rollouts = rowsOf(await repo.db.prepare(
-    `SELECT * FROM mcs_rollouts WHERE status IN ('active','awaiting_approval') LIMIT ?`)
+    `SELECT * FROM mcs_rollouts WHERE status IN ('active','awaiting_approval') ORDER BY rollout_id LIMIT ?`)
     .bind(limit).all());
   let moved = 0;
   for (const rollout of rollouts) {
@@ -797,7 +797,7 @@ export async function reconcileRolloutWaves(repo, tenant, now, { limit = 50 } = 
 export async function detectRolloutAutoPause(repo, tenant, now, { limit = 50 } = {}) {
   if (!await repo.db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='mcs_rollouts'").first()) return 0;
   const rollouts = rowsOf(await repo.db.prepare(
-    `SELECT * FROM mcs_rollouts WHERE status IN ('active','awaiting_approval') LIMIT ?`)
+    `SELECT * FROM mcs_rollouts WHERE status IN ('active','awaiting_approval') ORDER BY rollout_id LIMIT ?`)
     .bind(limit).all());
   let paused = 0;
   for (const rollout of rollouts) {

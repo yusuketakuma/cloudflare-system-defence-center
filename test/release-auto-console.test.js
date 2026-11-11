@@ -37,7 +37,7 @@ async function setup(t, { grant = true, role = 'operator_owner', flags = true } 
   db.sqlite.prepare('UPDATE realm_settings SET initialized=1,quarantine=0,realm_epoch=?').run(REALM);
   db.sqlite.prepare("INSERT INTO tenant_contracts(tenant_id,created_at,updated_at) VALUES('self',?,?)").run(NOW, NOW);
   const env = { ...fleetEnv(db), REALM_EPOCH: REALM };
-  if (flags) Object.assign(env, { MCS_AUTO_ENABLED: 'true', MCS_AUTO_ENROLLMENT_ENABLED: 'true', SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true' });
+  if (flags) Object.assign(env, { MCS_AUTO_ENABLED: 'true', MCS_AUTO_ENROLLMENT_ENABLED: 'true', MCS_ROLLOUT_ENABLED: 'true', SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true' });
   const jwt = await accessFixture(env);
   const worker = createConsole(() => NOW, jwt.fetcher);
   const identity = { issuer: env.ACCESS_ISSUER, subject: 'synthetic-owner' };
@@ -193,7 +193,7 @@ async function customerSetup(t) {
   for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql']) db.sqlite.exec(sql(m));
   db.sqlite.prepare('UPDATE realm_settings SET initialized=1,quarantine=0,realm_epoch=?').run(REALM);
   const env = { ...fleetEnv(db), REALM_EPOCH: REALM, CUSTOMER_ENABLED: 'true',
-    MCS_AUTO_ENABLED: 'true', MCS_AUTO_ENROLLMENT_ENABLED: 'true', SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true' };
+    MCS_AUTO_ENABLED: 'true', MCS_AUTO_ENROLLMENT_ENABLED: 'true', MCS_ROLLOUT_ENABLED: 'true', SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true' };
   db.sqlite.prepare("INSERT INTO tenants VALUES('tenant-a')").run();
   db.sqlite.prepare("INSERT INTO installations VALUES('tenant-a','installation-a','synthetic','Synthetic installation')").run();
   db.sqlite.prepare(`INSERT INTO tenant_contracts(tenant_id,state,consent_revision,consent_scope,consented_at,consent_expires_at,administrator_ref,maintenance_ref,notification_ref,incident_ref,stop_ref,return_delete_ref,backup_ref,monthly_cost_limit_minor,created_at,updated_at)

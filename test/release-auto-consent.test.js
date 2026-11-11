@@ -424,3 +424,39 @@ test('consent R33: consent期限のcommit時再検査で期限切れactive化を
     opts);
   assert.equal(x.db.sqlite.prepare('SELECT state FROM mcs_auto_enrollments').get().state, 'active');
 });
+
+// CEN03/C8: 4 flagは面別。AUTO OFF後も発行済みoperationのreceipt系
+// (status/cancel-prestart/result/health)は現行の有効credentialで受領を続け、
+// 新規start権限は発行しない。失効credentialだけでは受領できない。
+test('broker: 面別flag gateとAUTO OFF後の限定receipt受領', async t => {
+  const x = setup(t); await seedCredential(x);
+  CIPHERTEXT = x.db.sqlite.prepare('SELECT ciphertext FROM device_credentials').get().ciphertext;
+  const sign = await signing();
+  const env = { ...x.env, SUPPORT_HOST: 'support.invalid', SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true',
+    REALM_EPOCH: REALM,
+    MCS_AUTO_ENABLED: 'true', MCS_AUTO_ENROLLMENT_ENABLED: 'true', MCS_ROLLOUT_ENABLED: 'true',
+    MCS_AUTO_SIGNING_KID: sign.kid, MCS_AUTO_PRIVATE_KEY: JSON.stringify(sign.privateJwk), MCS_AUTO_PINNED_KEYS: JSON.stringify(sign.pins) };
+  const broker = createSupportBroker(() => NOW);
+  const ident = { device_id: DEVICE, key_id: KEY_ID };
+  const hit = async (path, e = env, body = {}) =>
+    broker.fetch(await fleetRequest(path, body, ident, { now: NOW, host: 'support.invalid' }), e);
+  const RECEIPTS = ['/v3/mcs/releases/status', '/v3/mcs/releases/cancel-prestart', '/v3/mcs/releases/result', '/v3/mcs/releases/health'];
+  const NEW_OPS = ['/v3/mcs/releases/select', '/v3/mcs/releases/metadata', '/v3/mcs/releases/start', '/v3/mcs/releases/artifact'];
+  // AUTO OFF: 新規operation面は404、receipt面はhandlerへ到達(空bodyで422等)
+  const off = { ...env, MCS_AUTO_ENABLED: 'false' };
+  for (const path of [...NEW_OPS, '/v3/mcs/releases/consent-preview'])
+    assert.equal((await hit(path, off)).status, 404, `AUTO off ${path}`);
+  for (const path of RECEIPTS)
+    assert.notEqual((await hit(path, off)).status, 404, `AUTO off receipt ${path}`);
+  // ENROLLMENT OFF: consent面のみ404、release/receipt面は影響なし
+  const noEnrl = { ...env, MCS_AUTO_ENROLLMENT_ENABLED: 'false' };
+  assert.equal((await hit('/v3/mcs/releases/consent-preview', noEnrl)).status, 404);
+  assert.equal((await hit('/v3/mcs/releases/consent-confirm', noEnrl)).status, 404);
+  assert.equal((await hit('/v3/mcs/releases/consent-revoke', noEnrl)).status, 404);
+  for (const path of [...NEW_OPS.slice(0, 3), ...RECEIPTS])
+    assert.notEqual((await hit(path, noEnrl)).status, 404, `ENROLLMENT off ${path}`);
+  // 失効credentialではreceipt面も限定認証で拒否される
+  x.db.sqlite.prepare("UPDATE device_credentials SET status='revoked'").run();
+  for (const path of RECEIPTS)
+    assert.ok([401, 403].includes((await hit(path, off)).status), `revoked ${path}`);
+});

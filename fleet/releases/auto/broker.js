@@ -20,8 +20,12 @@ const REALM_EPOCH_FORMAT = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/;
 export function contractResponse(status, data) {
   return Response.json(data, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" } });
 }
-function enabled(env, enrollment = false) {
-  if (env.MCS_AUTO_ENABLED !== 'true' || env.SUPPORT_ENABLED !== 'true' || env.RELEASE_ENABLED !== 'true'
+function enabled(env, { enrollment = false, receipt = false } = {}) {
+  // CEN03: MCS_AUTO_ENABLED OFF後も、発行済みoperationのresult/status/health/
+  // cancel-prestartは現行の有効credentialによる限定認証で受領を続ける
+  // (receipt=trueの経路のみ)。新START権限は発行しない。
+  const auto = env.MCS_AUTO_ENABLED === 'true';
+  if ((!auto && !receipt) || env.SUPPORT_ENABLED !== 'true' || env.RELEASE_ENABLED !== 'true'
     || (enrollment && env.MCS_AUTO_ENROLLMENT_ENABLED !== 'true'))
     throw new HttpError(404, 'NOT_FOUND');
   if (typeof env.REALM_EPOCH !== 'string' || !REALM_EPOCH_FORMAT.test(env.REALM_EPOCH))
@@ -38,6 +42,9 @@ function autoSigning(env) {
     return { kid, privateJwk, pins };
   } catch { throw new HttpError(503, 'MCS_AUTO_SIGNING_UNAVAILABLE'); }
 }
+
+const CONSENT_ROUTES = new Set(['/v3/mcs/releases/consent-preview', '/v3/mcs/releases/consent-confirm', '/v3/mcs/releases/consent-revoke']);
+const RECEIPT_ROUTES = new Set(['/v3/mcs/releases/status', '/v3/mcs/releases/cancel-prestart', '/v3/mcs/releases/result', '/v3/mcs/releases/health']);
 
 const DEVICE_ROUTES = {
   '/v3/mcs/releases/select': selectRelease,
@@ -59,9 +66,10 @@ export function createAutoBroker(clock = () => Date.now(), { observer = createPl
     try {
       const path = boundary(request, env, 'SUPPORT_HOST');
       if (!path.startsWith('/v3/mcs/')) throw new HttpError(404, 'NOT_FOUND');
-      enabled(env, true); scope(env);
+      scope(env);
       if (request.method !== 'POST' || request.headers.has('range') || !Object.hasOwn(DEVICE_ROUTES, path))
         throw new HttpError(404, 'NOT_FOUND');
+      enabled(env, { enrollment: CONSENT_ROUTES.has(path), receipt: RECEIPT_ROUTES.has(path) });
       const { raw, body } = await readJSON(request), now = clock();
       if (raw[0] === 239 && raw[1] === 187 && raw[2] === 191) throw new HttpError(400, 'INVALID_JSON');
       const s = await resolveDeviceScope(env.FLEET_DB, { device_id: request.headers.get('x-sdc-device'), key_id: request.headers.get('x-sdc-key-id') }, env);
@@ -106,7 +114,15 @@ const ADMIN_ROUTES = {
 
 /** Console admin mutation面。identityはaccessIdentity+verifyCSRF済みの{issuer,subject,expiresAt,csrfExpiresAt}。 */
 export async function autoAdminMutation(path, body, env, s, repo, admin, id, now) {
-  enabled(env, true);
+  // CEN03: admin面も面別flag。rollout/policyはMCS_ROLLOUT_ENABLED、publicationは
+  // MCS_PUBLICATION_ENABLED、enrollmentはMCS_AUTO_ENROLLMENT_ENABLED、残りは
+  // MCS_AUTO_ENABLED。SUPPORT/RELEASE_ENABLEDとrealm検査はenabled()が共通で課す。
+  const flag = path.startsWith('/admin/v3/mcs/rollouts/') || path.startsWith('/admin/v3/mcs/policies/') ? 'MCS_ROLLOUT_ENABLED'
+    : path.startsWith('/admin/v3/mcs/publications/') ? 'MCS_PUBLICATION_ENABLED'
+    : path.startsWith('/admin/v3/mcs/enrollments/') ? 'MCS_AUTO_ENROLLMENT_ENABLED'
+    : 'MCS_AUTO_ENABLED';
+  enabled(env, { enrollment: flag === 'MCS_AUTO_ENROLLMENT_ENABLED' });
+  if (env[flag] !== 'true') throw new HttpError(404, 'NOT_FOUND');
   const handler = ADMIN_ROUTES[path];
   if (!handler) throw new HttpError(400, 'UNKNOWN_ROUTE');
   const auto = repo instanceof AutoRepository ? repo : new AutoRepository(env.FLEET_DB, repo.now, { tenant: s.tenant, globalLimits: true });
