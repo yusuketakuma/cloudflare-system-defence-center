@@ -426,6 +426,33 @@ test('start: 2件目の並行startはtenant/slot guardで拒否', async t => {
 });
 
 // ---- C6 status/cancel/result/health ----
+test('AT109: pauseがsigning_reserved→grant commit間に挟まると敗者の署名bytesを返さない', async t => {
+  const f = await startFixture(t);
+  const req = f.startReq();
+  // Phase A(start_reserve)commit直後にbeforeBatchを仕掛け、Phase C(start_commit)
+  // のbatch開始前にrolloutをpause状態へ進める(pause actionのstatus/epoch更新を再現)。
+  f.x.db.afterCommit = async () => {
+    f.x.db.beforeBatch = async () => {
+      f.x.db.sqlite.prepare(`UPDATE mcs_rollouts SET status='paused',pause_reason='OPERATOR_PAUSE',pre_pause_status='active',
+        revision=revision+1,authorization_epoch=authorization_epoch+1,updated_at=? WHERE rollout_id=?`)
+        .run(NOW, ROLLOUT_ID);
+    };
+  };
+  // CAS敗者: 署名grantは生成されたがcommitされず、呼出側へgrant bytesは返らない
+  await assert.rejects(() => startRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }));
+  const op = f.x.db.sqlite.prepare('SELECT phase,slot_held,grant_envelope,grant_sha256 FROM mcs_auto_operations WHERE operation_id=?').get(req.operation_id);
+  assert.equal(op.phase, 'released_prestart'); assert.equal(op.slot_held, 0);
+  assert.equal(op.grant_envelope, null); assert.equal(op.grant_sha256, null);
+  assert.equal(f.x.db.sqlite.prepare(`SELECT state FROM mcs_auto_attempts WHERE operation_id=?`).get(req.operation_id).state, 'terminal');
+  assert.equal(f.x.db.sqlite.prepare(`SELECT COUNT(*) c FROM mcs_auto_tenant_slots WHERE environment=?`).get(ENV_NAME).c, 0);
+  // 対照: grant発行済みのoperationはpause後もgrant束縛のresultを受理する(TTL内残存)
+  const g = await startedOp(t);
+  g.f.x.db.sqlite.prepare(`UPDATE mcs_rollouts SET status='paused',pause_reason='OPERATOR_PAUSE',pre_pause_status='active',
+    revision=revision+1,authorization_epoch=authorization_epoch+1,updated_at=? WHERE rollout_id=?`).run(NOW, ROLLOUT_ID);
+  const res = await resultRelease(outcomeReq(g.req.operation_id, g.grant), { repo: g.f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: g.f.sign });
+  assert.equal((await ackOf(res, g.f.sign)).state, 'received');
+});
+
 async function startedOp(t, fixtureOpts = {}) {
   const f = await startFixture(t, fixtureOpts);
   const req = f.startReq();
