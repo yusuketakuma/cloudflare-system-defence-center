@@ -309,3 +309,55 @@ test('I2: 未登録device・改竄署名・別hostは境界で拒否する', asy
   const other = await f.broker.fetch(await fleetRequest('/v3/mcs/releases/select', selectReq(f), IDENT, { now: NOW, host: 'evil.invalid' }), f.env);
   assert.equal(other.status, 403);
 });
+
+// AT040: device credentialの正しい署名であっても、request内scopeが
+// 認証device/enrollment由来のscopeと一致しなければ拒否する。
+// tenant/device/installation/realm/environmentは403、stream/profileは
+// candidateを出さない署名none-offerでfail-closedになることを確認する。
+test('AT040: 正署名でもscope各項目の不一致は拒否する', async t => {
+  const f = await fullFixture(t);
+  const offerStatus = async res => {
+    assert.equal(res.status, 200);
+    const env = await verifyAutoEnvelope(res.data, { purpose: 'mcs-auto-offer-v3', pins: f.sign.pins, now: NOW, expected: { schema_version: 'mcs.offer.v3' } });
+    return env.status;
+  };
+  // scopeMatches/realmBound対象(tenant/device/installation/realm/environment)は403
+  for (const [name, scope] of [
+    ['tenant', { ...SCOPE, tenant: 'other-tenant' }],
+    ['device', { ...SCOPE, device_id: crypto.randomUUID() }],
+    ['installation', { ...SCOPE, installation: 'other-inst' }],
+    ['realm', { ...SCOPE, realm_epoch: 'other-realm' }],
+    ['environment', { ...SCOPE, environment: 'prod' }],
+  ]) {
+    const res = await f.hit('/v3/mcs/releases/select', selectReq(f, { scope }));
+    assert.equal(res.status, 403, name);
+  }
+  // stream_idはenrollment照合項目: 不一致はcandidateを出さず署名none-offer(POLICY_HOLD)でfail-closed
+  const streamRes = await f.hit('/v3/mcs/releases/select', selectReq(f, { scope: { ...SCOPE, stream_id: 'other-stream' } }));
+  assert.equal(await offerStatus(streamRes), 'none');
+  // profile不一致もassignment照合でcandidateを出さない(none-offer)
+  const profileRes = await f.hit('/v3/mcs/releases/select', selectReq(f, { profile: { ...PROFILE, profile_sha256: '9'.repeat(64) } }));
+  assert.equal(await offerStatus(profileRes), 'none');
+  // assertion「STARTなし」: start経路でもscope/profile不一致はgrant発行前に拒否される
+  const opsBefore = f.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_operations').get().c;
+  for (const [name, scope] of [
+    ['tenant', { ...SCOPE, tenant: 'other-tenant' }],
+    ['device', { ...SCOPE, device_id: crypto.randomUUID() }],
+    ['installation', { ...SCOPE, installation: 'other-inst' }],
+    ['realm', { ...SCOPE, realm_epoch: 'other-realm' }],
+    ['environment', { ...SCOPE, environment: 'prod' }],
+  ]) {
+    const sb = await startReqFor(f);
+    sb.scope = scope;
+    const res = await f.hit('/v3/mcs/releases/start', sb);
+    assert.equal(res.status, 403, 'start/' + name);
+  }
+  // stream不一致はenrollment照合で404、profile不一致は409 PROFILE_MISMATCH — いずれもgrant前
+  const sbStream = await startReqFor(f);
+  sbStream.scope = { ...SCOPE, stream_id: 'other-stream' };
+  assert.equal((await f.hit('/v3/mcs/releases/start', sbStream)).status, 404);
+  const sbProfile = await startReqFor(f);
+  sbProfile.preflight = { ...sbProfile.preflight, profile_sha256: '9'.repeat(64) };
+  assert.equal((await f.hit('/v3/mcs/releases/start', sbProfile)).status, 409);
+  assert.equal(f.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_operations').get().c, opsBefore);
+});
