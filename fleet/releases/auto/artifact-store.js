@@ -10,6 +10,15 @@ export const CHUNK_BYTES = 16777216, MAX_CHUNKS = 16, MAX_OBJECT_BYTES = 2684354
 export const r2Key = (publicationId, objectSha, index, chunkSha) =>
   `mcs-auto/v3/${publicationId}/${objectSha}/${index}-${chunkSha}`;
 
+/** store.getの戻り値をbytesへ正規化する。byte store/mockとraw R2 binding(R2ObjectBody)の両方を受ける。 */
+export async function objectBytes(value) {
+  if (value == null) return null;
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (typeof value.arrayBuffer === 'function') return new Uint8Array(await value.arrayBuffer());
+  return null;
+}
+
 const objectRow = (repo, publicationId, objectSha) => repo.db.prepare(
   'SELECT * FROM mcs_auto_objects WHERE publication_id=? AND object_sha256=?').bind(publicationId, objectSha).first();
 const chunkRows = (repo, publicationId, objectSha) => repo.db.prepare(
@@ -102,7 +111,7 @@ export async function putObjectChunk({ publicationId, objectSha256, index, manif
       [[`UPDATE mcs_auto_chunks SET uploaded=1 WHERE publication_id=? AND object_sha256=? AND chunk_index=? AND chunk_sha256=? AND uploaded=0 AND $COMMIT`,
         [publicationId, objectSha256, index, spec.sha256]]], {});
   } else {
-    const existing = await store.get(key);
+    const existing = await objectBytes(await store.get(key));
     check(existing && (await digest(existing)) === spec.sha256, 409, 'CHUNK_CONFLICT');
   }
   const objNow = await objectRow(repo, publicationId, objectSha256);
@@ -179,7 +188,7 @@ export async function verifyObject(body, { repo, store, now }) {
   const hasher = new Sha256();
   let total = 0;
   for (const row of rows) {
-    const bytes = await store.get(row.r2_key);
+    const bytes = await objectBytes(await store.get(row.r2_key));
     check(bytes && bytes.length === row.size, 409, 'CHUNK_MISSING');
     check((await digest(bytes)) === row.chunk_sha256, 409, 'CHUNK_HASH_MISMATCH');
     hasher.update(bytes); total += bytes.length;

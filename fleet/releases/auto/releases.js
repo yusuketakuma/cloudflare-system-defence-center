@@ -6,7 +6,7 @@ import { signAutoPayload, verifyAutoEnvelope } from './signatures.js';
 import { autoAttemptId, deviceConflictGuard, slotFreeGuard, slotInsert, slotRelease, AUTO_UNRESOLVED_PHASES } from './repository.js';
 import { activePolicy } from './rollout.js';
 import { derivedUuid } from './consent.js';
-import { Sha256 } from './artifact-store.js';
+import { Sha256, objectBytes } from './artifact-store.js';
 
 // C6 device read経路: /v3/mcs/releases/select。
 // SelectionRequestをscope/consent/enrollment/epochへ束縛し、active rolloutの
@@ -914,9 +914,8 @@ export async function artifactRelease(body, { repo, s, auth, now, store }) {
   let total = 0;
   for (const chunk of chunks) {
     check(chunk.uploaded === 1, 409, 'ARTIFACT_INCOMPLETE');
-    const bytes = await store.get(chunk.r2_key);
-    check(bytes, 409, 'ARTIFACT_MISSING');
-    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const data = await objectBytes(await store.get(chunk.r2_key));
+    check(data, 409, 'ARTIFACT_MISSING');
     check(data.length === chunk.size && await digest(data) === chunk.chunk_sha256, 409, 'ARTIFACT_CORRUPT');
     hasher.update(data); total += data.length;
   }
@@ -926,9 +925,8 @@ export async function artifactRelease(body, { repo, s, auth, now, store }) {
     async pull(controller) {
       if (next >= chunks.length) { controller.close(); return; }
       const chunk = chunks[next++];
-      const bytes = await store.get(chunk.r2_key);
-      if (!bytes) { controller.error(new HttpError(409, 'ARTIFACT_MISSING')); return; }
-      const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      const data = await objectBytes(await store.get(chunk.r2_key));
+      if (!data) { controller.error(new HttpError(409, 'ARTIFACT_MISSING')); return; }
       check(data.length === chunk.size, 409, 'ARTIFACT_CORRUPT');
       controller.enqueue(data);
     },

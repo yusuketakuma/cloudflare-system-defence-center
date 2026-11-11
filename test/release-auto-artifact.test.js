@@ -83,6 +83,25 @@ test('artifact flow: manifest→chunk PUT→verify でobjectがreadyになる', 
   assert.equal(v2.state, 'ready');
 });
 
+test('artifact flow: raw R2形状のstore.get(R2ObjectBody相当)でもverifyが通る', async t => {
+  const x = setup(t);
+  const payload = crypto.getRandomValues(new Uint8Array(4096));
+  const { request, chunkBytes, objSha } = await manifestFor(payload);
+  const m = await registerObjectManifest(request, { repo: x.repo, now: NOW });
+  // wrangler例が想定するraw R2 binding: getは{size,arrayBuffer}を返しbytesを直接返さない
+  const r2 = { data: x.store.data,
+    async get(k) { const b = x.store.data.get(k); return b == null ? null : { size: b.length, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; },
+    async put(k, b) { x.store.data.set(k, b); } };
+  await putObjectChunk(
+    { publicationId: PUB, objectSha256: objSha, index: 0, manifestSha256: m.manifest_sha256, fencingToken: 7, requestId: uuid() },
+    chunkBytes, { repo: x.repo, store: r2, now: NOW });
+  const v = await verifyObject(
+    { schema_version: 'mcs.object-verify-request.v3', request_id: uuid(), publication_id: PUB,
+      expected_revision: 3, fencing_token: 7, manifest_sha256: m.manifest_sha256 },
+    { repo: x.repo, store: r2, now: NOW });
+  assert.equal(v.state, 'ready');
+});
+
 test('artifact negatives: fencing不一致・chunk hash/size不一致・未upload verify・layout違反を拒否', async t => {
   const x = setup(t);
   const payload = crypto.getRandomValues(new Uint8Array(2048));
