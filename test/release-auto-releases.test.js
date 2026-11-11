@@ -553,25 +553,56 @@ async function healthAckOf(env, sign) {
 test('health: 単調sequenceでheadを更新し署名ackを返す', async t => {
   const { f, req, grant } = await startedOp(t);
   const a = f.x.repo, s = S, au = auth(uuid()), n = NOW, sg = f.sign;
-  const obs1 = healthObs(req.operation_id, grant, 1);
+  const headOf = () => f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_health_heads WHERE operation_id=?').get(req.operation_id);
+  // verified前のhealthy観測はheadへ記録するがhealthy_sinceは立たない(ROL06)
+  const obs0 = healthObs(req.operation_id, grant, 1);
+  await healthRelease(obs0, { repo: a, s, auth: au, now: n, signing: sg });
+  assert.equal(headOf().status, 'healthy'); assert.equal(headOf().healthy_since, null);
+  // verified outcome受領後のfresh healthyで連続区間が始まる
+  await resultRelease(outcomeReq(req.operation_id, grant), { repo: a, s, auth: au, now: n, signing: sg });
+  const obs1 = healthObs(req.operation_id, grant, 2);
   const env1 = await healthRelease(obs1, { repo: a, s, auth: au, now: n, signing: sg });
   const ack1 = await healthAckOf(env1, sg);
   assert.equal(ack1.report_id, obs1.report_id); assert.equal(ack1.request_id, obs1.report_id);
   assert.equal(ack1.observation_sha256, await digest(canonicalAuto(obs1, { definition: 'HealthObservation' })));
-  let head = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_health_heads WHERE operation_id=?').get(req.operation_id);
-  assert.equal(head.latest_sequence, 1); assert.equal(head.status, 'healthy'); assert.equal(head.healthy_since, NOW);
+  let head = headOf();
+  assert.equal(head.latest_sequence, 2); assert.equal(head.status, 'healthy'); assert.equal(head.healthy_since, NOW);
   // 同一観測replayはack再構成、seq増加で更新、staleは409
   const replay = await healthRelease(obs1, { repo: a, s, auth: au, now: n, signing: sg });
   assert.equal((await healthAckOf(replay, sg)).observation_sha256, ack1.observation_sha256);
-  const obs2 = healthObs(req.operation_id, grant, 2, { status: 'degraded', reason_code: 'SERVICE_NOT_READY' });
+  assert.equal(headOf().healthy_since, NOW);
+  const obs2 = healthObs(req.operation_id, grant, 3, { status: 'degraded', reason_code: 'SERVICE_NOT_READY' });
   await healthRelease(obs2, { repo: a, s, auth: au, now: n, signing: sg });
-  head = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_health_heads WHERE operation_id=?').get(req.operation_id);
-  assert.equal(head.latest_sequence, 2); assert.equal(head.status, 'degraded'); assert.equal(head.healthy_since, null);
-  await assert.rejects(() => healthRelease(healthObs(req.operation_id, grant, 1), { repo: a, s, auth: au, now: n, signing: sg }),
+  head = headOf();
+  assert.equal(head.latest_sequence, 3); assert.equal(head.status, 'degraded'); assert.equal(head.healthy_since, null);
+  await assert.rejects(() => healthRelease(healthObs(req.operation_id, grant, 2), { repo: a, s, auth: au, now: n, signing: sg }),
     e => e.status === 409 && e.code === 'HEALTH_STALE');
-  // binding違反
-  await assert.rejects(() => healthRelease(healthObs(req.operation_id, grant, 3, { boot_id: H2 }), { repo: a, s, auth: au, now: n, signing: sg }),
+  // binding違反(generationは束縛、boot_idは連続区間リセットとして受理される)
+  await assert.rejects(() => healthRelease(healthObs(req.operation_id, grant, 4, { runtime_generation: 99 }), { repo: a, s, auth: au, now: n, signing: sg }),
     e => e.status === 409);
+});
+
+test('health: boot変更・鮮度切れ・受信gapで連続区間をリセットする', async t => {
+  const { f, req, grant } = await startedOp(t);
+  const a = f.x.repo, s = S, au = auth(uuid()), n = NOW, sg = f.sign;
+  const headOf = () => f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_health_heads WHERE operation_id=?').get(req.operation_id);
+  await resultRelease(outcomeReq(req.operation_id, grant), { repo: a, s, auth: au, now: n, signing: sg });
+  // 区間1: fresh healthyで開始
+  await healthRelease(healthObs(req.operation_id, grant, 1), { repo: a, s, auth: au, now: n, signing: sg });
+  assert.equal(headOf().healthy_since, NOW);
+  // boot変更は束縛違反ではなく区間リセット: 新bootのfresh healthyで新区間
+  await healthRelease(healthObs(req.operation_id, grant, 2, { boot_id: H2, observed_at: NOW - 400 }), { repo: a, s, auth: au, now: n, signing: sg });
+  assert.equal(headOf().healthy_since, NOW);
+  // 鮮度切れ(観測が600秒超前)のhealthyは区間を継続しない
+  await healthRelease(healthObs(req.operation_id, grant, 3, { observed_at: NOW - 700000 }), { repo: a, s, auth: au, now: n, signing: sg });
+  assert.equal(headOf().healthy_since, null);
+  // 未来時刻の観測もfreshにしない(記録上のobserved_atが未来へ進むため後続は後退扱い)
+  await healthRelease(healthObs(req.operation_id, grant, 4, { observed_at: NOW + 60000 }), { repo: a, s, auth: au, now: n, signing: sg });
+  assert.equal(headOf().healthy_since, null);
+  // 時計が追いついた後のfresh healthyで再開
+  const later = NOW + 70000;
+  await healthRelease(healthObs(req.operation_id, grant, 5, { observed_at: NOW + 65000 }), { repo: a, s, auth: au, now: later, signing: sg });
+  assert.equal(headOf().healthy_since, later);
 });
 
 // ---- C6 artifact ----

@@ -781,10 +781,11 @@ export async function healthRelease(body, { repo, s, auth, now, signing }) {
   const op = await operationFor(repo, s.tenant, auth.device, obs.operation_id);
   check(op && (op.phase === 'grant_issued' || op.phase === 'started' || op.phase === 'reported' || op.phase === 'unknown' || op.phase === 'verified'), 409, 'OPERATION_STATE');
   const grant = op.grant_envelope ? envelopePayload(strictJSON(op.grant_envelope, AUTO_LIMITS.depth)) : null;
+  // boot_idはgrantへ束縛しない: ROL06の再起動規則上、boot変更は連続区間の
+  // リセットとしてhealth_heads側で扱う。generation/target/grant/rolloutは束縛する。
   check(grant !== null && obs.grant_id === grant.grant_id
     && obs.target.release_id === grant.target.release_id
     && obs.runtime_generation === grant.runtime_generation
-    && obs.boot_id === grant.boot_id
     && obs.rollout.rollout_id === (op.rollout_id ?? obs.rollout.rollout_id), 409, 'BINDING_MISMATCH');
   const observationSha = await digest(canonicalAuto(obs, { definition: 'HealthObservation' }));
   const head = await repo.one(s.tenant,
@@ -796,7 +797,21 @@ export async function healthRelease(body, { repo, s, auth, now, signing }) {
     check(head.observation_sha256 === observationSha, 409, 'HEALTH_CONFLICT');
     return healthAck(obs, scope, observationSha, { signing, now, receivedAt: head.received_at });
   }
-  const healthySince = obs.status === 'healthy' ? (head && head.status === 'healthy' ? head.healthy_since : now) : null;
+  // ROL06: 連続健康時間は中央受領のfresh観測区間で計算する。verified outcome受領後の
+  // fresh healthyだけが区間を構成し、boot/generation変更・観測鮮度600秒超・受信gap
+  // 900秒超・非healthy・未来/後退時刻でリセットする。replayはheadを前進させない。
+  const FRESH_MS = 600000, GAP_MS = 900000, FUTURE_TOLERANCE_MS = 30000;
+  const verified = op.phase === 'verified';
+  const lastObserved = head?.observed_at ?? null;
+  const fresh = obs.observed_at <= now + FUTURE_TOLERANCE_MS
+    && now - obs.observed_at <= FRESH_MS
+    && (lastObserved === null || obs.observed_at >= lastObserved);
+  const continuing = !!head && head.status === 'healthy' && head.healthy_since !== null && fresh
+    && obs.status === 'healthy' && head.boot_id === obs.boot_id
+    && head.runtime_generation === obs.runtime_generation
+    && now - head.received_at <= GAP_MS;
+  const healthySince = obs.status === 'healthy' && verified && fresh
+    ? (continuing ? head.healthy_since : now) : null;
   const guard = `EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=?)
     AND NOT EXISTS(SELECT 1 FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=? AND latest_sequence>=?)`;
   const guardArgs = [s.tenant, auth.device, obs.operation_id, s.tenant, auth.device, obs.operation_id, obs.health_sequence];
