@@ -172,6 +172,25 @@ function selectReq({ consentId, scope = SCOPE, profile = PROFILE, currentSeq = 1
     consent_id: consentId, local_consent_epoch: 1, policy_epoch: 1, runtime_generation: 1 };
 }
 
+// AT015: 未完publication(registered未到達)はdurable registryのphaseで
+// 識別され、select/rolloutの対象にしない — queue相当の未完requestを
+// 完了台帳として扱わない。phase='reserved'/'packaged'ではcandidateを
+// 発行せずfail-closedになることを確認。
+test('AT015: 未完phaseのpublicationはselect対象にならない', async t => {
+  const { x, sign, consentId } = await fullFixture(t);
+  for (const phase of ['reserved', 'packaged']) {
+    x.db.sqlite.prepare('UPDATE mcs_auto_publications SET phase=?').run(phase);
+    const env = await selectRelease(selectReq({ consentId, requestId: uuid() }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+    const offer = await offerOf(env, sign);
+    assert.equal(offer.status, 'none', `phase=${phase}`);
+    assert.equal(offer.reason, 'POLICY_HOLD');
+  }
+  // registeredへ戻ればcandidateへ復帰(phaseが正本でqueueではない)
+  x.db.sqlite.prepare(`UPDATE mcs_auto_publications SET phase='registered'`).run();
+  const env = await selectRelease(selectReq({ consentId, requestId: uuid() }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  assert.equal((await offerOf(env, sign)).status, 'candidate');
+});
+
 // AT104: 旧4 family(release_apply/support_config/support_restart/support_operations)
 // のadmissionは全て共通helper autoUnresolvedSlotをslot guardへ含める
 // (apply.js:237, configurations.js:109, restarts.js:161, operations.js:57)。

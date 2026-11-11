@@ -320,20 +320,22 @@
    ],
    "required_execution": "product_contract_or_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/publication.js",
     "fleet/migrations/0025_mcs_auto_publication_request.sql"
    ],
    "tests": [
+    "test/release-auto-releases.test.js",
     "test/release-auto-publication.test.js"
    ],
    "commits": [
     "87ef9a3",
-    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "438b71324bbd4a508e2a50ff25acba6f22f4a641"
    ],
-   "evidence": "node --test test/release-auto-publication.test.js",
-   "notes": "durable registry(mcs_auto_publications)で未完request識別の土台あり。queue完了台帳化の拒否試験は未完"
+   "evidence": "csdc: node --test test/release-auto-releases.test.js test/release-auto-publication.test.js",
+   "notes": "durable registry(mcs_auto_publications.phase)が未完requestの正本: reserved/packagedではselectがcandidateを発行せずPOLICY_HOLD、registered復帰でcandidateへ復帰 — queue相当の未完を完了台帳として扱わないことを確認。reserve冪等replay・seq/fencing増分・同tag別request 409・finalize/register CAS拒否は既存publication試験でカバー。GitHub Actions concurrency queue(max/pending置換/dispatch順序)の実挙動はpublisher側(MCS)責務でcross-repo依存。"
   },
   {
    "id": "AT016",
