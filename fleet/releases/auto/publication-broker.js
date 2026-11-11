@@ -2,7 +2,8 @@ import { HttpError, readJSON, strictJSON, digest } from '../../../src/security.j
 import { boundary, scope } from '../../crypto.js';
 import { AutoRepository, autoAttemptId } from './repository.js';
 import { verifyPublisherOidc } from './github-oidc.js';
-import { reservePublication, finalizePublication } from './publication.js';
+import { reservePublication, finalizePublication, registerPublication } from './publication.js';
+import { githubVerifierConfig, createGithubVerifier } from './github-verify.js';
 import { resolveStoredAcceptance } from './acceptance.js';
 import { registerObjectManifest, putObjectChunk, verifyObject } from './artifact-store.js';
 import { hashAutoV3 } from './contracts.js';
@@ -72,6 +73,7 @@ const OPERATIONS = {
   '/v3/mcs/publications/object-manifests': 'freeze_assets',
   '/v3/mcs/publications/objects/verify': 'freeze_assets',
   '/v3/mcs/publications/finalize': 'sign_release',
+  '/v3/mcs/publications/register': 'register_publication',
 };
 
 export function createPublicationBroker(clock = () => Date.now(), { observer = createPlatformLogObserver(), fetcher = fetch } = {}) {
@@ -119,6 +121,18 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
       else if (path === '/v3/mcs/publications/objects/verify') {
         check(store, 503, 'PUBLICATION_STORE_UNAVAILABLE');
         data = await verifyObject(body, { repo, store, now });
+      } else if (path === '/v3/mcs/publications/register') {
+        // register_publication: GitHub API再照合はenv token/repository設定時のみ。
+        // 未設定はverifyRelease未構成→handler内503 fail-closed。
+        const gh = githubVerifierConfig(env);
+        const verifyRelease = gh ? createGithubVerifier(gh, { fetcher }) : undefined;
+        const verifierPins = {
+          closure_sha256: typeof env.MCS_VERIFIER_CLOSURE_SHA256 === 'string' ? env.MCS_VERIFIER_CLOSURE_SHA256 : null,
+          toolchain_sha256: typeof env.MCS_VERIFIER_TOOLCHAIN_SHA256 === 'string' ? env.MCS_VERIFIER_TOOLCHAIN_SHA256 : null,
+        };
+        const oidcRun = /^\d{1,15}$/.test(String(oidc.claims.run_id)) ? Number(oidc.claims.run_id) : null;
+        const oidcAttempt = /^\d{1,15}$/.test(String(oidc.claims.run_attempt)) ? Number(oidc.claims.run_attempt) : null;
+        data = await registerPublication(body, { repo, now, verifyRelease, verifierPins, oidcRun, oidcAttempt });
       } else {
         let signing;
         try {

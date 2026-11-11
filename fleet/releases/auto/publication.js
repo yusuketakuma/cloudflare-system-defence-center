@@ -249,3 +249,122 @@ function sameAutoScope(a, b) {
   return a.product === b.product && a.environment === b.environment
     && a.trust_domain === b.trust_domain && a.stream_id === b.stream_id;
 }
+
+const REGISTER_ASSETS = Object.freeze([...Object.values(RESERVED_ASSETS), BUNDLE_ASSET]);
+
+/**
+ * POST /v3/mcs/publications/register: 公開済みGitHub releaseを中央が再照合して
+ * PublicationRecordを不変登録する。callerのverificationは契約検査+束縛照合に
+ * 使い、Release/asset実在性はverifyRelease seam(GitHub API)が独立に確認する。
+ * verifyRelease未構成は503 fail-closed。冪等: 同一request hashの再送は保存済み
+ * recordを返し、異なるregister要求は409。
+ */
+export async function registerPublication(body, { repo, now, verifyRelease, verifierPins,
+  oidcRun, oidcAttempt }) {
+  const request = parsePublisherInput(body, 'PublicationRegisterRequest');
+  const verification = validateAutoValue(request.verification, { definition: 'GithubVerification' });
+  check(verification.publication_id === request.publication_id, 400, 'CONTRACT_INVALID');
+  const pub = await publication(repo, request.publication_id);
+  check(pub, 404, 'PUBLICATION_NOT_FOUND');
+  const registerHash = await hashAutoV3('publication-register', request);
+  if (pub.phase === 'registered') {
+    const prior = await repo.db.prepare(
+      'SELECT record_raw,record_sha256,register_request_hash FROM mcs_auto_publication_records WHERE publication_id=?')
+      .bind(pub.publication_id).first();
+    check(prior && prior.register_request_hash === registerHash, 409, 'PUBLICATION_CONFLICT');
+    const record = JSON.parse(prior.record_raw);
+    check(await hashAutoV3('publication-record', record) === prior.record_sha256, 500, 'PUBLICATION_INCONSISTENT');
+    return { ...record, replayed: true };
+  }
+  check(pub.phase === 'packaged', 409, 'PUBLICATION_PHASE');
+  check(pub.revision === request.expected_revision && pub.fencing_token === request.fencing_token
+    && pub.lease_expires_at > now, 409, 'PUBLICATION_CAS');
+  // 検証者closure/toolchainは配備pinと一致必須。未設定はfail-closed。
+  check(verifierPins && typeof verifierPins.closure_sha256 === 'string'
+    && typeof verifierPins.toolchain_sha256 === 'string', 503, 'VERIFIER_UNAVAILABLE');
+  check(verification.verifier_closure_sha256 === verifierPins.closure_sha256
+    && verification.toolchain_sha256 === verifierPins.toolchain_sha256, 403, 'VERIFIER_DENIED');
+  // 同一workflow run/attemptがreserve→finalize→registerを通したことをOIDC claimで束縛。
+  check(typeof oidcRun === 'number' && oidcRun === verification.publisher_run_id
+    && typeof oidcAttempt === 'number' && oidcAttempt === verification.publisher_run_attempt,
+    403, 'PUBLISHER_RUN_MISMATCH');
+  check(verification.observed_at <= now + 60000 && verification.observed_at >= now - PUBLICATION_LEASE_MS,
+    422, 'VERIFICATION_STALE');
+  // sourceは署名済みacceptanceのSourceRefと完全一致を要求(所有者/snapshot含む)。
+  const acceptanceRow = await repo.db.prepare(
+    'SELECT acceptance_raw FROM mcs_auto_acceptances WHERE acceptance_sha256=?').bind(pub.acceptance_sha256).first();
+  check(acceptanceRow, 503, 'PUBLICATION_MATERIALS_UNAVAILABLE');
+  const acceptance = JSON.parse(acceptanceRow.acceptance_raw);
+  check(canonical(verification.source) === canonical(acceptance.source)
+    && verification.source.repository_id === pub.repo_id
+    && verification.source.tag === pub.tag && verification.source.tag_oid === pub.tag_oid
+    && verification.source.commit === pub.source_commit, 422, 'SOURCE_MISMATCH');
+  // finalize済みPublishPlan envelopeからReleaseRefとasset正本を復元する。
+  // envelope.payloadはcanonical JSONのbase64url(signatures.jsのenvelope規則)。
+  check(typeof pub.finalize_response_raw === 'string', 409, 'PUBLICATION_PHASE');
+  let plan;
+  try {
+    const envelope = JSON.parse(pub.finalize_response_raw);
+    const bytes = Uint8Array.from(atob(envelope.payload.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+    plan = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch { throw new HttpError(500, 'PUBLICATION_INCONSISTENT'); }
+  check(plan && plan.publication_id === pub.publication_id && plan.release
+    && plan.release.source_commit === pub.source_commit
+    && plan.release.code_seq === pub.code_seq
+    && Array.isArray(plan.assets), 500, 'PUBLICATION_INCONSISTENT');
+  // asset申告は中央生成4metadata+bundleのexact集合。各sha256/sizeはplan正本と一致必須
+  // (名称一致だけでは差し替えassetを排除できない)。
+  const names = verification.assets.map(a => a.name);
+  check(new Set(names).size === names.length
+    && names.length === REGISTER_ASSETS.length && REGISTER_ASSETS.every(n => names.includes(n)),
+    422, 'ASSET_SET_MISMATCH');
+  const planAsset = new Map(plan.assets.map(a => [a.name, a]));
+  for (const a of verification.assets) {
+    const expected = planAsset.get(a.name);
+    check(expected && expected.sha256 === a.sha256 && expected.size === a.size, 422, 'ASSET_MISMATCH');
+  }
+  check(typeof verifyRelease === 'function', 503, 'GITHUB_VERIFY_UNAVAILABLE');
+  const observed = await verifyRelease({ pub, verification });
+  check(observed && Number.isSafeInteger(observed.observed_at), 503, 'GITHUB_VERIFY_UNAVAILABLE');
+  const proofSha = await hashAutoV3('github-release-proof', { verification, observed: observed.facts });
+  const record = validateAutoValue({
+    schema_version: 'mcs.publication-record.v3', publication_id: pub.publication_id,
+    source: verification.source, release: plan.release, github_release_id: verification.github_release_id,
+    assets: verification.assets.map(({ asset_id, name, size, sha256 }) => ({ asset_id, name, size, sha256 })),
+    github_release_proof_sha256: proofSha, acceptance_sha256: pub.acceptance_sha256,
+    asset_set_sha256: pub.asset_set_sha256, immutable: true, registered_at: now,
+    last_github_observed_at: observed.observed_at, suspended: false,
+  }, { definition: 'PublicationRecord' });
+  const recordSha = await hashAutoV3('publication-record', record);
+  const recordRaw = canonical(record);
+  const taken = await repo.db.prepare(
+    'SELECT publication_id FROM mcs_auto_publication_records WHERE repo_id=? AND github_release_id=?')
+    .bind(pub.repo_id, verification.github_release_id).first();
+  check(!taken, 409, 'PUBLICATION_CONFLICT');
+  const guard = `EXISTS(SELECT 1 FROM mcs_auto_publications WHERE publication_id=? AND phase='packaged'
+      AND revision=? AND fencing_token=? AND lease_expires_at>? AND github_release_id IS NULL)`;
+  const guardArgs = [pub.publication_id, pub.revision, pub.fencing_token, now];
+  try {
+    await repo.commit('self', autoAttemptId(), now, 'publication_register', guard, guardArgs, [
+      [`INSERT INTO mcs_auto_publication_records(publication_id,repo_id,github_release_id,record_raw,record_sha256,registered_at,suspend_epoch,register_request_hash)
+        SELECT ?,?,?,?,?,?,0,? WHERE $COMMIT`,
+        [pub.publication_id, pub.repo_id, verification.github_release_id, recordRaw, recordSha, now, registerHash]],
+      [`UPDATE mcs_auto_publications SET phase='registered',github_release_id=?,revision=revision+1,updated_at=$NOW
+        WHERE publication_id=? AND phase='packaged' AND revision=? AND fencing_token=? AND lease_expires_at>? AND github_release_id IS NULL AND $COMMIT`,
+        [verification.github_release_id, pub.publication_id, pub.revision, pub.fencing_token, now]]]);
+  } catch (error) {
+    const done = await publication(repo, pub.publication_id);
+    if (done && done.phase === 'registered') {
+      const prior = await repo.db.prepare(
+        'SELECT record_raw,record_sha256,register_request_hash FROM mcs_auto_publication_records WHERE publication_id=?')
+        .bind(pub.publication_id).first();
+      if (prior && prior.register_request_hash === registerHash) {
+        const stored = JSON.parse(prior.record_raw);
+        if (await hashAutoV3('publication-record', stored) === prior.record_sha256)
+          return { ...stored, replayed: true };
+      }
+    }
+    throw error;
+  }
+  return { ...record, replayed: false };
+}

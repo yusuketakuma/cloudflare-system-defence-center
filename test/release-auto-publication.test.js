@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fleetDatabase, NOW } from './support.js';
 import { digest } from '../src/security.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { finalizePublication, reservePublication, PUBLICATION_LEASE_MS, RESERVED_ASSETS, BUNDLE_ASSET } from '../fleet/releases/auto/publication.js';
+import { finalizePublication, reservePublication, registerPublication, PUBLICATION_LEASE_MS, RESERVED_ASSETS, BUNDLE_ASSET } from '../fleet/releases/auto/publication.js';
 import { hashAutoV3 } from '../fleet/releases/auto/contracts.js';
 import { hashReleaseCore, RELEASE_POLICY_CEILINGS } from '../fleet/releases/contracts.js';
 
@@ -15,7 +15,7 @@ const OPTS = { now: NOW, stream: STREAM, publisherIdentity: 'publisher-test' };
 
 function setup(t) {
   const db = fleetDatabase(); t.after(() => db.close());
-  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0025_mcs_auto_publication_request.sql', '0027_mcs_auto_publication_finalize.sql']) db.sqlite.exec(sql(m));
+  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql', '0025_mcs_auto_publication_request.sql', '0027_mcs_auto_publication_finalize.sql', '0032_mcs_auto_acceptances.sql', '0033_mcs_auto_publication_register.sql']) db.sqlite.exec(sql(m));
   return { db, repo: new AutoRepository(db, () => NOW, { tenant: 'self' }) };
 }
 
@@ -261,4 +261,96 @@ test('finalize: publisher/revision/fencing/lease/stateをCASで拒否', async t 
   await finalizePublication(f.finalizeReq, f.opts);
   const other = { ...f.finalizeReq, release_core_json: JSON.stringify({ ...f.core, lock_sha256: 'e'.repeat(64) }) };
   await assert.rejects(finalizePublication(other, f.opts), e => e.status === 409 && e.code === 'PUBLICATION_CONFLICT');
+});
+
+// ---- register (C4 register_publication) ----
+const VCLS = '5'.repeat(64), VTOOL = '6'.repeat(64);
+const VERIFIED = { observed_at: NOW, facts: { github_release_id: 777001, tag_name: 'v3.1.0',
+  target_commitish: 'd'.repeat(40), assets: [] } };
+
+async function registerFixture(t) {
+  const f = await finalizeFixture(t);
+  await finalizePublication(f.finalizeReq, f.opts);
+  const accSha = await hashAutoV3('release-acceptance', f.acceptance);
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_acceptances(acceptance_id,acceptance_sha256,source_commit,tag,request_id,acceptance_raw,envelope_raw,actor_ref,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?)`)
+    .run(f.accId, accSha, f.req.source.commit, f.req.source.tag, crypto.randomUUID(),
+      JSON.stringify(f.acceptance), '{}', H, NOW);
+  const pub = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_publications').get();
+  const plan = decodePayload(JSON.parse(pub.finalize_response_raw));
+  const verification = {
+    schema_version: 'mcs.github-verification.v3', publication_id: pub.publication_id,
+    github_release_id: 777001, source: f.req.source,
+    publisher_run_id: 111, publisher_run_attempt: 1,
+    verifier_closure_sha256: VCLS, toolchain_sha256: VTOOL,
+    release_attestation_evidence_sha256: H, release_verified: true, immutable: true,
+    assets: plan.assets.map((a, i) => ({ asset_id: i + 1, name: a.name, sha256: a.sha256, size: a.size, verified: true })),
+    observed_at: NOW,
+  };
+  const request = { schema_version: 'mcs.publication-register-request.v3', publication_id: pub.publication_id,
+    expected_revision: pub.revision, fencing_token: pub.fencing_token, verification };
+  const opts = { repo: f.x.repo, now: NOW,
+    verifyRelease: async () => ({ observed_at: NOW, facts: { github_release_id: 777001, tag_name: 'v3.1.0',
+      target_commitish: 'd'.repeat(40), assets: verification.assets.map(a => ({ asset_id: a.asset_id, name: a.name, size: a.size, sha256: a.sha256 })) } }),
+    verifierPins: { closure_sha256: VCLS, toolchain_sha256: VTOOL }, oidcRun: 111, oidcAttempt: 1 };
+  return { ...f, pub, plan, verification, request, opts };
+}
+
+test('register: GitHub再照合→PublicationRecord不変登録・replay・各種拒否', async t => {
+  const f = await registerFixture(t);
+  const rec = await registerPublication(f.request, f.opts);
+  assert.equal(rec.replayed, false);
+  assert.equal(rec.schema_version, 'mcs.publication-record.v3');
+  assert.equal(rec.publication_id, f.pub.publication_id);
+  assert.equal(rec.github_release_id, 777001);
+  assert.equal(rec.release.release_id, f.release.release_id);
+  assert.equal(rec.acceptance_sha256, f.pub.acceptance_sha256);
+  assert.equal(rec.asset_set_sha256, f.pub.asset_set_sha256);
+  assert.equal(rec.suspended, false);
+  const row = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_publications').get();
+  assert.equal(row.phase, 'registered'); assert.equal(row.github_release_id, 777001); assert.equal(row.revision, 3);
+  const stored = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_publication_records').get();
+  assert.equal(stored.register_request_hash.length, 64);
+  // 同一request再送→replayed:true、異なるverification→409
+  const replay = await registerPublication(f.request, f.opts);
+  assert.equal(replay.replayed, true);
+  const { replayed: _r, ...replayRecord } = replay;
+  assert.equal(await hashAutoV3('publication-record', replayRecord), stored.record_sha256);
+  const other = { ...f.request, verification: { ...f.verification, github_release_id: 777002 } };
+  await assert.rejects(registerPublication(other, f.opts), e => e.status === 409);
+});
+
+test('register: 束縛違反とfail-closedを拒否', async t => {
+  { // verifyRelease未構成→503
+    const f = await registerFixture(t);
+    await assert.rejects(registerPublication(f.request, { ...f.opts, verifyRelease: undefined }), e => e.status === 503);
+  }
+  { // OIDC run不一致→403
+    const f = await registerFixture(t);
+    await assert.rejects(registerPublication(f.request, { ...f.opts, oidcRun: 999 }), e => e.status === 403 && e.code === 'PUBLISHER_RUN_MISMATCH');
+  }
+  { // verifier pin不一致→403
+    const f = await registerFixture(t);
+    await assert.rejects(registerPublication(f.request, { ...f.opts,
+      verifierPins: { closure_sha256: '9'.repeat(64), toolchain_sha256: VTOOL } }), e => e.status === 403);
+  }
+  { // asset sha差し替え→422(名称一致でもplan正本と不一致)
+    const f = await registerFixture(t);
+    const bad = { ...f.request, verification: { ...f.verification,
+      assets: f.verification.assets.map((a, i) => i === 0 ? { ...a, sha256: '8'.repeat(64) } : a) } };
+    await assert.rejects(registerPublication(bad, f.opts), e => e.status === 422 && e.code === 'ASSET_MISMATCH');
+  }
+  { // source不一致(所有者改竄)→422
+    const f = await registerFixture(t);
+    const bad = { ...f.request, verification: { ...f.verification,
+      source: { ...f.verification.source, repository_owner_id: 8 } } };
+    await assert.rejects(registerPublication(bad, f.opts), e => e.status === 422 && e.code === 'SOURCE_MISMATCH');
+  }
+  { // 未finalize(phase=reserved)→409
+    const f = await finalizeFixture(t);
+    const pub = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_publications').get();
+    await assert.rejects(registerPublication({ schema_version: 'mcs.publication-register-request.v3',
+      publication_id: pub.publication_id, expected_revision: pub.revision, fencing_token: pub.fencing_token,
+      verification: { schema_version: 'mcs.github-verification.v3' } }, f.opts), e => [400, 422, 409].includes(e.status));
+  }
 });
