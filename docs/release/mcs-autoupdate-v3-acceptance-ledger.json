@@ -2731,7 +2731,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/rollout.js"
    ],
@@ -2739,10 +2739,10 @@
     "test/release-auto-rollout.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "45085978a6de2daf781d2d9a26efd198ccb39077"
    ],
    "evidence": "csdc: node --test test/release-auto-rollout.test.js",
-   "notes": "REASON_CODESにNO_NEW_TARGETSを定義。0件stageはissueStageAssignments issued=0でactive化し人がadvance継続可能。skipを成功件数へ算入しない構造だが、専用のNO_NEW_TARGETS記録生成・明示skip試験は未実装"
+   "notes": "新規対象0件stageはadvanceでactive化しreason_code=NO_NEW_TARGETSをmcs_rollout_actions.reasonへ記録(人が明示skip可)。N=2,p=1でpct10/pct50が新規0件となる経路を試験し、既割当deviceの再発行なし・device_assigned counter非増加・phantom wave非生成を確認。deferred/既割当はverified件数へ算入されない構造"
   },
   {
    "id": "AT122",
