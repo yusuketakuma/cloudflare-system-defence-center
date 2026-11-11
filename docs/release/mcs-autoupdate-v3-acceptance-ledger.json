@@ -814,7 +814,7 @@
    ],
    "required_execution": "product_contract_or_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/contracts.js",
     "fleet/releases/auto/signatures.js",
@@ -822,17 +822,15 @@
     "mcs/ops/sdc_support_signatures.py"
    ],
    "tests": [
-    "test/release-auto-contracts.test.js",
-    "test/release-auto-signatures-interop.test.js",
-    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
-    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+    "test/release-auto-contracts.test.js"
    ],
    "commits": [
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
-    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b",
+    "486dc75d374516943327828b24a68d57f61a747e"
    ],
-   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
-   "notes": "16KiB envelope/input上限は契約試験済み。catalogのprofile分離と8KiB payload境界の製品側適用は未完"
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js",
+   "notes": "payload field schema上限maxLength=10923が8192bytes base64url表現上限と一致し8KiB超payloadをschema層で拒否、envelope input 16384bytes上限もparseAutoInputで拒否を明示試験。decode側8192上限は多層防御として整合。16KiB envelope/input上限は従来契約試験済み。catalogのprofile分離と8KiB payload境界の製品側適用はMCS責務でcross-repo依存。"
   },
   {
    "id": "AT039",

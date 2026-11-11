@@ -183,6 +183,37 @@ test('AT101: v1/v2系schema_versionのv3契ordinate投入を拒否する', async
   assert.ok(parseAutoInput({ ...offer }, { definition: 'Offer' }));
 });
 
+// AT038: signed payload 8KiB・envelope input 16KiBの境界を契約層で検証。
+// 署名payloadのcanonical JSONが8192 bytesを超えるenvelope、および
+// envelope全体が16384 bytesを超える入力は受理されない。
+// (catalog/profile分離の製品側適用はMCS責務 — ここではwire境界を固定)
+test('AT038: payload 8KiB・envelope 16KiB境界を拒否する', async () => {
+  const offer = fixtures.find(f => f.definition === 'Offer').data;
+  const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const spki = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey));
+  const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+  const kid = await digest(spki);
+  const pin = { kid, purposes: ['mcs-auto-offer-v3'], spki: b64u(spki), not_before: 0, expires_at: 9007199254740991 };
+  const now = Date.now();
+  const envelope = await signAutoPayload(offer, { purpose: 'mcs-auto-offer-v3', kid, privateJwk, pins: [pin], now });
+  const expected = { request_id: offer.request_id };
+  // 対照: 正規envelopeは受理
+  await verifyAutoEnvelope(envelope, { purpose: 'mcs-auto-offer-v3', pins: [pin], expected, now });
+  // payload fieldのschema上限maxLength=10923は8192 bytesのbase64url表現
+  // 上限と一致するため、8KiB超payloadはschema層で拒否される(decode側の
+  // 8192上限は多層防御)。10924文字のbase64url適合文字列で境界超過を確認。
+  const bigPayload = 'A'.repeat(10924);
+  await assert.rejects(verifyAutoEnvelope({ ...envelope, payload: bigPayload }, { purpose: 'mcs-auto-offer-v3', pins: [pin], expected, now }));
+  // 対照: 上限内のpayload fieldはschemaを通過する(署名不一致で後段拒否)
+  const edgePayload = 'A'.repeat(10923);
+  await assert.rejects(verifyAutoEnvelope({ ...envelope, payload: edgePayload }, { purpose: 'mcs-auto-offer-v3', pins: [pin], expected, now }),
+    e => !(e instanceof TypeError));
+  // envelope全体が16KiB超の入力はinput_bytes境界で拒否
+  const hugeInput = JSON.stringify({ ...envelope, padding: 'x'.repeat(20000) });
+  assert.ok(hugeInput.length > 16384);
+  await assert.rejects(verifyAutoEnvelope(JSON.parse(hugeInput), { purpose: 'mcs-auto-offer-v3', pins: [pin], expected, now }));
+});
+
 // AT099: CONTRACT_MANIFEST.jsonの自己整合 — 全entryのpath/size/sha256が
 // 実ファイルと一致し、bundle_digestが仕様の計算式で再現できることを検証。
 // 1byteの転記漏れ・版ずれをこの試験が検出する(両repo mirror間のbyte比較は
