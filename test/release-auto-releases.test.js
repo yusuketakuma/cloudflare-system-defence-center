@@ -775,3 +775,29 @@ test('AT106: 他tenantの未解決opでglobal cap到達時はstartを拒否す�
     e => e.status === 409);
   assert.equal(f.x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_operations WHERE tenant_id='self'").get().c, 0);
 });
+
+// AT124: 進行中rolloutは発行時に束縛したpublication_idを参照し続ける。
+// campaign進行中に別releaseのpublicationが登録されても、既存rolloutの
+// assignment/offer/startは旧publicationのrelease_idを返し、新publicationは
+// 別rolloutを要して既存campaignへ混入しない。
+test('AT124: 進行中rolloutは束縛publicationを維持し新規publicationを混入させない', async t => {
+  const { x, sign, consentId, releaseId } = await fullFixture(t);
+  // campaign進行中に第2publication(別release/tag/repo)を登録済み状態でseed
+  const PUB2 = crypto.randomUUID(), REL2 = 'a'.repeat(64);
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,repo_id,tag,tag_oid,source_commit,
+    request_id,request_hash,publisher_policy_sha256,publisher_identity,acceptance_sha256,phase,revision,fencing_token,code_seq,
+    core_digest,target_digest,asset_set_sha256,github_release_id,lease_expires_at,created_at,updated_at)
+    VALUES(?,'hermes-mcs',?,?,?,2,'v2.1.0',?,?,?,?,?,'pub',?,'registered',1,1,3,?,?,?,NULL,?,?,?)`)
+    .run(PUB2, TD, ENV_NAME, STREAM, 'b'.repeat(40), COMMIT, uuid(), H3, H3, H3, REL2, H3, H3, NOW + 60000, NOW, NOW);
+  // selectは依然としてrollout束縛の旧publication/releaseを返す
+  const env = await selectRelease(selectReq({ consentId }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  const offer = await offerOf(env, sign);
+  assert.equal(offer.status, 'candidate');
+  assert.equal(offer.selected.publication_id, PUB_ID);
+  assert.equal(offer.selected.release.release_id, releaseId);
+  assert.notEqual(offer.selected.release.release_id, REL2);
+  // rollout行のpublication束縛は不変
+  assert.equal(x.db.sqlite.prepare('SELECT publication_id FROM mcs_rollouts WHERE rollout_id=?').get(ROLLOUT_ID).publication_id, PUB_ID);
+  // assignmentはrollout経由で旧target_release_idに固定済み
+  assert.equal(x.db.sqlite.prepare('SELECT target_release_id FROM mcs_rollout_assignments WHERE rollout_id=?').get(ROLLOUT_ID).target_release_id, releaseId);
+});
