@@ -413,3 +413,35 @@ test('AT040: 正署名でもscope各項目の不一致は拒否する', async t 
   assert.equal((await f.hit('/v3/mcs/releases/start', sbProfile)).status, 409);
   assert.equal(f.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_operations').get().c, opsBefore);
 });
+
+// 03_CONTRACTS: device routeのerror応答は mcs.release-error.v3 closed object。
+// 内部codeをdeviceへ出さず固定enumへ写像し、admin面は従来shapeを維持する。
+test('device routeのerror応答はApiError closed objectで内部codeを出さない', async t => {
+  const f = await fullFixture(t);
+  const isApiError = d => d && d.schema_version === 'mcs.release-error.v3'
+    && typeof d.code === 'string' && typeof d.retry_after_ms === 'number'
+    && Object.keys(d).sort().join(',') === 'code,retry_after_ms,schema_version';
+  // flag OFFのroute非公開(404)もdevice routeならApiError形状
+  const off = { ...f.env, MCS_AUTO_ENABLED: 'false' };
+  const r404 = await f.hit('/v3/mcs/releases/select', selectReq(f), off);
+  assert.equal(r404.status, 404);
+  assert.ok(isApiError(r404.data), JSON.stringify(r404.data));
+  assert.equal(r404.data.code, 'CONTRACT_INVALID');
+  // scope不一致(403)はSCOPE_MISMATCHへ写像
+  const r403 = await f.hit('/v3/mcs/releases/select', selectReq(f, { scope: { ...SCOPE, tenant: 'other-tenant' } }));
+  assert.equal(r403.status, 403);
+  assert.ok(isApiError(r403.data));
+  assert.equal(r403.data.code, 'SCOPE_MISMATCH');
+  // 未登録device(403, scope解決拒否)はSCOPE_MISMATCHへ写像
+  const badIdent = { device_id: crypto.randomUUID(), key_id: KEY_ID };
+  const resBad = await f.broker.fetch(await fleetRequest('/v3/mcs/releases/select', selectReq(f), badIdent, { now: NOW, host: 'support.invalid' }), f.env);
+  assert.equal(resBad.status, 403);
+  const badData = await resBad.json();
+  assert.ok(isApiError(badData));
+  assert.equal(badData.code, 'SCOPE_MISMATCH');
+  // contract違反body(422)はCONTRACT_INVALIDのまま
+  const r422 = await f.hit('/v3/mcs/releases/select', { bogus: true });
+  assert.equal(r422.status, 422);
+  assert.ok(isApiError(r422.data));
+  assert.equal(r422.data.code, 'CONTRACT_INVALID');
+});

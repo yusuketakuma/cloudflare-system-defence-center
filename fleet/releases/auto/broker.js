@@ -8,6 +8,7 @@ import { createRollout, readRollouts, previewRollout, rolloutAction } from './ro
 import { registerAcceptance } from './acceptance.js';
 import { selectRelease, metadataRelease, startRelease, statusRelease, cancelPrestart, resultRelease, healthRelease, artifactRelease } from './releases.js';
 import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
+import { AUTO_ERROR_SCHEMA } from './contracts.js';
 
 // CEN03: v3 auto routeは全flag既定OFF。MCS_AUTO_ENABLEDがdevice面、
 // MCS_AUTO_ENROLLMENT_ENABLEDがconsent/enrollment面を開く。OFF時はroute非公開(404)。
@@ -47,6 +48,45 @@ function autoSigning(env) {
 const CONSENT_ROUTES = new Set(['/v3/mcs/releases/consent-preview', '/v3/mcs/releases/consent-confirm', '/v3/mcs/releases/consent-revoke']);
 const RECEIPT_ROUTES = new Set(['/v3/mcs/releases/status', '/v3/mcs/releases/cancel-prestart', '/v3/mcs/releases/result', '/v3/mcs/releases/health']);
 
+// 03_CONTRACTS: device routeのerror応答は mcs.release-error.v3 のclosed object。
+// 内部codeはdeviceへ出さず、spec §6の固定enumへ写像する。未定義codeはstatusで
+// 保守的に倒す(5xx=STORAGE_UNKNOWN、それ以外=CONTRACT_INVALID)。
+const DEVICE_ERROR_PREFIX = '/v3/mcs/releases/';
+const AUTO_ERROR_MAP = {
+  UNAUTHENTICATED: 'SIGNATURE_INVALID', SCOPE_DENIED: 'SCOPE_MISMATCH', ORIGIN_DENIED: 'SCOPE_MISMATCH',
+  INVALID_JSON: 'CONTRACT_INVALID', INVALID_FIELDS: 'CONTRACT_INVALID', CONTRACT_INVALID: 'CONTRACT_INVALID',
+  UNKNOWN_ROUTE: 'CONTRACT_INVALID', NOT_FOUND: 'CONTRACT_INVALID',
+  KEY_UNAVAILABLE: 'STORAGE_UNKNOWN', CONFIG_UNAVAILABLE: 'STORAGE_UNKNOWN', STORAGE_UNAVAILABLE: 'STORAGE_UNKNOWN',
+  MCS_AUTO_OBJECT_STORE_UNAVAILABLE: 'STORAGE_UNKNOWN', MCS_AUTO_SIGNING_UNAVAILABLE: 'STORAGE_UNKNOWN',
+  GRANT_MISSING: 'STORAGE_UNKNOWN', OFFER_INVALID: 'STORAGE_UNKNOWN',
+  ENROLLMENT_NOT_FOUND: 'CONSENT_REQUIRED', POLICY_NOT_FOUND: 'CONSENT_REQUIRED',
+  PROPOSAL_NOT_FOUND: 'CONSENT_REQUIRED', PREVIEW_NOT_FOUND: 'CONSENT_REQUIRED',
+  RELEASE_NOT_FOUND: 'PUBLICATION_UNVERIFIED', METADATA_NOT_FOUND: 'PUBLICATION_UNVERIFIED',
+  ARTIFACT_NOT_FOUND: 'OBJECT_INCOMPLETE', OPERATION_NOT_FOUND: 'CONTRACT_INVALID',
+  POLICY_HOLD: 'CONSENT_REQUIRED', ENROLLMENT_STATE: 'CONSENT_REQUIRED',
+  PREVIEW_EXPIRED: 'CONSENT_REQUIRED', RECEIPT_EXPIRED: 'CONSENT_REQUIRED',
+  PROFILE_MISMATCH: 'PROFILE_UNQUALIFIED', PROFILE_UNAVAILABLE: 'PROFILE_UNQUALIFIED', PROFILE_UNQUALIFIED: 'PROFILE_UNQUALIFIED',
+  CONSENT_MISMATCH: 'CONTRACT_INVALID', PREVIEW_MISMATCH: 'CONTRACT_INVALID', PROPOSAL_MISMATCH: 'CONTRACT_INVALID',
+  POLICY_STALE: 'CONTRACT_INVALID', BINDING_MISMATCH: 'CONTRACT_INVALID', PREFLIGHT_MISMATCH: 'CONTRACT_INVALID',
+  ATTEMPT_MISMATCH: 'CONTRACT_INVALID', OUTCOME_INCONSISTENT: 'CONTRACT_INVALID',
+  SELECT_CONFLICT: 'CONTRACT_INVALID', START_CONFLICT: 'CONTRACT_INVALID', RESULT_CONFLICT: 'CONTRACT_INVALID',
+  ABORT_CONFLICT: 'CONTRACT_INVALID', HEALTH_CONFLICT: 'CONTRACT_INVALID', HEALTH_STALE: 'CONTRACT_INVALID',
+  REPORT_SEQUENCE_CONFLICT: 'CONTRACT_INVALID', REVISION_CONFLICT: 'CONTRACT_INVALID',
+  PROPOSAL_CONFLICT: 'CONTRACT_INVALID', PREVIEW_CONFLICT: 'CONTRACT_INVALID',
+  CONFIRM_CONFLICT: 'CONTRACT_INVALID', REVOKE_CONFLICT: 'CONTRACT_INVALID',
+  ATTEMPT_CONSUMED: 'ATTEMPT_SPENT', ALREADY_STARTED: 'ATTEMPT_SPENT',
+  OPERATION_STATE: 'CONTRACT_INVALID', START_PENDING: 'PREPARE_BUSY',
+  ROLLOUT_NOT_FOUND: 'ROLLOUT_CONFLICT', WAVE_INACTIVE: 'ROLLOUT_CONFLICT', CANARY_SOAK: 'ROLLOUT_CONFLICT',
+  WINDOW_CLOSED: 'OUTSIDE_WINDOW', METADATA_TOO_LARGE: 'RESOURCE_LIMIT_HOLD',
+  ARTIFACT_MISMATCH: 'CONTRACT_INVALID', ARTIFACT_INVALID: 'OBJECT_INCOMPLETE',
+  ARTIFACT_INCOMPLETE: 'OBJECT_INCOMPLETE', ARTIFACT_MISSING: 'OBJECT_INCOMPLETE', ARTIFACT_CORRUPT: 'STORAGE_UNKNOWN',
+};
+function autoErrorBody(error) {
+  const status = error instanceof HttpError ? error.status : 503;
+  const mapped = error instanceof HttpError ? AUTO_ERROR_MAP[error.code] : undefined;
+  return { schema_version: AUTO_ERROR_SCHEMA, code: mapped ?? (status >= 500 ? 'STORAGE_UNKNOWN' : 'CONTRACT_INVALID'), retry_after_ms: 0 };
+}
+
 const DEVICE_ROUTES = {
   '/v3/mcs/releases/select': selectRelease,
   '/v3/mcs/releases/metadata': metadataRelease,
@@ -64,6 +104,8 @@ const DEVICE_ROUTES = {
 export function createAutoBroker(clock = () => Date.now(), { observer = createPlatformLogObserver() } = {}) {
   return { async fetch(request, env) {
     const id = crypto.randomUUID();
+    // boundary失敗時もdevice route判定できるようpathnameだけは安全に読む。
+    const deviceRoute = (() => { try { return new URL(request.url).pathname.startsWith(DEVICE_ERROR_PREFIX); } catch { return false; } })();
     try {
       const path = boundary(request, env, 'SUPPORT_HOST');
       if (!path.startsWith('/v3/mcs/')) throw new HttpError(404, 'NOT_FOUND');
@@ -93,6 +135,7 @@ export function createAutoBroker(clock = () => Date.now(), { observer = createPl
       return data instanceof Response ? data : contractResponse(200, data);
     } catch (error) {
       await reportPlatformFailure(observer, 'mcs-auto', error, env, clock());
+      if (deviceRoute) return contractResponse(error instanceof HttpError ? error.status : 503, autoErrorBody(error));
       return response(error instanceof HttpError ? error.status : 503,
         { code: error instanceof HttpError ? error.code : 'MCS_AUTO_UNAVAILABLE' }, id);
     }
