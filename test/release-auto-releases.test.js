@@ -723,3 +723,55 @@ test('select: tenant_canary_soak未経過の非canaryはCOHORT_WAIT、canary ver
   const offer2 = await offerOf(env2, sign);
   assert.equal(offer2.status, 'candidate'); assert.equal(offer2.reason, 'ELIGIBLE');
 });
+
+// AT127: 同一healthy reportを長時間(24h)後に再送しても、replay判定は
+// 鮮度検査より先に行われ、head.received_at/healthy_since/latest_sequenceを
+// 前進させず同一observation_sha256のackを再構成する。別bytesはHEALTH_CONFLICT、
+// 遅延sequenceはHEALTH_STALEで拒否される。
+test('AT127: 同一health reportの24時間後再送はheadを前進させず冪等ackを返す', async t => {
+  const { f, req, grant } = await startedOp(t);
+  const a = f.x.repo, s = S, au = auth(uuid()), n = NOW, sg = f.sign;
+  const headOf = () => f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_health_heads WHERE operation_id=?').get(req.operation_id);
+  await resultRelease(outcomeReq(req.operation_id, grant), { repo: a, s, auth: au, now: n, signing: sg });
+  const obs = healthObs(req.operation_id, grant, 7);
+  const env1 = await healthRelease(obs, { repo: a, s, auth: au, now: n, signing: sg });
+  const ack1 = await healthAckOf(env1, sg);
+  const head1 = headOf();
+  assert.equal(head1.received_at, NOW); assert.equal(head1.latest_sequence, 7);
+  // 24時間後に同一bytesを再送: replay経路でack再構成、head不変
+  const later = NOW + 86400000;
+  const env2 = await healthRelease(obs, { repo: a, s, auth: au, now: later, signing: sg });
+  const ack2 = await verifyAutoEnvelope(env2, { purpose: 'mcs-auto-health-ack-v3', pins: sg.pins, now: later, expected: { schema_version: 'mcs.health-ack.v3' } });
+  assert.equal(ack2.observation_sha256, ack1.observation_sha256);
+  const head2 = headOf();
+  assert.equal(head2.received_at, NOW);
+  assert.equal(head2.latest_sequence, 7);
+  assert.equal(head2.observed_at, head1.observed_at);
+  assert.equal(head2.revision, head1.revision);
+  assert.equal(head2.healthy_since, head1.healthy_since);
+  // 同sequence別bytesはHEALTH_CONFLICT、古いsequenceはHEALTH_STALE
+  const obsDiff = healthObs(req.operation_id, grant, 7, { status: 'degraded', reason_code: 'SERVICE_NOT_READY' });
+  await assert.rejects(() => healthRelease(obsDiff, { repo: a, s, auth: au, now: later, signing: sg }),
+    e => e.status === 409 && e.code === 'HEALTH_CONFLICT');
+  await assert.rejects(() => healthRelease(healthObs(req.operation_id, grant, 6), { repo: a, s, auth: au, now: later, signing: sg }),
+    e => e.status === 409 && e.code === 'HEALTH_STALE');
+});
+
+// AT106: max_parallel_devicesは全campaign共通の未解決数を数えるglobal cap。
+// 他tenantの未解決operationが上限へ達すると、自tenantに未解決が無くても
+// startReserveGuardのcount guardでstartが拒否される。
+test('AT106: 他tenantの未解決opでglobal cap到達時はstartを拒否する', async t => {
+  const f = await startFixture(t);
+  const ins = f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_operations(tenant_id,device_id,operation_id,product,trust_domain,
+    environment,stream_id,installation_id,realm_epoch,target_release_id,request_hash,phase,slot_held,
+    execution_revision,revision,created_at,updated_at)
+    VALUES(?, ?, ?, 'hermes-mcs','td','synthetic','st',?,'realm-1',?,?,?,?,1,1,?,?)`);
+  // max_parallel_devices=2: 別tenantの未解決opを2件seedしてcap到達
+  for (const [i, [ten, dev]] of [['tenant-b', 'dev-b1'], ['tenant-c', 'dev-c1']].entries()) {
+    ins.run(ten, dev, uuid(), 'inst-' + i, H, H, 'grant_issued', 1, NOW, NOW);
+  }
+  // self tenantには未解決op無し(per-tenant guardは通る)がglobal capで拒否
+  await assert.rejects(() => startRelease(f.startReq(), { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }),
+    e => e.status === 409);
+  assert.equal(f.x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_operations WHERE tenant_id='self'").get().c, 0);
+});
