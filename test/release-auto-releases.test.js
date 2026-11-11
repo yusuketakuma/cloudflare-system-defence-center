@@ -801,3 +801,27 @@ test('AT124: 進行中rolloutは束縛publicationを維持し新規publication�
   // assignmentはrollout経由で旧target_release_idに固定済み
   assert.equal(x.db.sqlite.prepare('SELECT target_release_id FROM mcs_rollout_assignments WHERE rollout_id=?').get(ROLLOUT_ID).target_release_id, releaseId);
 });
+
+// AT107: grant期限切れ+端末offlineでも、grant_issued以降のoperationは
+// durable tableに未解決のまま残り、timer経路ではslotを解放しない。
+// reconcileOrphanedStartsはsigning_reserved(pre-grant)のみ掃討する。
+// 復帰後のresult報告はoperationが未解決である限り受理される。
+test('AT107: grant期限切れofflineでもoperationは未解決のまま残り復帰報告を受理する', async t => {
+  const { f, req, grant } = await startedOp(t);
+  const a = f.x.repo, s = S, au = auth(uuid()), sg = f.sign;
+  const opOf = () => f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_operations WHERE operation_id=?').get(req.operation_id);
+  assert.equal(opOf().phase, 'grant_issued');
+  assert.equal(opOf().slot_held, 1);
+  const later = NOW + 7200000;
+  assert.ok(opOf().expires_at <= later);
+  // reconcilerはgrant_issuedを対象にしない(対象はsigning_reservedのみ)
+  assert.equal(await reconcileOrphanedStarts(a, 'self', later), 0);
+  const after = opOf();
+  assert.equal(after.phase, 'grant_issued');
+  assert.equal(after.slot_held, 1);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_tenant_slots').get().c, 1);
+  // offline復帰後のresult報告は未解決operationとして受理される
+  await resultRelease(outcomeReq(req.operation_id, grant), { repo: a, s, auth: au, now: later, signing: sg });
+  assert.equal(opOf().phase, 'verified');
+  assert.equal(opOf().slot_held, 0);
+});
