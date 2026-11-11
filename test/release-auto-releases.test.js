@@ -994,6 +994,66 @@ test('AT122 start: canary soak未経過の非canary startはCANARY_SOAKで拒否
   assert.equal((await grantOf(env, f.sign)).operation_id, reqP.operation_id);
 });
 
+// AT105 異tenant側: tenant slotは(tenant_id,environment)行のため、
+// selfのslot占有中でも別tenant deviceはglobal cap未満でstartを完了できる。
+test('AT105: 異tenant deviceはself slot占有中もglobal cap内でstartできる', async t => {
+  const TENANT_C = 'other', INSTALL_C = 'inst-c', DEVICE_C = uuid(), KEY_C = uuid(), ASG_C = uuid();
+  const f = await startFixture(t);
+  const reqA = f.startReq();
+  const envA = await startRelease(reqA, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  const grantA = await grantOf(envA, f.sign);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_tenant_slots').get().c, 1);
+
+  const SCOPE_C = { ...SCOPE, tenant: TENANT_C, installation: INSTALL_C, device_id: DEVICE_C };
+  const sC = { tenant: TENANT_C, installation: INSTALL_C, environment: ENV_NAME };
+  f.x.db.sqlite.prepare("INSERT INTO tenants VALUES('other')").run();
+  f.x.db.sqlite.prepare("INSERT INTO installations VALUES('other','inst-c','synthetic','Synthetic C')").run();
+  f.x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('other',?,'inst-c','synthetic','Synthetic-C','active',?)")
+    .run(DEVICE_C, NOW);
+  const ciphertextC = await encryptKey(f.x.env, { tenant: TENANT_C, environment: ENV_NAME }, DEVICE_C, KEY_C, KEY);
+  f.x.db.sqlite.prepare(`INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at,realm_epoch)
+    VALUES('other',?,?,1,'active',?,?,?,?,?)`).run(DEVICE_C, KEY_C, ciphertextC, f.x.env.KEK_ID, await digest(bytes(KEY)), NOW, REALM);
+  const authC = nonce => ({ device: DEVICE_C, key: KEY_C, epoch: 1,
+    credential: { ciphertext: ciphertextC, realm_epoch: REALM }, signedAt: NOW, nonce,
+    requestHash: H2, allowed: "d.state='active' AND c.status='active'" });
+  const consentIdC = uuid();
+  const consentC = validateAutoValue({
+    schema_version: 'mcs.standing-consent.v3', consent_id: consentIdC, scope: SCOPE_C, profile: PROFILE,
+    allowed_class: 'code-only-compatible', timezone: 'Asia/Tokyo',
+    windows: [{ weekday: 0, start_minute: 120, end_minute: 240 }],
+    max_prepare_seconds: 60, max_prepare_count_24h: 2, max_prepare_seconds_24h: 120,
+    local_consent_epoch: 1, policy_epoch: 1, central_policy_id: POLICY_ID, central_policy_sha256: H3,
+    confirmation_receipt_id: uuid(), confirmed_at: NOW - 1000, expires_at: NOW + 86400000,
+    enabled: true, early_adopter: false, rollout_policy_sha256: H3,
+  }, { definition: 'StandingConsent' });
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_enrollments(tenant_id,installation_id,device_id,realm_epoch,product,trust_domain,environment,stream_id,
+    consent_id,consent_sha256,consent_raw,profile_sha256,profile_raw,local_consent_epoch,central_policy_epoch,state,qualification_id,qualification_sha256,pilot_opt_in,enrollment_revision,expires_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1,1,'active',?,?,0,1,NULL,?)`)
+    .run(TENANT_C, INSTALL_C, DEVICE_C, REALM, 'hermes-mcs', TD, ENV_NAME, STREAM,
+      consentIdC, await hashAutoV3('standing-consent', consentC), canonicalAuto(consentC, { definition: 'StandingConsent' }),
+      PROFILE.profile_sha256, canonicalAuto(PROFILE, { definition: 'Profile' }), uuid(), H3, NOW);
+  const rolloutBindingC = { ...f.rolloutBinding, assignment_id: ASG_C };
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_rollout_assignments(assignment_id,rollout_id,tenant_id,installation_id,device_id,
+    product,trust_domain,environment,stream_id,target_release_id,profile_sha256,assigned_stage,wave_index,cohort_sha256,
+    rollout_policy_sha256,allocation_epoch,assigned_at,start_by,status,current_operation_id)
+    VALUES(?,?,?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(ASG_C, ROLLOUT_ID, TENANT_C, INSTALL_C, DEVICE_C, TD, ENV_NAME, STREAM, f.releaseId, PROFILE.profile_sha256,
+      'self', 1, H3, f.x.policySha, 1, NOW, null, 'assigned', null);
+
+  // selfのslot占有中でもtenant別slot行のためCのstartは成功する(global cap 2未満)
+  const preflightC = { ...f.preflight, rollout: rolloutBindingC };
+  const reqC = { ...f.startReq(), request_id: uuid(), operation_id: uuid(), scope: SCOPE_C,
+    consent_id: consentIdC, preflight: preflightC,
+    preflight_sha256: await hashAutoV3('prepared-public', preflightC),
+    attempt_key: await hashAutoV3('automatic-attempt', { scope: SCOPE_C, source_target_commit: f.release.source_commit,
+      profile_sha256: PROFILE.profile_sha256, config_contract_sha256: H2, data_contract_sha256: H3 }),
+    rollout: rolloutBindingC };
+  const repoC = new AutoRepository(f.x.db, () => NOW, { tenant: TENANT_C });
+  const envC = await startRelease(reqC, { repo: repoC, s: sC, auth: authC(uuid()), now: NOW, signing: f.sign });
+  assert.equal((await grantOf(envC, f.sign)).operation_id, reqC.operation_id);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_tenant_slots').get().c, 2);
+});
+
 // AT127: 同一healthy reportを長時間(24h)後に再送しても、replay判定は
 // 鮮度検査より先に行われ、head.received_at/healthy_since/latest_sequenceを
 // 前進させず同一observation_sha256のackを再構成する。別bytesはHEALTH_CONFLICT、
