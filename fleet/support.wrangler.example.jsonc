@@ -15,6 +15,15 @@
     "RELEASE_TRUST_ANCHORS": "[]",
     "RELEASE_APPLY_ENABLED": "false",
     "RELEASE_APPLY_POLICY": "{\"schema_version\":\"sdc.release.apply-policy.v1\",\"policy_revision\":1,\"owners\":[],\"device_registrations\":[]}",
+    // v3 auto-update/staged rollout: 全flag既定OFF。面別に有効化する。
+    // MCS_AUTO_ENABLED=device release面、MCS_AUTO_ENROLLMENT_ENABLED=consent/enrollment面、
+    // MCS_ROLLOUT_ENABLED=rollout/policy管理面、MCS_PUBLICATION_ENABLED=publisher面。
+    // receipt系(status/cancel-prestart/result/health)はAUTO OFF後も発行済みoperationの
+    // 限定認証で受領を続ける。RELEASE_APPLY_ENABLEDでは代替しない。
+    "MCS_AUTO_ENABLED": "false",
+    "MCS_AUTO_ENROLLMENT_ENABLED": "false",
+    "MCS_ROLLOUT_ENABLED": "false",
+    "MCS_PUBLICATION_ENABLED": "false",
     "KEK_ID": "unconfigured"
   }
   // Add only the approved primary FLEET_DB binding and exact fixed-host route.
@@ -27,5 +36,12 @@
   // RELEASE_APPLY_PINNED_KEYS; it is an operation-authorization key, never the release or root signing secret.
   // RELEASE_APPLY_POLICY, the public pins, kid, AUDIENCE, SUPPORT_HOST, CONSOLE_HOST and REALM_EPOCH must equal the Console's
   // values: the apply authority hash binds them all.
+  // v3 auto needs Worker Secrets MCS_AUTO_PRIVATE_KEY and vars MCS_AUTO_SIGNING_KID plus public
+  // MCS_AUTO_PINNED_KEYS (JSON SPKI pins for every accepted purpose). Missing material fails closed.
+  // MCS_PUBLICATION_ENABLED additionally needs MCS_PUBLISHER_REPOSITORY_ID/OWNER_ID/OIDC_AUDIENCE,
+  // MCS_PUBLISHER_WORKFLOW_CLOSURE_SHA256, MCS_PUBLISHER_WORKFLOW_MAP (approved workflow_sha→closure
+  // digest JSON) and MCS_PUBLISHER_STREAM ({product,trust_domain,environment,stream_id} JSON),
+  // plus an R2 binding named MCS_AUTO_OBJECT_STORE for chunk bytes. finalize additionally needs
+  // MCS_PUBLISHER_RELEASE_POLICY; acceptance/attestation resolvers are not wired (503 fail-closed).
   // No release/root keys, WAF tokens, R2 bucket, Queue or medical DB bindings.
 }
