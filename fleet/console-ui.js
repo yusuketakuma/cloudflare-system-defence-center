@@ -80,7 +80,7 @@ article{border-top:1px solid var(--line-2);padding-top:.5rem}
 
 const NAV=[
   ['状態監視',[['/','概要','overview'],['/devices','端末一覧','devices']]],
-  ['登録と配布',[['/enrollments','端末登録','enrollments'],['/provisioning','初回設定の配布','provisioning']]],
+  ['登録と配布',[['/enrollments','端末登録','enrollments'],['/provisioning','初回設定の配布','provisioning'],['/rollouts','段階配信','rollouts','rollout']]],
   ['支援',[['/support','サポート案件','support','support'],['/web/observations','Web認証・権限の観測','web','web']]],
   ['記録',[['/audit','監査','audit']]],
 ];
