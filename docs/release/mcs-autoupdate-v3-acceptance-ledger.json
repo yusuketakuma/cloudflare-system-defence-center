@@ -2575,7 +2575,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/rollout.js"
    ],
@@ -2583,10 +2583,11 @@
     "test/release-auto-rollout.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "53e7992b17232195b5d14729b74f0bdb5acbade4"
    ],
    "evidence": "csdc: node --test test/release-auto-rollout.test.js",
-   "notes": "N=0はcohort未sealのdraftとしてcreate受理しcustomer_total=0を返す。self stageはactivate_selfで開始可能。顧客配信completedを偽装しない表示はConsole counters依存で、N=0完了表示の明示試験なし"
+   "notes": "N=0ではactivate_selfでactive@selfになるがcohortはsealされずadvance評価はUNSEALED_COHORTで拒否。customer stageへ進めずstatus=completedにも到達せず、assignment/waveは0件。cancelで終了可能。customer_total=0の表示はself検証のみを意味し顧客配信完了を偽装しない。実機Console表示の目視確認は未実施。"
   },
   {
    "id": "AT116",
@@ -2602,7 +2603,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/rollout.js"
    ],
@@ -2610,10 +2611,11 @@
     "test/release-auto-rollout.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "53e7992b17232195b5d14729b74f0bdb5acbade4"
    ],
    "evidence": "csdc: node --test test/release-auto-rollout.test.js",
-   "notes": "freezeでcohort seal後はplanStageTargetsがmcs_rollout_tenants/devices凍結行のみを参照し、新規enrollmentはassignmentへ載らない構造的除外。freeze後のtenant/device/profile登録がcohortへ混入しないことの明示試験なし"
+   "notes": "freeze seal後に新tenant・既存tenantへの新device・別profile enrollmentを登録してもplanStageTargetsはmcs_rollout_tenants/devices凍結行のみを返しlive registryの増加を反映しない。seal後のcohort再計算経路は存在しない。"
   },
   {
    "id": "AT117",
@@ -2629,7 +2631,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/rollout.js"
    ],
@@ -2637,10 +2639,11 @@
     "test/release-auto-rollout.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "53e7992b17232195b5d14729b74f0bdb5acbade4"
    ],
    "evidence": "csdc: node --test test/release-auto-rollout.test.js",
-   "notes": "freezeのtenant/device INSERT+seal UPDATEは単一commitで原子的。crash後retryはcohort_sealed=0から再planし同一enrollment集合なら決定的。freeze途中停止・rank再計算時の元registry変化を対象にした故障注入試験なし"
+   "notes": "freezeはtenant/device INSERT+seal UPDATEの単一commitで原子的。beforeBatch注入でcommit失敗させると部分行・seal・shaは残らず、retryは同一enrollment集合から決定的に同一cohortを確定。seal後のregistry失効+新規登録でも凍結行とplanStageTargetsは不変、seal済みへの再freezeはSTATE_CONFLICTで拒否。"
   },
   {
    "id": "AT118",
@@ -2656,7 +2659,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/rollout.js"
    ],
@@ -2664,10 +2667,11 @@
     "test/release-auto-rollout.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "53e7992b17232195b5d14729b74f0bdb5acbade4"
    ],
    "evidence": "csdc: node --test test/release-auto-rollout.test.js",
-   "notes": "stageEvaluationがPROFILE_COVERAGE blockerを実装: verified operationが当該stage割当の全profile_sha256を網羅しないと昇格拒否。pilotが全runtime profileを覆わない場合の個別明示試験なし"
+   "notes": "stageEvaluationがPROFILE_COVERAGE blockerを実装: verified operationが当該stage割当の全profile_sha256を網羅しないと昇格拒否。pilotが2 profileを含み片方のみ検証済みの構成でPROFILE_COVERAGEが立ち昇格が拒否されることを明示試験で確認。"
   },
   {
    "id": "AT119",
@@ -3098,7 +3102,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/rollout.js"
    ],
@@ -3106,10 +3110,11 @@
     "test/release-auto-rollout.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "53e7992b17232195b5d14729b74f0bdb5acbade4"
    ],
    "evidence": "csdc: node --test test/release-auto-rollout.test.js",
-   "notes": "exclude_unstartedがassigned→deferred_no_grant化しin_progress/grant済みは拒否。deferredはverified件数へ算入されない構造でskipを成功数に数えない。全割当除外+成功sample0での昇格拒否明示試験なし"
+   "notes": "min_new_verified>=1のpolicyでassignmentをexclude_unstarted(deferred_no_grant)するとverified件数へ算入されずNO_NEW_SUCCESS blockerが残り昇格拒否。skipを成功数に数えないことを明示試験で確認。"
   },
   {
    "id": "AT135",
@@ -3276,7 +3281,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/artifact-store.js"
    ],
@@ -3284,10 +3289,11 @@
     "test/release-auto-artifact.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "53e7992b17232195b5d14729b74f0bdb5acbade4"
    ],
    "evidence": "csdc: node --test test/release-auto-artifact.test.js",
-   "notes": "chunk PUT→R2書込み→D1 CASの順序でorphan objectを許容しD1 guardなしに採用しない。put成功後commit失敗・逆側停止の故障注入試験は未完(既存partialを維持しcommits更新)"
+   "notes": "chunk PUTはstore.put(object store)→D1 guard付きCASの順。failSQLでD1 UPDATEを失敗させるとorphan bytesはstoreに残るがuploaded=0のまま、verifyObjectはCHUNKS_INCOMPLETEで拒否しorphanを採用しない。retryは同一keyへ同一bytesを再putし冪等に収束。逆方向(store.put失敗時はcommit未到達でD1不変)は呼出順序で構造的に担保。実R2障害注入は未実施。"
   },
   {
    "id": "AT142",
@@ -3382,18 +3388,19 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/repository.js"
    ],
    "tests": [
-    "test/release-auto-repository.test.js"
+    "test/release-auto-rollout.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "53e7992b17232195b5d14729b74f0bdb5acbade4"
    ],
-   "evidence": "csdc: node --test test/release-auto-repository.test.js",
-   "notes": "D1 batch原子性はplatform保証。batch途中SQL制約違反でslot/receipt片側だけ成功を作らない構造はcommit guard設計で担保。途中SQL unique制約エラーの全体rollback明示試験は未完(既存partialを維持しcommits更新)"
+   "evidence": "csdc: node --test test/release-auto-rollout.test.js",
+   "notes": "action commit(batch)の最終INSERTをfailSQLで失敗させると先行するrollout UPDATE・health evidence INSERTも含め全体がROLLBACKされ、status/revision/health_revision・action行・evidence行が一切残らない。failSQL解除後のretryは永続済みpreview hashで受理される。実D1のplatform原子性は設計前提(試験はsqlite batchのROLLBACKを検証)。"
   },
   {
    "id": "AT146",
