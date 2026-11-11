@@ -22,6 +22,7 @@ const INSTALL = 'inst-a';
 const DEVICE = uuid();
 const TENANT_A = 'tenant-a';
 const PROFILE = { profile_id: 'auto-mini', profile_sha256: H, runtime_mode: 'standalone', os: 'macos', cpu: 'arm64', python: [3, 14], control_closure_sha256: 'b'.repeat(64) };
+const PROFILE2 = { ...PROFILE, profile_id: 'auto-mini-2', profile_sha256: '9'.repeat(64) };
 const ENV = { REALM_EPOCH: REALM, MCS_AUTO_RANKING_KEY_ID: 'rank-key-1', MCS_AUTO_RANKING_KEY: btoa('k'.repeat(32)) };
 const admin = { issuer: 'https://synthetic.cloudflareaccess.com', subject: 'tenant-admin-1', expiresAt: NOW + 60000, csrfExpiresAt: NOW + 60000 };
 const STAGES = ['self', 'pilot', 'pct10', 'pct50', 'general']
@@ -87,7 +88,7 @@ function consentRaw(scope, { enabled = true, early = false } = {}) {
   });
 }
 
-function seedEnrollment(x, { tenant = TENANT_A, device = DEVICE, pilot = 0, consent = null, state = 'active', expires = null, qual = true } = {}) {
+function seedEnrollment(x, { tenant = TENANT_A, device = DEVICE, pilot = 0, consent = null, state = 'active', expires = null, qual = true, profile = PROFILE } = {}) {
   const scope = { product: 'hermes-mcs', tenant, installation: INSTALL, device_id: device, realm_epoch: REALM, environment: ENV_NAME, stream_id: STREAM };
   const raw = consent ?? consentRaw(scope);
   const consentId = JSON.parse(raw).consent_id;
@@ -95,7 +96,7 @@ function seedEnrollment(x, { tenant = TENANT_A, device = DEVICE, pilot = 0, cons
     consent_id,consent_sha256,consent_raw,profile_sha256,profile_raw,local_consent_epoch,central_policy_epoch,state,qualification_id,qualification_sha256,pilot_opt_in,enrollment_revision,expires_at,updated_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1,1,?,?,?,?,?,?,?)`)
     .run(tenant, INSTALL, device, REALM, 'hermes-mcs', TD, ENV_NAME, STREAM,
-      consentId, H, raw, PROFILE.profile_sha256, canonicalAuto(PROFILE, { definition: 'Profile' }),
+      consentId, H, raw, profile.profile_sha256, canonicalAuto(profile, { definition: 'Profile' }),
       state, qual ? uuid() : null, qual ? H : null, pilot, 1, expires, NOW);
 }
 
@@ -297,6 +298,37 @@ test('pilotMinimumException: p>ceil(N/10)のときのみ例外情報を返す', 
   }
 });
 
+// AT116: cohort seal後の新規enrollment/profile登録は凍結行へ混入しない。
+// planStageTargetsはmcs_rollout_tenants/devicesの凍結行のみを読み、
+// mcs_auto_enrollmentsの事後登録を参照しない構造を明示試験する。
+test('freeze後の新規tenant/device/profile登録はcohort対象へ混入しない', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  seedEnrollment(x, { pilot: 1 });
+  seedEnrollment(x, { tenant: 'tenant-b', device: uuid(), pilot: 0 });
+  await createRollout(createReq({ pilot_tenants: [TENANT_A], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const rolloutId = x.db.sqlite.prepare('SELECT rollout_id FROM mcs_rollouts').get().rollout_id;
+  const before = await planStageTargets(x.repo, rolloutId, 'general');
+  assert.equal(before.tenants.length, 2);
+  const beforeDevices = before.devices.map(d => `${d.tenant_id}/${d.device_id}`).sort();
+  // freeze後の新規登録: 新tenant・既存tenantの新device・別profile_sha256のenrollment
+  seedEnrollment(x, { tenant: 'tenant-c', device: uuid(), pilot: 0 });
+  seedEnrollment(x, { tenant: 'tenant-b', device: uuid(), pilot: 0 });
+  const scope = { product: 'hermes-mcs', tenant: 'tenant-d', installation: INSTALL, device_id: uuid(), realm_epoch: REALM, environment: ENV_NAME, stream_id: STREAM };
+  const raw = consentRaw(scope);
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_enrollments(tenant_id,installation_id,device_id,realm_epoch,product,trust_domain,environment,stream_id,
+    consent_id,consent_sha256,consent_raw,profile_sha256,profile_raw,local_consent_epoch,central_policy_epoch,state,qualification_id,qualification_sha256,pilot_opt_in,enrollment_revision,expires_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1,1,?,?,?,?,?,?,?)`)
+    .run('tenant-d', INSTALL, scope.device_id, REALM, 'hermes-mcs', TD, ENV_NAME, STREAM,
+      JSON.parse(raw).consent_id, H, raw, '9'.repeat(64), '{}', 'active', uuid(), H, 0, 1, null, NOW);
+  const after = await planStageTargets(x.repo, rolloutId, 'general');
+  assert.deepEqual(after.tenants.map(t => t.tenant_id).sort(), before.tenants.map(t => t.tenant_id).sort());
+  assert.deepEqual(after.devices.map(d => `${d.tenant_id}/${d.device_id}`).sort(), beforeDevices);
+  // registry自体は増えている(登録は受理される)がcohort凍結集合は不変
+  assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_enrollments WHERE state='active'").get().c, 5);
+});
+
 test('freeze: ranking key不一致は503でfail-closed', async t => {
   const x = setup(t);
   const { sha } = await seedPolicy(x);
@@ -308,7 +340,7 @@ test('freeze: ranking key不一致は503でfail-closed', async t => {
 });
 
 // ---- C7: admin read/preview/action ----
-import { readRollouts, previewRollout, rolloutAction } from '../fleet/releases/auto/rollout.js';
+import { readRollouts, previewRollout, rolloutAction, activePolicy, stageEvaluation } from '../fleet/releases/auto/rollout.js';
 
 function previewReq(rolloutId, action, over = {}) {
   return { schema_version: 'mcs.rollout-preview-request.v3', request_id: uuid(), request_nonce: H,
@@ -573,4 +605,182 @@ test('ROL07 auto-pause: pre-start失敗とfresh healthはpauseしない', async 
     .run(TENANT_A, DEVICE, opId, 1, 'c'.repeat(64), 'boot', 1, NOW - 1000, NOW - 1000, NOW - 50000, 'healthy');
   assert.equal(await detectRolloutAutoPause(x.repo, TENANT, NOW), 0);
   assert.equal(rolloutRowOf(x).status, 'active');
+});
+
+// AT118: pilot stageの割当が複数profileを含むのにverified operationが
+// 一部profileしか覆わない場合、stageEvaluationがPROFILE_COVERAGEを返し
+// advanceを拒否する。全profile被覆後はblockerが解消することも確認する。
+test('AT118: pilotが全profileを覆わない場合PROFILE_COVERAGEで昇格拒否', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  seedEnrollment(x, { pilot: 1 });
+  seedEnrollment(x, { tenant: 'tenant-b', device: uuid(), pilot: 1, profile: PROFILE2 });
+  await createRollout(createReq({ pilot_tenants: [TENANT_A, 'tenant-b'], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const advance = async () => {
+    const r = rolloutRowOf(x);
+    const pv = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+    await rolloutAction(actionReq('advance', r, { preview_sha256: pv.evaluation_sha256, target_stage: r.status === 'awaiting_approval' ? 'pilot' : null }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  };
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await advance(); await advance();
+  assert.equal(rolloutRowOf(x).current_stage, 'pilot');
+  const asg = x.db.sqlite.prepare(`SELECT * FROM mcs_rollout_assignments WHERE rollout_id=? AND assigned_stage='pilot'`).all(ROLLOUT_ID);
+  assert.equal(asg.length, 2);
+  assert.deepEqual(new Set(asg.map(a => a.profile_sha256)), new Set([H, '9'.repeat(64)]));
+  const verifyOp = (a, opId) => {
+    x.db.sqlite.prepare(`INSERT INTO mcs_auto_operations(tenant_id,device_id,operation_id,product,trust_domain,environment,stream_id,
+      installation_id,realm_epoch,assignment_id,rollout_id,assigned_stage,target_release_id,request_hash,phase,slot_held,execution_revision,revision,created_at,updated_at)
+      VALUES(?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,?,?,'verified',0,1,1,?,?)`)
+      .run(a.tenant_id, a.device_id, opId, TD, ENV_NAME, STREAM, a.installation_id, REALM,
+        a.assignment_id, ROLLOUT_ID, 'pilot', 'a'.repeat(64), 'b'.repeat(64), NOW, NOW);
+    x.db.sqlite.prepare(`INSERT INTO mcs_auto_health_heads(tenant_id,device_id,operation_id,latest_sequence,observation_sha256,boot_id,runtime_generation,observed_at,received_at,healthy_since,status,revision)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,1)`)
+      .run(a.tenant_id, a.device_id, opId, 1, 'c'.repeat(64), 'boot', 1, NOW - 1000, NOW - 1000, NOW - 3700000, 'healthy');
+  };
+  const covered = asg.find(a => a.profile_sha256 === H);
+  verifyOp(covered, uuid());
+  const { policy } = await activePolicy(x.repo, rolloutRowOf(x), NOW);
+  const ev = await stageEvaluation(x.repo, rolloutRowOf(x), policy, NOW);
+  assert.ok(ev.blockers.includes('PROFILE_COVERAGE'), JSON.stringify(ev.blockers));
+  const r1 = rolloutRowOf(x);
+  const pv1 = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await assert.rejects(() => rolloutAction(actionReq('advance', r1, { preview_sha256: pv1.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /STAGE_NOT_READY/);
+  // 残profileもverified+healthyにするとblocker解消
+  verifyOp(asg.find(a => a.profile_sha256 !== H), uuid());
+  const ev2 = await stageEvaluation(x.repo, rolloutRowOf(x), policy, NOW);
+  assert.ok(!ev2.blockers.includes('PROFILE_COVERAGE'), JSON.stringify(ev2.blockers));
+});
+
+// AT134: stage ruleの最低成功数を満たさない昇格拒否。pilotの全割当を
+// 未START除外すると成功sample=0となり、min_new_verified>=1のpolicyでは
+// NO_NEW_SUCCESS blockerでadvanceが拒否される。skipを成功数に数えない。
+test('AT134: 全割当を未START除外すると成功sample0で昇格拒否', async t => {
+  const x = setup(t);
+  const stages = STAGES.map(s => s.stage === 'pilot' ? { ...s, min_new_verified: 1 } : s);
+  const { sha } = await seedPolicy(x, { stages });
+  seedPublication(x); seedArtifact(x);
+  seedEnrollment(x, { pilot: 1 });
+  seedEnrollment(x, { tenant: 'tenant-b', device: uuid(), pilot: 0 });
+  await createRollout(createReq({ pilot_tenants: [TENANT_A], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const advance = async () => {
+    const r = rolloutRowOf(x);
+    const pv = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+    await rolloutAction(actionReq('advance', r, { preview_sha256: pv.evaluation_sha256, target_stage: r.status === 'awaiting_approval' ? 'pilot' : null }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  };
+  await advance(); await advance();
+  assert.equal(rolloutRowOf(x).current_stage, 'pilot');
+  const asgs = x.db.sqlite.prepare(`SELECT assignment_id FROM mcs_rollout_assignments WHERE rollout_id=? AND assigned_stage='pilot' AND status='assigned'`).all(ROLLOUT_ID);
+  assert.equal(asgs.length, 1);
+  const rE = rolloutRowOf(x);
+  const pvE = await previewRollout(previewReq(ROLLOUT_ID, 'exclude_unstarted', { assignment_ids: asgs.map(a => a.assignment_id) }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('exclude_unstarted', rE, { preview_sha256: pvE.evaluation_sha256,
+    assignment_ids: asgs.map(a => a.assignment_id), reason_code: 'OFFLINE_BEFORE_GRANT' }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(x.db.sqlite.prepare(`SELECT COUNT(*) c FROM mcs_rollout_assignments WHERE rollout_id=? AND status='deferred_no_grant'`).get(ROLLOUT_ID).c, 1);
+  const { policy } = await activePolicy(x.repo, rolloutRowOf(x), NOW);
+  const ev = await stageEvaluation(x.repo, rolloutRowOf(x), policy, NOW);
+  assert.ok(ev.blockers.includes('NO_NEW_SUCCESS'), JSON.stringify(ev.blockers));
+  assert.equal(ev.verified, 0);
+  const r1 = rolloutRowOf(x);
+  const pv1 = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await assert.rejects(() => rolloutAction(actionReq('advance', r1, { preview_sha256: pv1.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /STAGE_NOT_READY/);
+});
+
+// AT115: 顧客N=0ではself受入のみ可能。cohortはsealされずadvanceは
+// UNSEALED_COHORTで拒否され、customer stageにもcompletedにも到達しない。
+// customer_total=0の表示はself検証のみを意味し顧客配信完了を偽装しない。
+test('AT115: N=0はself受入のみで顧客stageへ進めずcompletedを偽装しない', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  const receipt = await createRollout(createReq({ sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(receipt.counters.customer_total, 0);
+  assert.equal(receipt.cohort_sha256, null);
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const act = await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(act.status, 'active');
+  const mid = rolloutRowOf(x);
+  assert.equal(mid.current_stage, 'self');
+  assert.equal(mid.cohort_sealed, 0);
+  assert.equal(mid.status, 'active');
+  // advance評価はUNSEALED_COHORTを含み拒否 — 顧客stageへ進めない
+  const r1 = rolloutRowOf(x);
+  const pv1 = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const ev = await stageEvaluation(x.repo, rolloutRowOf(x), (await activePolicy(x.repo, rolloutRowOf(x), NOW)).policy, NOW);
+  assert.ok(ev.blockers.includes('UNSEALED_COHORT'));
+  await assert.rejects(() => rolloutAction(actionReq('advance', r1, { preview_sha256: pv1.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /STAGE_NOT_READY/);
+  assert.notEqual(rolloutRowOf(x).status, 'completed');
+  assert.notEqual(rolloutRowOf(x).current_stage, 'pilot');
+  // customer向けassignment/waveは一切発行されない
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_rollout_assignments WHERE rollout_id=?').get(ROLLOUT_ID).c, 0);
+  // cancelで終了可能(顧客配信完了の偽装経路は存在しない)
+  const r2 = rolloutRowOf(x);
+  const pv2 = await previewRollout(previewReq(ROLLOUT_ID, 'cancel'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('cancel', r2, { preview_sha256: pv2.evaluation_sha256, reason_code: 'ROLLOUT_CANCELLED' }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(rolloutRowOf(x).status, 'cancelled');
+});
+
+// AT117: freezeはtenant/device INSERT+seal UPDATEの単一commitで原子的。
+// commit失敗(途中crash相当)は部分行を残さず、cohort_sealed=0のまま
+// retryが同じ凍結行集合から決定的に再計算する。変更registryから
+// 同IDへ作り直す経路は存在しない(seal済みはSTATE_CONFLICTで拒否)。
+test('AT117: freeze commit失敗は部分状態を残さずretryで収束する', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  const rid = uuid();
+  await createRollout(createReq({ sha, rollout_id: rid }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  seedEnrollment(x, { pilot: 1 });
+  // 1回目のfreeze commitを注入失敗させる(beforeBatchは一回限り)
+  x.db.beforeBatch = async () => { throw new Error('injected commit failure'); };
+  await assert.rejects(() => freezeRolloutCohort({ rollout_id: rid }, { repo: x.repo, s: S, admin, now: NOW, env: ENV }));
+  // 部分状態なし: sealもtenant/device行も残らない
+  const r = x.db.sqlite.prepare('SELECT cohort_sealed,cohort_sha256,cohort_size FROM mcs_rollouts WHERE rollout_id=?').get(rid);
+  assert.equal(r.cohort_sealed, 0); assert.equal(r.cohort_sha256, null); assert.equal(r.cohort_size, 0);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_rollout_tenants WHERE rollout_id=?').get(rid).c, 0);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_rollout_devices WHERE rollout_id=?').get(rid).c, 0);
+  // retry: registryは不変なので同一cohortが決定的に確定する
+  const view = await freezeRolloutCohort({ rollout_id: rid }, { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.match(view.cohort_sha256, /^[0-9a-f]{64}$/);
+  assert.equal(view.counters.customer_total, 1);
+  // seal後のregistry変更(失効+新規)は凍結行へ反映されない
+  x.db.sqlite.prepare("UPDATE mcs_auto_enrollments SET state='revoked' WHERE tenant_id=?").run(TENANT_A);
+  seedEnrollment(x, { tenant: 'tenant-b', device: uuid(), pilot: 0 });
+  const frozen = x.db.sqlite.prepare('SELECT tenant_id,pilot FROM mcs_rollout_tenants WHERE rollout_id=? ORDER BY rank').all(rid);
+  assert.deepEqual(frozen.map(t => t.tenant_id), [TENANT_A]);
+  const plan = await planStageTargets(x.repo, rid, 'general');
+  assert.deepEqual(plan.tenants.map(t => t.tenant_id), [TENANT_A]);
+  // seal済みへの再freezeは拒否(同IDを変更registryから作り直さない)
+  await assert.rejects(() => freezeRolloutCohort({ rollout_id: rid }, { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /STATE_CONFLICT/);
+});
+
+// AT145: action commit(batch)の途中SQL失敗は全体をrollbackし、
+// rollout UPDATE・evidence INSERT・action receiptの片側だけ成功を残さない。
+// failSQL注入で最終INSERTを失敗させ、先行writeも巻き戻ることを確認する。
+test('AT145: action commit途中のSQL失敗はbatch全体をrollbackする', async t => {
+  const x = await sealedRollout(t);
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const r1 = rolloutRowOf(x);
+  const pv1 = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const actionsBefore = x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_rollout_actions WHERE rollout_id=?').get(ROLLOUT_ID).c;
+  x.db.failSQL = /INSERT INTO mcs_rollout_actions/;
+  await assert.rejects(() => rolloutAction(actionReq('advance', r1, { preview_sha256: pv1.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /SYNTHETIC_DB_FAILURE/);
+  const after = rolloutRowOf(x);
+  assert.equal(after.status, 'active');
+  assert.equal(after.revision, r1.revision);
+  assert.equal(after.health_revision, r1.health_revision);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_rollout_actions WHERE rollout_id=?').get(ROLLOUT_ID).c, actionsBefore);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_rollout_health_evidence WHERE rollout_id=?').get(ROLLOUT_ID).c, 0);
+  // failSQL解除後のretryは同じpreview hashで受理される(previewは永続済み)
+  const r2 = rolloutRowOf(x);
+  await rolloutAction(actionReq('advance', r2, { preview_sha256: pv1.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.equal(rolloutRowOf(x).status, 'awaiting_approval');
 });

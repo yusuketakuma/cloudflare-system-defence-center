@@ -116,3 +116,36 @@ test('artifact negatives: fencing不一致・chunk hash/size不一致・未uploa
     { repo: x.repo, store: x.store, now: NOW });
   assert.equal(v.state, 'ready');
 });
+
+// AT141: chunk PUTはobject store書込み→D1 guard付きCASの順。
+// store.put成功後にD1 commitが失敗してもorphan objectが残るだけで、
+// uploaded=0のままなのでverifyはCHUNKS_INCOMPLETEで拒否し採用しない。
+// retryは同一keyへ同一bytesを書き直して冪等に収束する。
+test('AT141: chunk PUT後のD1 commit失敗はorphanを残すが採用せずretryで収束', async t => {
+  const x = setup(t);
+  const payload = crypto.getRandomValues(new Uint8Array(4096));
+  const { request, chunkBytes, objSha } = await manifestFor(payload);
+  const m = await registerObjectManifest(request, { repo: x.repo, now: NOW });
+  const args = { publicationId: PUB, objectSha256: objSha, index: 0, manifestSha256: m.manifest_sha256, fencingToken: 7, requestId: uuid() };
+  // object store書込み後のD1 CASを失敗させる
+  x.db.failSQL = /UPDATE mcs_auto_chunks SET uploaded=1/;
+  await assert.rejects(() => putObjectChunk(args, chunkBytes, { repo: x.repo, store: x.store, now: NOW }), /SYNTHETIC_DB_FAILURE/);
+  // orphan: storeにはbytesがあるがD1側はuploaded=0
+  assert.equal(x.store.data.size, 1);
+  assert.equal(x.db.sqlite.prepare('SELECT uploaded FROM mcs_auto_chunks').get().uploaded, 0);
+  // verifyはD1行だけを見るためorphanを採用せず拒否
+  await assert.rejects(() => verifyObject(
+    { schema_version: 'mcs.object-verify-request.v3', request_id: uuid(), publication_id: PUB,
+      expected_revision: 3, fencing_token: 7, manifest_sha256: m.manifest_sha256 },
+    { repo: x.repo, store: x.store, now: NOW }), /CHUNKS_INCOMPLETE/);
+  // retry: 同一keyへ同一bytesを再putしD1 CASが成功する
+  const put2 = await putObjectChunk(args, chunkBytes, { repo: x.repo, store: x.store, now: NOW });
+  assert.equal(put2.state, 'chunks_incomplete');
+  assert.equal(x.store.data.size, 1);
+  assert.equal(x.db.sqlite.prepare('SELECT uploaded FROM mcs_auto_chunks').get().uploaded, 1);
+  const v = await verifyObject(
+    { schema_version: 'mcs.object-verify-request.v3', request_id: uuid(), publication_id: PUB,
+      expected_revision: 3, fencing_token: 7, manifest_sha256: m.manifest_sha256 },
+    { repo: x.repo, store: x.store, now: NOW });
+  assert.equal(v.state, 'ready');
+});
