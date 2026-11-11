@@ -339,6 +339,12 @@ test('AT111: credential正規rotation後の同一結果bytes再送はdedupe rece
   assert.equal(oldRes.status, 401);
   const oldStatus = await f.broker.fetch(await fleetRequest('/v3/mcs/releases/status', statusReq(startBody.operation_id, 'verified', outcome.report_id), IDENT, { now: NOW, host: 'support.invalid' }), f.env);
   assert.equal(oldStatus.status, 401);
+
+  // AT125: rotation後の再pollは現行credentialで受理され、保存済みassignment snapshotは不変
+  const assignsBefore = f.db.sqlite.prepare('SELECT assignment_id,assigned_stage,wave_index,allocation_epoch,status,target_release_id FROM mcs_rollout_assignments ORDER BY assignment_id').all();
+  const sel3 = await f.broker.fetch(await fleetRequest('/v3/mcs/releases/select', selectReq(f), rotated, { now: NOW, host: 'support.invalid', key: KEY2 }), f.env);
+  assert.equal(sel3.status, 200);
+  assert.deepEqual(f.db.sqlite.prepare('SELECT assignment_id,assigned_stage,wave_index,allocation_epoch,status,target_release_id FROM mcs_rollout_assignments ORDER BY assignment_id').all(), assignsBefore);
 });
 
 test('I2: 未登録device・改竄署名・別hostは境界で拒否する', async t => {

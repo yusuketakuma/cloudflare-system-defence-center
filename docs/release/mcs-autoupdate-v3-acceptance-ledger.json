@@ -2859,20 +2859,20 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/broker.js",
     "fleet/releases/auto/releases.js"
    ],
    "tests": [
-    "test/release-auto-broker-e2e.test.js",
-    "test/release-auto-consent.test.js"
+    "test/release-auto-broker-e2e.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "eccf31026d86dc36bbca168823bf266c86c23979"
    ],
-   "evidence": "csdc: node --test test/release-auto-broker-e2e.test.js ; csdc: node --test test/release-auto-consent.test.js",
-   "notes": "verifyDeviceが現行credentialで署名検証するためrotation後は新credentialが有効で旧credentialは401/403。credential rotation自体の明示試験と再poll固有の確認は未実施"
+   "evidence": "csdc: node --test test/release-auto-broker-e2e.test.js",
+   "notes": "AT111試験を拡張: credential rotation後に新credentialでselect再pollが200受理され、mcs_rollout_assignmentsのassignment_id/assigned_stage/wave_index/allocation_epoch/status/target_release_idが不変(保存済み順位・snapshotを再計算しない)を確認。HMAC鍵交換自体はMCS側Keychain責務でcross-repo依存、device credential rotationはingest broker側の別経路。"
   },
   {
    "id": "AT126",
