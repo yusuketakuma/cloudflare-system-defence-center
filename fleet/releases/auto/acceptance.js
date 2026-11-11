@@ -22,8 +22,11 @@ function semantics(acceptance, now) {
     && LANES.every(name => lanes.some(l => l.lane === name)), 400, 'ACCEPTANCE_LANES');
   check(acceptance.unresolved_product_failures.length === 0, 400, 'ACCEPTANCE_LANES');
   check(Number.isSafeInteger(acceptance.accepted_at) && acceptance.accepted_at <= now + 60000, 400, 'ACCEPTANCE_TIME');
-  // SEM04: 全laneの対象SHAは受入対象commitと一致。executedなのに未実行理由を持つlaneは矛盾として拒否。
-  check(lanes.every(l => l.source_commit === acceptance.source.commit
+  // SEM04: 対象SHA一致 — executed/local_equivalentは受入対象commit、reusedは証拠出所
+  // (reused_from_commit)と一致(公式composed例の形状)。executedなのに未実行理由を持つlaneは矛盾として拒否。
+  check(lanes.every(l => (l.coverage === 'reused'
+      ? l.source_commit === l.reused_from_commit
+      : l.source_commit === acceptance.source.commit)
     && (l.coverage !== 'executed' || l.unexecuted_reason === null)), 400, 'ACCEPTANCE_LANES');
   if (acceptance.mode === 'full_run') {
     // SEM05: 全lane executed/success・job証拠あり・未実行0

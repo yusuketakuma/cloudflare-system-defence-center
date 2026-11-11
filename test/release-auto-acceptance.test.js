@@ -99,8 +99,8 @@ test('acceptance: register→署名envelope保存→resolver往復・replay・co
 
 test('acceptance: composed受入はSEM06を検査し適格なら登録できる', async t => {
   const x = await setup(t);
-  const composedLane = (name, over = {}) => lane(name, { coverage: 'reused', reused_from_commit: 'a'.repeat(40),
-    impact_review_sha256: H, job_ref: null, ...over });
+  const composedLane = (name, over = {}) => lane(name, { coverage: 'reused', source_commit: 'a'.repeat(40),
+    reused_from_commit: 'a'.repeat(40), impact_review_sha256: H, job_ref: null, ...over });
   // reusedに元SHA/影響レビュー欠落・failureに解消証拠欠落・local_equivalentに非successを拒否
   for (const badLanes of [
     LANES.map((n, i) => composedLane(n, i === 0 ? { reused_from_commit: null } : {})),
@@ -119,6 +119,18 @@ test('acceptance: composed受入はSEM06を検査し適格なら登録できる'
     composedLane('macos'), lane('hermes-integration')] });
   const r = await registerAcceptance(req(ok), { repo: x.repo, s: x.s, admin: x.admin, now: NOW, env: x.env });
   assert.equal(r.replayed, false);
+});
+
+test('acceptance: 公式full_run/composed例をそのまま登録できる', async t => {
+  const x = await setup(t);
+  // 公式例のaccepted_atはfixture NOWより未来のため、grant期限をその時刻まで延ばす
+  x.db.sqlite.prepare('UPDATE admin_scope_grants SET expires_at=?').run(1794268800000 + 86400000);
+  for (const name of ['acceptance-full', 'acceptance-composed']) {
+    const example = JSON.parse(readFileSync(new URL(`../contracts/mcs-auto/v3/examples/${name}.json`, import.meta.url), 'utf8')).data;
+    const r = await registerAcceptance(req(example), { repo: x.repo, s: x.s, admin: x.admin, now: example.accepted_at, env: x.env });
+    assert.equal(r.replayed, false, name);
+  }
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_acceptances').get().c, 2);
 });
 
 test('acceptance: grant無し・realm quarantineでは403で保存しない', async t => {
