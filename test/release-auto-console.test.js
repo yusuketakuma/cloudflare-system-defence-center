@@ -220,7 +220,7 @@ function seedDeviceGrant(db, env, device) {
 test('customer console: device限定grantでX成功/Y拒否が実customer経路で観測できる', async t => {
   const x = await customerSetup(t);
   const deviceX = uuid(), deviceY = uuid();
-  // one_active_device制約のためactiveはXのみ、Yはpending(guardはstateを見ない)
+  // one_active_device_per_installation制約のため同一installationではactiveはXのみ、Yはpending(guardはstateを見ない)
   x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('tenant-a',?,'installation-a','synthetic','X','active',?)").run(deviceX, NOW);
   x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('tenant-a',?,'installation-a','synthetic','Y','pending',?)").run(deviceY, NOW);
   // 両deviceにpending enrollmentをseedし、grantはXのみ → Y拒否はgrant起因と特定できる

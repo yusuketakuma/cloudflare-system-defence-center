@@ -185,7 +185,7 @@ test('R2 detection disabled revoked and changed policy snapshots are not sent',a
 });
 
 test('R2 detection bounded due selection cannot starve a new device behind recently attempted devices',async t=>{
-  const x=await setup(t);x.db.sqlite.exec('DROP INDEX one_active_device'); // Synthetic future fleet; production R1 limit remains unchanged.
+  const x=await setup(t);x.db.sqlite.exec('DROP INDEX one_active_device_per_installation'); // Synthetic future fleet; per-installation R1 limit remains unchanged.
   for(let index=0;index<11;index++) {
     const device=`00000000-0000-4000-8000-${String(index).padStart(12,'0')}`;
     x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) SELECT tenant_id,?,installation_id,environment,alias,state,created_at FROM devices WHERE device_id=?").run(device,x.device);

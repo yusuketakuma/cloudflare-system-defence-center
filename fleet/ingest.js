@@ -37,8 +37,8 @@ async function claim(body,env,s,repo,id,now) {
   if(row.state!=='issued'||row.token_expires_at<=now||row.environment!==s.environment) throw new HttpError(409,'ENROLLMENT_CONFLICT');
   const device=crypto.randomUUID(), key=crypto.randomUUID(), ciphertext=await encryptKey(env,s,device,key,body.key);
   now=repo.now();
-  const guard="EXISTS(SELECT 1 FROM enrollments WHERE tenant_id=? AND enrollment_id=? AND token_hash=? AND state='issued' AND token_expires_at>$NOW AND environment=? AND installation_id=? AND realm_epoch IS ?) AND (SELECT COUNT(*) FROM devices WHERE tenant_id=? AND state='pending')<4 AND ("+realm.sql+")";
-  await repo.commit(s.tenant,id,now,'pending',guard,[s.tenant,row.enrollment_id,hash,s.environment,s.installation,realmEpoch,s.tenant,...realm.args],[
+  const guard="EXISTS(SELECT 1 FROM enrollments WHERE tenant_id=? AND enrollment_id=? AND token_hash=? AND state='issued' AND token_expires_at>$NOW AND environment=? AND installation_id=? AND realm_epoch IS ?) AND (SELECT COUNT(*) FROM devices WHERE tenant_id=? AND installation_id=? AND state='pending')<4 AND ("+realm.sql+")";
+  await repo.commit(s.tenant,id,now,'pending',guard,[s.tenant,row.enrollment_id,hash,s.environment,s.installation,realmEpoch,s.tenant,s.installation,...realm.args],[
     [`INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) SELECT ?,?,?,?,?, 'pending',$TIME WHERE $COMMIT`,[s.tenant,device,s.installation,s.environment,row.alias]],
     [`INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at,expires_at,realm_epoch)
       SELECT ?,?,?,1,'pending',?,?,?,$TIME,$TIME+86400000,? WHERE $COMMIT`,[s.tenant,device,key,ciphertext,env.KEK_ID,fingerprint,realmEpoch]],
@@ -103,8 +103,8 @@ async function enrollmentRequest(path,b,env,s,repo,auth,id,now) {
   const alreadyActive=row.state==='active';
   auth.allowed=alreadyActive?"d.state='active' AND c.status='active'":"d.state='pending' AND c.status='pending'";
   const guard=alreadyActive?"EXISTS(SELECT 1 FROM enrollments WHERE tenant_id=? AND enrollment_id=? AND state='active')":
-    `EXISTS(SELECT 1 FROM enrollments WHERE tenant_id=? AND enrollment_id=? AND pending_expires_at>$NOW AND state ${confirm?"='admin_approved'":"IN ('claimed','admin_approved')"})${confirm?" AND NOT EXISTS(SELECT 1 FROM devices WHERE tenant_id=? AND state='active')":''}`;
-  const args=alreadyActive?[s.tenant,row.enrollment_id]:[s.tenant,row.enrollment_id,...(confirm?[s.tenant]:[])];
+    `EXISTS(SELECT 1 FROM enrollments WHERE tenant_id=? AND enrollment_id=? AND pending_expires_at>$NOW AND state ${confirm?"='admin_approved'":"IN ('claimed','admin_approved')"})${confirm?" AND NOT EXISTS(SELECT 1 FROM devices WHERE tenant_id=? AND installation_id=? AND state='active')":''}`;
+  const args=alreadyActive?[s.tenant,row.enrollment_id]:[s.tenant,row.enrollment_id,...(confirm?[s.tenant,s.installation]:[])];
   await repo.commit(s.tenant,id,now,confirm||alreadyActive?'active':'pending',guard,args,confirm&&!alreadyActive?[
     ["UPDATE devices SET state='active',policy_epoch=policy_epoch+1,last_contact_at=$TIME WHERE tenant_id=? AND device_id=? AND $COMMIT",[s.tenant,auth.device]],
     ["UPDATE device_credentials SET status='active',expires_at=NULL WHERE tenant_id=? AND device_id=? AND key_id=? AND $COMMIT",[s.tenant,auth.device,auth.key]],
