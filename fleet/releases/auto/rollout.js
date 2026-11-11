@@ -404,7 +404,8 @@ const PREVIEW_REQUIRED = new Set(['activate_self', 'advance', 'resume', 'cancel'
 const actorRef = admin => hashAutoV3('actor-ref', { issuer: admin.issuer, subject: admin.subject });
 
 // ROL06昇格条件の評価。blockersは契約enumのみ返し、preview/action双方で同じ判定を使う。
-async function stageEvaluation(repo, rollout, policy, now) {
+// Consoleの状態表示からも呼ぶためexportする(永続化はしないread-only評価)。
+export async function stageEvaluation(repo, rollout, policy, now) {
   const blockers = new Set();
   if (rollout.cohort_sealed !== 1) blockers.add('UNSEALED_COHORT');
   const pub = await repo.db.prepare(
