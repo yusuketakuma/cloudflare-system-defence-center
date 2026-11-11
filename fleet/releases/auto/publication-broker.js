@@ -113,7 +113,7 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
       check(oidc.jti !== null, 401, 'PUBLISHER_OIDC_DENIED');
       requestHash = await hashAutoV3('oidc-request', { operation, path, body_sha256: await digest(raw) });
       await recordJti(repo, now, { jti: oidc.jti, publisherIdentity: oidc.publisherIdentity, operation, requestHash, expiresAt: oidc.claims.exp * 1000 });
-      let data;
+      let data, replayedHeader = null;
       if (path === '/v3/mcs/publications/reserve')
         data = await reservePublication(body, { repo, now, stream: streamConfig(env), publisherIdentity: oidc.publisherIdentity,
           publisherRepo: { repository_id: oidc.claims.repository_id, owner_id: oidc.claims.repository_owner_id } });
@@ -134,6 +134,11 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
         const oidcRun = /^\d{1,15}$/.test(String(oidc.claims.run_id)) ? Number(oidc.claims.run_id) : null;
         const oidcAttempt = /^\d{1,15}$/.test(String(oidc.claims.run_attempt)) ? Number(oidc.claims.run_attempt) : null;
         data = await registerPublication(body, { repo, now, verifyRelease, verifierPins, oidcRun, oidcAttempt });
+        // mcs.publication-record.v3はclosed object(additionalProperties:false)。
+        // handlerのreplayed冪等情報はwire schema外のためheaderへ逃がす。
+        replayedHeader = data.replayed === true ? 'true' : 'false';
+        const { replayed: _replayed, ...record } = data;
+        data = record;
       } else {
         let signing;
         try {
@@ -154,7 +159,8 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
         data = await finalizePublication(body, { repo, now, signing, publisherIdentity: oidc.publisherIdentity,
           resolveAcceptance: id => resolveStoredAcceptance(repo, id), resolveAttestation, releasePolicy: releasePolicy(env) });
       }
-      return Response.json(data, { status: 200, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" } });
+      return Response.json(data, { status: 200, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+        ...(replayedHeader === null ? {} : { 'x-mcs-replayed': replayedHeader }) } });
     } catch (error) {
       await reportPlatformFailure(observer, 'mcs-auto-publication', error, env, clock());
       return new Response(JSON.stringify({ code: error instanceof HttpError ? error.code : 'MCS_PUBLICATION_UNAVAILABLE' }),
