@@ -10,6 +10,7 @@ import { createConfigurationBroker, configurationAdminMutation } from './configu
 import { createReleaseBroker } from '../releases/wire.js';
 import { createReleaseApplyBroker, releaseApplyAdminMutation } from '../releases/apply.js';
 import { createAutoBroker } from '../releases/auto/broker.js';
+import { createPublicationBroker } from '../releases/auto/publication-broker.js';
 import { openCase, consentCase, assignCase, closeCase, readCase } from './cases.js';
 import { proposeOperation, approveOperation, readOperations, pollOperations, admitOperation, grantOperation, reportOperation } from './operations.js';
 import { previewConsent } from './preview.js';
@@ -61,6 +62,7 @@ export function createSupportBroker(clock=()=>Date.now(),{observer=null}={}) {
   const releases=createReleaseBroker(clock,{observer});
   const applies=createReleaseApplyBroker(clock,{observer});
   const auto=createAutoBroker(clock,{observer});
+  const publications=createPublicationBroker(clock,{observer});
   return {async fetch(request,env) {
     const id=crypto.randomUUID();
     try {
@@ -70,6 +72,7 @@ export function createSupportBroker(clock=()=>Date.now(),{observer=null}={}) {
       if(path.startsWith('/v2/releases/'))return await releases.fetch(request,env);
       if(path.startsWith('/v2/support/transfers/'))return await transfers.fetch(request,env);
       if(path.startsWith('/v2/support/configurations/'))return await configurations.fetch(request,env);
+      if(path.startsWith('/v3/mcs/publications/'))return await publications.fetch(request,env);
       if(path.startsWith('/v3/mcs/'))return await auto.fetch(request,env);
       enabled(env);scope(env);
       const routes={

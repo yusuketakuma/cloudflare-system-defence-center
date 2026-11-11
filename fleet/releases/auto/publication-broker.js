@@ -1,0 +1,137 @@
+import { HttpError, readJSON, strictJSON, digest } from '../../../src/security.js';
+import { boundary, scope } from '../../crypto.js';
+import { AutoRepository, autoAttemptId } from './repository.js';
+import { verifyPublisherOidc } from './github-oidc.js';
+import { reservePublication, finalizePublication } from './publication.js';
+import { registerObjectManifest, putObjectChunk, verifyObject } from './artifact-store.js';
+import { hashAutoV3 } from './contracts.js';
+import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
+
+// CEN09/PUB: /v3/mcs/publications/*はGitHub OIDCのみを認証とし、端末HMAC・
+// Console権限・任意署名要求を受け付けない。flag MCS_PUBLICATION_ENABLED既定OFF。
+// 既存SUPPORT_ENABLED/RELEASE_ENABLEDも必須。MCS_AUTO_ENABLEDには依存しない
+// (publicationはrelease登録面でありdevice auto面とは独立)。
+const CHUNK_PATH = /^\/v3\/mcs\/publications\/objects\/([0-9a-f]{64})\/chunks\/(\d{1,2})$/;
+const JTI_MARGIN_MS = 3600000;
+const check = (ok, status, code) => { if (!ok) throw new HttpError(status, code); };
+
+function publicationEnabled(env) {
+  if (env.MCS_PUBLICATION_ENABLED !== 'true' || env.SUPPORT_ENABLED !== 'true' || env.RELEASE_ENABLED !== 'true')
+    throw new HttpError(404, 'NOT_FOUND');
+}
+
+function streamConfig(env) {
+  try {
+    const s = strictJSON(env.MCS_PUBLISHER_STREAM, 4);
+    check(s && ['product', 'trust_domain', 'environment', 'stream_id'].every(k => typeof s[k] === 'string' && s[k].length > 0), 503, 'PUBLISHER_CONFIG');
+    return s;
+  } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(503, 'PUBLISHER_CONFIG'); }
+}
+
+function workflowMap(env) {
+  if (typeof env.MCS_PUBLISHER_WORKFLOW_MAP !== 'string') return null;
+  try {
+    const map = strictJSON(env.MCS_PUBLISHER_WORKFLOW_MAP, 4);
+    check(map && typeof map === 'object' && !Array.isArray(map), 503, 'PUBLISHER_CONFIG');
+    return async sha => (typeof map[sha] === 'string' && /^[0-9a-f]{64}$/.test(map[sha]) ? map[sha] : null);
+  } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(503, 'PUBLISHER_CONFIG'); }
+}
+
+function releasePolicy(env) {
+  if (typeof env.MCS_PUBLISHER_RELEASE_POLICY !== 'string') return undefined;
+  try { return strictJSON(env.MCS_PUBLISHER_RELEASE_POLICY, 6); }
+  catch { throw new HttpError(503, 'PUBLISHER_CONFIG'); }
+}
+
+// jti冪等: 同jti+同request_hashはhandler dedupeへ委譲、同jti+別hashは409。
+// 記録はtoken exp+1hまで保持し、各commitで期限切れ行を掃除する。
+async function recordJti(repo, now, { jti, publisherIdentity, operation, requestHash, expiresAt }) {
+  const seen = await repo.db.prepare('SELECT request_hash,expires_at FROM mcs_auto_oidc_jti WHERE jti=?').bind(jti).first();
+  if (seen) {
+    check(seen.request_hash === requestHash && seen.expires_at > now, 409, 'OIDC_REPLAY');
+    return;
+  }
+  const keepUntil = Math.max(expiresAt + JTI_MARGIN_MS, now + JTI_MARGIN_MS);
+  try {
+    await repo.commit('self', autoAttemptId(), now, 'oidc_jti',
+      'NOT EXISTS(SELECT 1 FROM mcs_auto_oidc_jti WHERE jti=?)', [jti],
+      [[`INSERT INTO mcs_auto_oidc_jti(jti,publisher_identity,operation,request_hash,created_at,expires_at) VALUES(?,?,?,?,?,?)`,
+        [jti, publisherIdentity, operation, requestHash, now, keepUntil]],
+       [`DELETE FROM mcs_auto_oidc_jti WHERE expires_at<=? AND $COMMIT`, [now]]], {});
+  } catch (error) {
+    const again = await repo.db.prepare('SELECT request_hash,expires_at FROM mcs_auto_oidc_jti WHERE jti=?').bind(jti).first();
+    if (again && again.request_hash === requestHash && again.expires_at > now) return;
+    if (again) throw new HttpError(409, 'OIDC_REPLAY');
+    throw error;
+  }
+}
+
+const OPERATIONS = {
+  '/v3/mcs/publications/reserve': 'reserve_publication',
+  '/v3/mcs/publications/object-manifests': 'freeze_assets',
+  '/v3/mcs/publications/objects/verify': 'freeze_assets',
+  '/v3/mcs/publications/finalize': 'sign_release',
+};
+
+export function createPublicationBroker(clock = () => Date.now(), { observer = createPlatformLogObserver(), fetcher = fetch } = {}) {
+  return { async fetch(request, env) {
+    const id = crypto.randomUUID();
+    try {
+      const path = boundary(request, env, 'SUPPORT_HOST');
+      if (!path.startsWith('/v3/mcs/publications/')) throw new HttpError(404, 'NOT_FOUND');
+      publicationEnabled(env); scope(env);
+      const chunk = request.method === 'PUT' ? CHUNK_PATH.exec(path) : null;
+      const operation = chunk ? 'freeze_assets' : OPERATIONS[path];
+      if (!operation || (request.method !== 'POST' && !chunk)) throw new HttpError(404, 'NOT_FOUND');
+      if (chunk && request.headers.has('range')) throw new HttpError(404, 'NOT_FOUND');
+      const oidc = await verifyPublisherOidc(request, env, clock(), { fetcher, resolveWorkflowDigest: workflowMap(env) });
+      const repo = new AutoRepository(env.FLEET_DB, clock, { tenant: 'self', globalLimits: true });
+      const now = clock();
+      const store = env.MCS_AUTO_OBJECT_STORE;
+      let requestHash;
+      if (chunk) {
+        check(store, 503, 'PUBLICATION_STORE_UNAVAILABLE');
+        const bytes = new Uint8Array(await request.arrayBuffer());
+        const manifestSha = request.headers.get('x-mcs-object-manifest-sha256');
+        const pubId = request.headers.get('x-mcs-publication-id');
+        const fencing = request.headers.get('x-mcs-fencing-token');
+        const reqId = request.headers.get('x-mcs-request-id');
+        check(typeof manifestSha === 'string' && typeof pubId === 'string' && typeof fencing === 'string' && typeof reqId === 'string',
+          400, 'CONTRACT_INVALID');
+        check(oidc.jti !== null, 401, 'PUBLISHER_OIDC_DENIED');
+        requestHash = await hashAutoV3('oidc-request', { operation, path,
+          sha256: await digest(bytes), publication_id: pubId, index: Number(chunk[2]) });
+        await recordJti(repo, now, { jti: oidc.jti, publisherIdentity: oidc.publisherIdentity, operation, requestHash, expiresAt: oidc.claims.exp * 1000 });
+        const data = await putObjectChunk({ publicationId: pubId, objectSha256: chunk[1], index: Number(chunk[2]),
+          manifestSha256: manifestSha, fencingToken: Number(fencing), requestId: reqId }, bytes, { repo, store, now });
+        return Response.json(data, { status: 200, headers: { 'cache-control': 'no-store' } });
+      }
+      const { raw, body } = await readJSON(request);
+      check(oidc.jti !== null, 401, 'PUBLISHER_OIDC_DENIED');
+      requestHash = await hashAutoV3('oidc-request', { operation, path, body_sha256: await digest(raw) });
+      await recordJti(repo, now, { jti: oidc.jti, publisherIdentity: oidc.publisherIdentity, operation, requestHash, expiresAt: oidc.claims.exp * 1000 });
+      let data;
+      if (path === '/v3/mcs/publications/reserve')
+        data = await reservePublication(body, { repo, now, stream: streamConfig(env), publisherIdentity: oidc.publisherIdentity });
+      else if (path === '/v3/mcs/publications/object-manifests')
+        data = await registerObjectManifest(body, { repo, now });
+      else if (path === '/v3/mcs/publications/objects/verify') {
+        check(store, 503, 'PUBLICATION_STORE_UNAVAILABLE');
+        data = await verifyObject(body, { repo, store, now });
+      } else {
+        let signing;
+        try {
+          signing = { kid: env.MCS_AUTO_SIGNING_KID, privateJwk: strictJSON(env.MCS_AUTO_PRIVATE_KEY), pins: strictJSON(env.MCS_AUTO_PINNED_KEYS) };
+          check(typeof signing.kid === 'string' && signing.privateJwk && Array.isArray(signing.pins), 503, 'MCS_AUTO_SIGNING_UNAVAILABLE');
+        } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(503, 'MCS_AUTO_SIGNING_UNAVAILABLE'); }
+        data = await finalizePublication(body, { repo, now, signing, publisherIdentity: oidc.publisherIdentity,
+          releasePolicy: releasePolicy(env) });
+      }
+      return Response.json(data, { status: 200, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" } });
+    } catch (error) {
+      await reportPlatformFailure(observer, 'mcs-auto-publication', error, env, clock());
+      return new Response(JSON.stringify({ code: error instanceof HttpError ? error.code : 'MCS_PUBLICATION_UNAVAILABLE' }),
+        { status: error instanceof HttpError ? error.status : 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    }
+  } };
+}
