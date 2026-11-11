@@ -723,7 +723,7 @@
    ],
    "required_execution": "product_contract_or_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/contracts.js",
     "fleet/releases/auto/signatures.js",
@@ -731,17 +731,15 @@
     "mcs/ops/sdc_support_signatures.py"
    ],
    "tests": [
-    "test/release-auto-contracts.test.js",
-    "test/release-auto-signatures-interop.test.js",
-    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
-    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+    "test/release-auto-contracts.test.js"
    ],
    "commits": [
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
-    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b",
+    "39881aa9517ffdd9e060765040298c208830bd9a"
    ],
-   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
-   "notes": "署名pinがkid/not_before/expires_at/purposesを持ち複数pin対応。旧/新threshold chainと拒否の製品検証は未完"
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js",
+   "notes": "署名pinはkid/purposes/spki/not_before/expires_atの閉じた一覧。新旧pin併存期に両鍵署名を受理、pin一覧に無いkidの正規署名(自己提示新key)と未来not_before pinを拒否する合成試験を追加。実鍵配備・MCS側pin更新手順はcross-repo/運用依存。"
   },
   {
    "id": "AT036",
@@ -2154,7 +2152,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/contracts.js",
     "fleet/releases/auto/signatures.js",
@@ -2162,17 +2160,15 @@
     "mcs/ops/sdc_support_signatures.py"
    ],
    "tests": [
-    "test/release-auto-contracts.test.js",
-    "test/release-auto-signatures-interop.test.js",
-    "tests/adapters/sdc/test_sdc_release_auto_contract.py",
-    "tests/adapters/sdc/test_sdc_release_auto_signatures.py"
+    "test/release-auto-contracts.test.js"
    ],
    "commits": [
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
-    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b",
+    "39881aa9517ffdd9e060765040298c208830bd9a"
    ],
-   "evidence": "csdc: node --test test/release-auto-contracts.test.js test/release-auto-signatures-interop.test.js ; mcs: uv run --no-project --with \"pytest==9.2.0\" python -m pytest tests/adapters/sdc/test_sdc_release_auto_contract.py tests/adapters/sdc/test_sdc_release_auto_signatures.py",
-   "notes": "schema_version/purpose/path不一致は契contract層で拒否。v2 payloadのv3経路拒否はroute実装後に再検証"
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js",
+   "notes": "v3 routeの入力はparseAutoInput→契約definition照合でschema_version const(mcs.*.v3)以外をCONTRACT_INVALID拒否。v1/v2/別系schema_versionの投入拒否と正規v3受理の対照試験を追加。purpose不一致はenvelope purpose照合・path不一致はroute 404で拒否(既存試験)。v1既存API(fleet ingest/support)は別routeで無変更・既存試験が回帰カバー。MCS側v2 client実在性はcross-repo依存。"
   },
   {
    "id": "AT102",
