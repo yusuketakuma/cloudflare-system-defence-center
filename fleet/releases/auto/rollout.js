@@ -1,4 +1,4 @@
-import { HttpError } from '../../../src/security.js';
+import { HttpError, digest } from '../../../src/security.js';
 import { canonical } from '../../support/contracts.js';
 import { hashAutoV3, parseAutoInput, canonicalAuto, validateAutoValue } from './contracts.js';
 import { autoAttemptId } from './repository.js';
@@ -209,12 +209,34 @@ async function planCohort(repo, { rolloutId, cohortId, allocationEpoch, policySh
       device_rank: i + 1, early_adopter: p.early_adopter })),
   };
   validateAutoValue(snapshot, { definition: 'CohortSnapshot' });
-  const cohortSha = await hashAutoV3('cohort-snapshot', snapshot);
+  const cohortSha = await cohortSnapshotSha(snapshot);
   const tenantRows = ranked.map(r => [rolloutId, r.tenant, pilotSet.has(r.tenant) ? 1 : 0, rankByTenant.get(r.tenant), r.digestHex]);
   const deviceRows = parsed.map((p, i) => [rolloutId, p.scope.tenant, p.scope.installation, p.scope.device_id,
     'hermes-mcs', trustDomain, environment, streamId, p.scope.realm_epoch, canonical(p.scope),
     p.d.profile_sha256, p.d.consent_sha256, p.d.qualification_sha256, i + 1, cohortSha, p.early_adopter ? 1 : 0]);
   return { snapshot, cohortSha, tenantRows, deviceRows, cohortSize: parsed.length };
+}
+
+// snapshot canonical recordのSHA256固定(08章)。canonical()はwire上限16KiBのため
+// 大きいcohortでは直接hash化できない。行ごとのcanonical hashを集め、sort済み
+// digest列+件数を束縛するdigest木で同じ内容を決定的に固定する。snapshot自体は
+// tenant/device行としてD1へ永続化され、ここではseal値だけを作る。
+async function digestRowSet(kind, items) {
+  const digests = [];
+  for (const item of items) digests.push(await hashAutoV3(kind + '-row', item));
+  digests.sort();
+  return digest(`MCS-AUTO-v3\n${kind}-set\n${digests.length}\n${digests.join('\n')}`);
+}
+
+async function cohortSnapshotSha(snapshot) {
+  const { customer_tenants, devices, ...rest } = snapshot;
+  return hashAutoV3('cohort-snapshot', {
+    ...rest,
+    customer_tenants_sha256: await digestRowSet('cohort-tenant', customer_tenants),
+    customer_tenant_count: customer_tenants.length,
+    devices_sha256: await digestRowSet('cohort-device', devices),
+    device_count: devices.length,
+  });
 }
 
 const TENANT_INSERT = `INSERT INTO mcs_rollout_tenants(rollout_id,tenant_id,pilot,rank,rank_sha256)
@@ -486,7 +508,10 @@ async function issueStageAssignments(repo, rollout, policy, stage, now) {
   const firstWave = Math.min(...waveMembers.keys());
   for (const [waveIndex, members] of waveMembers) {
     members.sort();
-    const memberSha = await hashAutoV3('wave-members', { rollout_id: rollout.rollout_id, stage, wave_index: waveIndex, members });
+    // member一覧はwave内device数に比例して大きくなり得るため、canonical上限を
+    // 越えないようsort済みID列のdigestで束縛する(cohort snapshotと同じ方式)。
+    const memberSetSha = await digest(`MCS-AUTO-v3\nwave-member-set\n${members.length}\n${members.join('\n')}`);
+    const memberSha = await hashAutoV3('wave-members', { rollout_id: rollout.rollout_id, stage, wave_index: waveIndex, member_set_sha256: memberSetSha });
     // 先頭waveのみactiveで開き、後続はformingのまま。次wave開放は
     // reconcileRolloutWavesが前wave完了(結果確定+soak+未START整理)を確認して行う。
     waveRows.push([`INSERT INTO mcs_rollout_waves(rollout_id,stage,wave_index,member_set_sha256,state,revision,soak_until)

@@ -239,6 +239,36 @@ test('planStageTargets: stage別対象集合・canary順・wave_indexを凍結�
   await assert.rejects(() => planStageTargets(x2.repo, ROLLOUT_ID, 'pilot'), /COHORT_NOT_SEALED/);
 });
 
+// 08_STAGED_ROLLOUTの累積cap表: 対象tenant数はstage毎に
+// pilot=p, pct10=max(p,ceil(N/10)), pct50=max(p,ceil(N/2)), general=N。
+test('planStageTargets: 仕様のN/p表と累積capが一致する', async t => {
+  const cases = [
+    { N: 1, p: 1, want: { pilot: 1, pct10: 1, pct50: 1, general: 1 } },
+    { N: 2, p: 1, want: { pilot: 1, pct10: 1, pct50: 1, general: 2 } },
+    { N: 10, p: 1, want: { pilot: 1, pct10: 1, pct50: 5, general: 10 } },
+    { N: 30, p: 1, want: { pilot: 1, pct10: 3, pct50: 15, general: 30 } },
+    { N: 30, p: 4, want: { pilot: 4, pct10: 4, pct50: 15, general: 30 } }, // p>ceil(N/10)の例外形状
+  ];
+  for (const c of cases) {
+    const x = setup(t);
+    const { sha } = await seedPolicy(x, { max_tenants: 30, max_devices: 30 });
+    seedPublication(x); seedArtifact(x);
+    const pilotTenants = [];
+    for (let n = 0; n < c.N; n++) {
+      const tenant = `t${String(n + 1).padStart(2, '0')}`;
+      const pilot = n < c.p ? 1 : 0;
+      if (pilot) pilotTenants.push(tenant);
+      seedEnrollment(x, { tenant, device: uuid(), pilot });
+    }
+    await createRollout(createReq({ pilot_tenants: pilotTenants, sha, rollout_id: uuid() }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+    const rolloutId = x.db.sqlite.prepare('SELECT rollout_id FROM mcs_rollouts').get().rollout_id;
+    for (const stage of ['pilot', 'pct10', 'pct50', 'general']) {
+      const plan = await planStageTargets(x.repo, rolloutId, stage);
+      assert.equal(plan.tenants.length, c.want[stage], `N=${c.N} p=${c.p} stage=${stage}`);
+    }
+  }
+});
+
 test('freeze: ranking key不一致は503でfail-closed', async t => {
   const x = setup(t);
   const { sha } = await seedPolicy(x);
