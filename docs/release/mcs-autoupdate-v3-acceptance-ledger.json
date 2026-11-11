@@ -2220,19 +2220,21 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/repository.js",
     "fleet/releases/auto/contracts.js"
    ],
    "tests": [
-    "test/release-auto-repository.test.js"
+    "test/release-auto-repository.test.js",
+    "test/release-auto-releases.test.js"
    ],
    "commits": [
-    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "d7ca1ce"
    ],
-   "evidence": "node --test test/release-auto-repository.test.js",
-   "notes": "deviceConflictGuardが旧4 family+auto未解決を同一commitで排他。勝者逆順の正例/反例はrepository試験で一部"
+   "evidence": "node --test test/release-auto-repository.test.js test/release-auto-releases.test.js",
+   "notes": "deviceConflictGuardが旧4 family+auto未解決を同一commitで排他。旧→新: support_operations未解決(state=running)でstartReleaseが409 STATE_CONFLICT、終端化後に同request受理のe2e(d7ca1ce)。新→旧: autoUnresolvedSlotが旧4 family admissionを拒否(AT104試験)。実製品の同時admission結合はI2/I6で扱う"
   },
   {
    "id": "AT104",
