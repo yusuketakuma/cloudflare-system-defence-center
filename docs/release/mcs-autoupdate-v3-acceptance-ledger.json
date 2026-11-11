@@ -2286,7 +2286,7 @@
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
    ],
    "evidence": "node --test test/release-auto-repository.test.js",
-   "notes": "slotFreeGuardが同tenant最大1を原子取得。異tenant並行のglobal上限内前進は未試験"
+   "notes": "slotFreeGuardが同tenant最大1を原子取得。異tenant並行のglobal上限内前進は未試験 【schema制約の発見】fleet devicesのone_active_device一意index(tenant_id WHERE state='active'、0001_fleet.sql:17・以降migrationで未解除)がtenantあたりactive device 1台を強制し、仕様07_CSDC_BACKEND.md:83/08章の「一tenantの複数Mac」モデルと矛盾。auto側schema(mcs_auto_enrollments PK・mcs_rollout_assignments・mcs_rollout_devices cohort)は複数device/tenant対応済みだが、device認証がfleet devices JOIN+commit guard d.state='active'必須のため2台目のactive deviceを登録・利用不可。slot guard(mcs_auto_tenant_slots unique tenant+environment)自体は仕様通り実装済み。複数Mac tenantの実現にはfleet devices制約の緩和(例: (tenant_id,installation_id)単位化)またはtenant/deviceモデル再確認の設計判断が必要で、fleet全機能(ingest/notifications/support)へ影響するため本タスクでは未着手。 同tenant slot排他のe2e検証はこの制約でブロックされ試行のうえrevert。"
   },
   {
    "id": "AT106",
@@ -2387,7 +2387,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/consent.js",
     "fleet/releases/auto/broker.js",
@@ -2395,7 +2395,7 @@
     "fleet/migrations/0022_mcs_auto_enrollment_profile.sql"
    ],
    "tests": [
-    "test/release-auto-consent.test.js"
+    "test/release-auto-releases.test.js"
    ],
    "commits": [
     "cb3738e",
@@ -2404,10 +2404,11 @@
     "9d9333b",
     "70a5102",
     "6713e4f",
-    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "800570de19f49ec84f856c780cddcc2c1de3a2b2"
    ],
-   "evidence": "node --test test/release-auto-consent.test.js",
-   "notes": "consent revoke CAS+世代guard実装・試験済み。signing-reserved→grant commit競合の敗者bytes不返却は未完"
+   "evidence": "csdc: node --test test/release-auto-releases.test.js",
+   "notes": "startReleaseはsigning_reserved予約(Phase A)→署名(Phase B)→CAS commit(Phase C)の3相。afterCommit→beforeBatch注入でPhase A直後にrollout pause(status/epoch更新)を割込み、stateGuard敗北時に署名済みgrant bytesが呼出側へ返らずreleased_prestart+slot解放+attempt終端へ閉じることを確認(800570d)。対照: grant発行済みoperationはpause後もgrant束縛のresultを受理(TTL内残存)。consent撤回側の同型競合はconsent revoke CAS+世代guard試験で別途カバー。実pause操作のConsole経路・MCS側並行startはcross-repo依存。"
   },
   {
    "id": "AT110",
@@ -2786,7 +2787,7 @@
     "5f8e58afbe95046a4d05fda26ffcac384082dc88"
    ],
    "evidence": "csdc: node --test test/release-auto-rollout.test.js",
-   "notes": "planStageTargetsが同tenant複数device・profile別canary(各profile最小device_rank)・tenant内直列を処理。複数profile混在tenantの明示試験は同profile複数台構成のみ"
+   "notes": "planStageTargetsが同tenant複数device・profile別canary(各profile最小device_rank)・tenant内直列を処理。複数profile混在tenantの明示試験は同profile複数台構成のみ 【schema制約の発見】fleet devicesのone_active_device一意index(tenant_id WHERE state='active'、0001_fleet.sql:17・以降migrationで未解除)がtenantあたりactive device 1台を強制し、仕様07_CSDC_BACKEND.md:83/08章の「一tenantの複数Mac」モデルと矛盾。auto側schema(mcs_auto_enrollments PK・mcs_rollout_assignments・mcs_rollout_devices cohort)は複数device/tenant対応済みだが、device認証がfleet devices JOIN+commit guard d.state='active'必須のため2台目のactive deviceを登録・利用不可。slot guard(mcs_auto_tenant_slots unique tenant+environment)自体は仕様通り実装済み。複数Mac tenantの実現にはfleet devices制約の緩和(例: (tenant_id,installation_id)単位化)またはtenant/deviceモデル再確認の設計判断が必要で、fleet全機能(ingest/notifications/support)へ影響するため本タスクでは未着手。 cohort/planStageTargets層の複数device試験は devices 認証層を通らないため実施可能(別途検討)。"
   },
   {
    "id": "AT123",
