@@ -6,6 +6,7 @@ import { signAutoPayload, verifyAutoEnvelope } from './signatures.js';
 import { autoAttemptId, deviceConflictGuard, slotFreeGuard, slotInsert, slotRelease, AUTO_UNRESOLVED_PHASES } from './repository.js';
 import { activePolicy } from './rollout.js';
 import { derivedUuid } from './consent.js';
+import { Sha256 } from './artifact-store.js';
 
 // C6 device read経路: /v3/mcs/releases/select。
 // SelectionRequestをscope/consent/enrollment/epochへ束縛し、active rolloutの
@@ -906,7 +907,10 @@ export async function artifactRelease(body, { repo, s, auth, now, store }) {
     'SELECT * FROM mcs_auto_chunks WHERE publication_id=? AND object_sha256=? ORDER BY chunk_index')
     .bind(pub.publication_id, request.artifact_sha256).all().then(r => r.results);
   check(chunks.length >= 1, 409, 'ARTIFACT_INVALID');
-  const parts = [];
+  // 全chunkを連結すると最大256MiBとなりWorker memoryを超えるため、
+  // まず1chunkずつ検証しながら全体hashを確定してから、content-addressed keyから
+  // 順に読み直してstream応答する(2回目の読み出しは同一key=同一内容)。
+  const hasher = new Sha256();
   let total = 0;
   for (const chunk of chunks) {
     check(chunk.uploaded === 1, 409, 'ARTIFACT_INCOMPLETE');
@@ -914,14 +918,22 @@ export async function artifactRelease(body, { repo, s, auth, now, store }) {
     check(bytes, 409, 'ARTIFACT_MISSING');
     const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     check(data.length === chunk.size && await digest(data) === chunk.chunk_sha256, 409, 'ARTIFACT_CORRUPT');
-    parts.push(data); total += data.length;
+    hasher.update(data); total += data.length;
   }
-  check(total === request.artifact_size, 409, 'ARTIFACT_CORRUPT');
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) { merged.set(part, offset); offset += part.length; }
-  check(await digest(merged) === request.artifact_sha256, 409, 'ARTIFACT_CORRUPT');
-  return new Response(merged, { status: 200, headers: {
+  check(total === request.artifact_size && hasher.finish() === request.artifact_sha256, 409, 'ARTIFACT_CORRUPT');
+  let next = 0;
+  const stream = new ReadableStream({
+    async pull(controller) {
+      if (next >= chunks.length) { controller.close(); return; }
+      const chunk = chunks[next++];
+      const bytes = await store.get(chunk.r2_key);
+      if (!bytes) { controller.error(new HttpError(409, 'ARTIFACT_MISSING')); return; }
+      const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      check(data.length === chunk.size, 409, 'ARTIFACT_CORRUPT');
+      controller.enqueue(data);
+    },
+  });
+  return new Response(stream, { status: 200, headers: {
     'content-type': 'application/octet-stream',
     'content-length': String(total),
     'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
