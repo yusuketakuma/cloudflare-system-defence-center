@@ -2104,7 +2104,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "contracts/mcs-auto/v3/CONTRACT_MANIFEST.json",
     "contracts/mcs-auto/v3/contracts/contracts-v3.schema.json"
@@ -2114,10 +2114,11 @@
    ],
    "commits": [
     "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
-    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b",
+    "36aa9177b9fe6a37f475f2d6598d8f2692433ef5"
    ],
-   "evidence": "node --test test/release-auto-contracts.test.js",
-   "notes": "両worktreeのCONTRACT_MANIFEST.jsonと26 entry digest一致を確認（bundle digest 7c97c21d…）。1byte差異の自動CI gateは未整備"
+   "evidence": "csdc: node --test test/release-auto-contracts.test.js",
+   "notes": "CONTRACT_MANIFEST.jsonの自己整合試験を追加: 全26 entryのpath昇順・size・sha256が実ファイルと一致(1byte差異を検出)、bundle_digestを仕様計算式(SHA256(\"MCS-CONTRACT-BUNDLE-v3\\n\"+JSON(entries昇順,sort_keys,separators))で再現確認。現時点でCSDC⇔MCS両worktreeのcontracts/mcs-auto/v3はdiff -r一致を実測。両repo間の自動CI gate(片側変更時の他方検出)はcross-repo CI整備が残課題。"
   },
   {
    "id": "AT100",

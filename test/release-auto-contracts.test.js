@@ -182,3 +182,28 @@ test('AT101: v1/v2系schema_versionのv3契ordinate投入を拒否する', async
   // 対照: 正規v3 payloadは受理される
   assert.ok(parseAutoInput({ ...offer }, { definition: 'Offer' }));
 });
+
+// AT099: CONTRACT_MANIFEST.jsonの自己整合 — 全entryのpath/size/sha256が
+// 実ファイルと一致し、bundle_digestが仕様の計算式で再現できることを検証。
+// 1byteの転記漏れ・版ずれをこの試験が検出する(両repo mirror間のbyte比較は
+// cross-repo CIの責務で、本試験はmanifest⇔実ファイルの整合を担保する)。
+test('AT099: CONTRACT_MANIFESTのentry hashとbundle_digestを再計算で検証する', async () => {
+  const { createHash } = await import('node:crypto');
+  const base = new URL('../contracts/mcs-auto/v3/', import.meta.url);
+  const manifest = JSON.parse(readFileSync(new URL('CONTRACT_MANIFEST.json', base), 'utf8'));
+  const sha256 = b => createHash('sha256').update(b).digest('hex');
+  // entriesはpath昇順がcanonical形
+  const sorted = [...manifest.entries].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  assert.deepEqual(manifest.entries.map(e => e.path), sorted.map(e => e.path), 'entriesがpath昇順でない');
+  for (const e of manifest.entries) {
+    const bytes = readFileSync(new URL(e.path, base));
+    assert.equal(bytes.length, e.size, `${e.path} size不一致`);
+    assert.equal(sha256(bytes), e.sha256, `${e.path} sha256不一致(1byte差異を含む)`);
+  }
+  // bundle_digest = SHA256("MCS-CONTRACT-BUNDLE-v3\n" + JSON(entries昇順,
+  // sort_keys=true, ensure_ascii=true, separators=(",",":")))。
+  // JSのJSON.stringifyは挿入順を保つため、key昇順(path<sha256<size)で明示構築する。
+  const entryJson = '[' + sorted.map(e => `{"path":${JSON.stringify(e.path)},"sha256":${JSON.stringify(e.sha256)},"size":${e.size}}`).join(',') + ']';
+  const digest = createHash('sha256').update('MCS-CONTRACT-BUNDLE-v3\n' + entryJson, 'utf8').digest('hex');
+  assert.equal(digest, manifest.bundle_digest, 'bundle_digestが仕様計算と不一致');
+});
