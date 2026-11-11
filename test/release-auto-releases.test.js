@@ -521,6 +521,28 @@ test('AT109: pauseがsigning_reserved→grant commit間に挟まると敗者の�
   assert.equal((await ackOf(res, g.f.sign)).state, 'received');
 });
 
+// AT047: consent撤回がsigning_reserved→grant commit間に挟まると、
+// Phase CのstateGuardがenrollment state/consent束縛をcommit時点で再検査し
+// CAS敗者となる — 署名grant bytesを返さずreleased_prestartへ閉じる。
+// (撤回後の旧grant利用可否・SPENT保全はMCS側owner state責務)
+test('AT047: consent撤回がgrant commit間に挟まるとstartはfail-closed', async t => {
+  const f = await startFixture(t);
+  const req = f.startReq();
+  f.x.db.afterCommit = async () => {
+    f.x.db.beforeBatch = async () => {
+      // revokeConsentのenrollmentへの効果を再現(state→revoked)
+      f.x.db.sqlite.prepare(`UPDATE mcs_auto_enrollments SET state='revoked',local_consent_epoch=local_consent_epoch+1,updated_at=?`).run(NOW);
+    };
+  };
+  await assert.rejects(() => startRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }));
+  const op = f.x.db.sqlite.prepare('SELECT phase,slot_held,grant_envelope,grant_sha256 FROM mcs_auto_operations WHERE operation_id=?').get(req.operation_id);
+  assert.equal(op.phase, 'released_prestart'); assert.equal(op.slot_held, 0);
+  assert.equal(op.grant_envelope, null); assert.equal(op.grant_sha256, null);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_tenant_slots').get().c, 0);
+  // 撤回後の新規startもenrollment active要件で拒否される(404 ENROLLMENT_NOT_FOUND)
+  await assert.rejects(() => startRelease(f.startReq(), { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }), e => e.status === 404);
+});
+
 async function startedOp(t, fixtureOpts = {}) {
   const f = await startFixture(t, fixtureOpts);
   const req = f.startReq();
