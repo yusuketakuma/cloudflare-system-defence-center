@@ -297,7 +297,7 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 | M7 | recovery entrypoint/support世代/旧sidecar移行 | mcs | M2,M3,M6後 | mcs/ops/release_auto_owner.py等 | M2,M3,M6 | 同上 | pending | — | I4 |
 | M8 | health/rollout binding/status表示/same result再送 | mcs | M1,M2,M6後 | adapters/sdc/release_auto_transport.py等 | M1,M2,M6 | 同上 | pending | — | I3 |
 | M9 | tagged lock/source manifest/publisher workflow/release notes | mcs | C0,C4後 | deployment/, .github/workflows/, docs/ | C0,C4 | 同上 | pending | — | I5 |
-| I1〜I6 | 製品間統合（契約/中央↔端末/段階/連続/公開/最終） | both | 各task後 | test/, integration相当の隔離試験 | C1+C6,M1〜M9 | 同上 | partial(I1契約+署名層) | I1: 契約層parity(canonical/hash_v3一致・negative同一coverage)+署名envelope双方向検証を実測(8689acd/e256740b、fixture byte一致)。transport層は未実施 | I7は別承認 |
+| I1〜I6 | 製品間統合（契約/中央↔端末/段階/連続/公開/最終） | both | 各task後 | test/, integration相当の隔離試験 | C1+C6,M1〜M9 | 同上 | partial(I1契約+署名層) | I1: 契約層parity(canonical/hash_v3一致・negative同一coverage)+署名envelope双方向検証を実測(8689acd/e256740b、fixture byte一致)。I2(CSDC側): broker結合e2e(06db07b)で実HMAC device認証→select/metadata/start/status/result/healthの署名往復・select replay byte一致・flag OFF時receipt継続受領・未知device/改竄/別host拒否を実測。MCS側transport実装との接続試験はM5/M6完了待ち。I3〜I6はMCS側task依存 | I7は別承認 |
 
 - 受入traceability: [mcs-autoupdate-v3-acceptance-ledger.json](docs/release/mcs-autoupdate-v3-acceptance-ledger.json) — acceptance-tests.json全150件+G01-G10のstatus/実装/試験/SHA/証跡を機械可読で追跡。synthetic_covered=6, partial=34, not_implemented=109, blocked_external=1（r13でAT077/AT136をpartial降格）。macos_native_required=16件とG09実機は合成で代替しない。
 - flag `MCS_AUTO_ENABLED`/`MCS_ROLLOUT_ENABLED`/`MCS_PUBLICATION_ENABLED`/`MCS_AUTO_ENROLLMENT_ENABLED` は全て既定falseを維持。AUTO_ELIGIBLE=false。
