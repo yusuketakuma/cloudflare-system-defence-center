@@ -2776,7 +2776,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/rollout.js"
    ],
@@ -2784,10 +2784,11 @@
     "test/release-auto-rollout.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "996af0af85814483338d2e7de616347437030965"
    ],
    "evidence": "csdc: node --test test/release-auto-rollout.test.js",
-   "notes": "planStageTargetsが同tenant複数device・profile別canary(各profile最小device_rank)・tenant内直列を処理。複数profile混在tenantの明示試験は同profile複数台構成のみ 【schema制約の発見】fleet devicesのone_active_device一意index(tenant_id WHERE state='active'、0001_fleet.sql:17・以降migrationで未解除)がtenantあたりactive device 1台を強制し、仕様07_CSDC_BACKEND.md:83/08章の「一tenantの複数Mac」モデルと矛盾。auto側schema(mcs_auto_enrollments PK・mcs_rollout_assignments・mcs_rollout_devices cohort)は複数device/tenant対応済みだが、device認証がfleet devices JOIN+commit guard d.state='active'必須のため2台目のactive deviceを登録・利用不可。slot guard(mcs_auto_tenant_slots unique tenant+environment)自体は仕様通り実装済み。複数Mac tenantの実現にはfleet devices制約の緩和(例: (tenant_id,installation_id)単位化)またはtenant/deviceモデル再確認の設計判断が必要で、fleet全機能(ingest/notifications/support)へ影響するため本タスクでは未着手。 cohort/planStageTargets層の複数device試験は devices 認証層を通らないため実施可能(別途検討)。"
+   "notes": "planStageTargetsのprofile別canary(各profile最小device_rank)・profile_sha256昇順先行・残りdevice_rank昇順直列を同tenant 3device/2profileで確認(996af0a)。canarySoakReadyをexportし単体検証: canary completed+healthyでもhealthy_since+tenant_canary_soak_ms未経過の非canaryはfalse、経過後・canary自身・soak未設定はtrue、canary未completedは常にfalse — 「60分観測前に残端末へ広げない」の強制点を確認。start/select経路の409 CANARY_SOAK/COHORT_WAIT e2eは同tenant 2台目active deviceがone_active_deviceで登録不可のため未実施(function-levelで代替)。実Mac複数台・実時間60分はcross-repo/macOS依存。"
   },
   {
    "id": "AT123",

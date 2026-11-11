@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fleetDatabase, NOW } from './support.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
 import { createRollout, freezeRolloutCohort, planStageTargets, reconcileRolloutWaves, detectRolloutAutoPause, pilotMinimumException } from '../fleet/releases/auto/rollout.js';
+import { canarySoakReady } from '../fleet/releases/auto/releases.js';
 import { canonicalAuto, hashAutoV3 } from '../fleet/releases/auto/contracts.js';
 
 const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
@@ -304,6 +305,51 @@ test('AT122: 同tenant複数profileはprofile毎のcanaryを直列先行させ�
   assert.ok(plan.devices.slice(2).every((d, i, a) => i === 0 || a[i - 1].device_rank <= d.device_rank), '残りはdevice_rank昇順');
   // 全deviceが同一tenant・同一wave(直列)であること
   assert.ok(plan.devices.every(d => d.tenant_id === TENANT_A && d.wave_index === 1));
+});
+
+// AT122続き: canarySoakReady(08_STAGED_ROLLOUT「canary VERIFIED後60分の
+// 連続healthyを満たしてから残りを進める」のstart/select時強制)を単体検証。
+// 同tenant同profileでcanary=最小device_rankのassignmentがcompleted+healthy
+// でも、healthy_since+tenant_canary_soak_ms未経過なら非canaryはfalse、
+// 経過後・canary自身・soak未設定はtrueを返す。
+test('AT122: canarySoakReadyはsoak未経過の非canaryを閉じ経過後に開く', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  seedEnrollment(x, { pilot: 1 });
+  seedEnrollment(x, { pilot: 1, device: uuid() }); // 同tenant同profile 2台目
+  await createRollout(createReq({ pilot_tenants: [TENANT_A], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  // enrollmentはcreate前にseed済みのためcohortはcreate時にsealされる
+  const sealed = x.db.sqlite.prepare('SELECT cohort_sha256 FROM mcs_rollouts WHERE rollout_id=?').get(ROLLOUT_ID);
+  const devices = x.db.sqlite.prepare('SELECT device_id,device_rank,profile_sha256 FROM mcs_rollout_devices ORDER BY device_rank').all();
+  assert.equal(devices.length, 2);
+  const [canaryDev, restDev] = devices;
+  const asg = (dev, status, opId) => {
+    const id = uuid();
+    x.db.sqlite.prepare(`INSERT INTO mcs_rollout_assignments(assignment_id,rollout_id,tenant_id,installation_id,device_id,
+      product,trust_domain,environment,stream_id,target_release_id,profile_sha256,assigned_stage,wave_index,cohort_sha256,
+      rollout_policy_sha256,allocation_epoch,assigned_at,start_by,status,current_operation_id)
+      VALUES(?,?,?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(id, ROLLOUT_ID, TENANT_A, INSTALL, dev.device_id, TD, ENV_NAME, STREAM, 'd'.repeat(64),
+        dev.profile_sha256, 'pilot', 1, sealed.cohort_sha256, sha, 1, NOW, null, status, opId);
+    return { assignment_id: id, rollout_id: ROLLOUT_ID, tenant_id: TENANT_A, profile_sha256: dev.profile_sha256, assigned_stage: 'pilot' };
+  };
+  const canaryOp = uuid(), SOAK = 3600000;
+  const canaryAsg = asg(canaryDev, 'completed', canaryOp);
+  const restAsg = asg(restDev, 'assigned', null);
+  // canaryのhealth head: healthy_since=NOW(soak未経過)
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_health_heads(tenant_id,device_id,operation_id,latest_sequence,observation_sha256,
+    boot_id,runtime_generation,observed_at,received_at,healthy_since,status,last_report_receipt_sha256,revision)
+    VALUES(?,?,?,1,?, 'boot',1,?,?,?,'healthy',NULL,1)`)
+    .run(TENANT_A, canaryDev.device_id, canaryOp, H, NOW, NOW, NOW);
+  // soak未設定→true、canary自身→true、非canary soak未経過→false
+  assert.equal(await canarySoakReady(x.repo, restAsg, null, NOW), true);
+  assert.equal(await canarySoakReady(x.repo, canaryAsg, SOAK, NOW), true);
+  assert.equal(await canarySoakReady(x.repo, restAsg, SOAK, NOW), false);
+  assert.equal(await canarySoakReady(x.repo, restAsg, SOAK, NOW + SOAK), true);
+  // canaryが未completedなら非canaryはsoak値に関わらずfalse
+  x.db.sqlite.prepare(`UPDATE mcs_rollout_assignments SET status='in_progress' WHERE assignment_id=?`).run(canaryAsg.assignment_id);
+  assert.equal(await canarySoakReady(x.repo, restAsg, SOAK, NOW + SOAK * 2), false);
 });
 
 // 08_STAGED_ROLLOUT: p>ceil(N/10)でpct10対象がpilot集合のみとなる例外を

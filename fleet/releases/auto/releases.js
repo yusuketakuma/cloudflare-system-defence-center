@@ -121,7 +121,8 @@ async function compatibilityFor(repo, pub, release, profile, productScope, signi
 // tenant_canary_soak_ms: 同tenant・同profileのcanary(device_rank最小のassignment)が
 // verifiedかつ連続healthy_since+soak経過するまで、非canary assignmentのselect/startを
 // 開かない(08_STAGED_ROLLOUT: 残端末へ60分観測前に広げない)。canary自身・soak未設定は通す。
-async function canarySoakReady(repo, assignment, soakMs, now) {
+// devices認証層を通らない単体試験からも検証できるようexportする。
+export async function canarySoakReady(repo, assignment, soakMs, now) {
   if (!soakMs) return true;
   const canary = await repo.db.prepare(
     `SELECT a.assignment_id,a.tenant_id,a.device_id,a.status,a.current_operation_id
