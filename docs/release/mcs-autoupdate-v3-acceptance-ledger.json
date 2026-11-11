@@ -2299,19 +2299,20 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/repository.js",
     "fleet/releases/auto/contracts.js"
    ],
    "tests": [
-    "test/release-auto-repository.test.js"
+    "test/release-auto-releases.test.js"
    ],
    "commits": [
-    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "7b835074c454595dcfe7009a973b26a23015a336"
    ],
-   "evidence": "node --test test/release-auto-repository.test.js",
-   "notes": "global slot上限のguard実装済み。11台同時reserveの実測試験は未完"
+   "evidence": "csdc: node --test test/release-auto-releases.test.js",
+   "notes": "max_parallel_devicesはstartReserveGuardのcount guardで全campaign共通の未解決mcs_auto_operations数を数えるglobal cap。他tenant2件の未解決opをseedしてcap到達させるとself tenantに未解決が無くてもstartが409で拒否され自tenantへoperation行が残らないことを明示試験で確認。真の11台同時reserveの実環境競合はcross-repo/実機依存。"
   },
   {
    "id": "AT107",
@@ -2909,7 +2910,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/releases.js"
    ],
@@ -2917,10 +2918,11 @@
     "test/release-auto-releases.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "7b835074c454595dcfe7009a973b26a23015a336"
    ],
    "evidence": "csdc: node --test test/release-auto-releases.test.js",
-   "notes": "同一health_sequence+同一observation_sha256はhead.received_at維持で冪等ack、別bytesはHEALTH_CONFLICT、遅延sequenceはHEALTH_STALE。replayはhead/soakを前進させない実装済みだが、同一report長期再送の明示試験なし"
+   "notes": "replay判定は鮮度検査より先に行われ、同一health_sequence+同一observation_sha256の24時間後再送はhead.received_at/observed_at/healthy_since/latest_sequence/revisionを一切前進させず同一observation_sha256のackを再構成する。同sequence別bytesはHEALTH_CONFLICT、古いsequenceはHEALTH_STALEで拒否。実機の長期offline再送はcross-repo依存。"
   },
   {
    "id": "AT128",
