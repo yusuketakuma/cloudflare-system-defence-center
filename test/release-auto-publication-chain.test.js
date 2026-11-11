@@ -219,7 +219,7 @@ const selectReq = (f, over = {}) => ({ schema_version: 'mcs.selection-request.v3
   current_release: refFor(1), verified_release: refFor(1), consent_id: f.consentId,
   local_consent_epoch: 1, policy_epoch: 1, runtime_generation: 1, ...over });
 
-test('I5: OIDC publish(reserve→finalize→register)→device select/startが結合する', async t => {
+test('I5: OIDC publish(reserve→finalize→register)→device select→start→result→healthが結合する', async t => {
   const f = await setup(t);
   // streamをcode_seq=5開始へ事前seedし、v1 attestationも同seqでseed
   f.db.sqlite.prepare(`INSERT INTO mcs_auto_streams(product,trust_domain,environment,stream_id,next_code_seq,highest_reserved,revision,updated_at)
@@ -327,4 +327,52 @@ test('I5: OIDC publish(reserve→finalize→register)→device select/startが�
         scope: SCOPE, release_id: releaseId, kind, profile_sha256: PROFILE.profile_sha256 });
     assert.equal(meta.status, 200, kind);
   }
+
+  // 6) start→status→result→health: register済publicationへ束縛したoperation lifecycle
+  const compatRow = f.db.sqlite.prepare("SELECT bytes FROM mcs_auto_publication_assets WHERE publication_id=? AND asset_name='compatibility.json'").get(pubId);
+  const storedCompat = await verifyAutoEnvelope(JSON.parse(compatRow.bytes)[0],
+    { purpose: 'mcs-auto-compatibility-v3', pins: f.sign.pins, now: NOW, expected: { schema_version: 'mcs.compatibility.v3' } });
+  const compatSha = await hashAutoV3('compatibility', storedCompat);
+  const manifestDigest = await hashReleaseManifest(ATTESTATION);
+  const rolloutBinding = { rollout_id: ROLLOUT_ID, assignment_id: ASSIGNMENT_ID, policy_sha256: policySha,
+    cohort_sha256: H3, allocation_epoch: 1, authorization_epoch: 1, stage: 'self', wave_index: 1 };
+  const preflight = { schema_version: 'mcs.prepared-public.v3', local_preflight_id: uuid(), local_backup_evidence_id: uuid(),
+    current_release: refFor(1), target_release: release, profile_sha256: PROFILE.profile_sha256,
+    control_closure_sha256: PROFILE.control_closure_sha256, config_contract_sha256: H2, data_contract_sha256: H3,
+    installed_schema: 1, prepare_nonce: H2, execution_revision: 1, runtime_generation: 1, boot_id: H3,
+    resources_verified: true, observed_at: NOW - 1000, rollout: rolloutBinding };
+  const startBody = { schema_version: 'mcs.start-request.v3', request_id: uuid(), request_nonce: H2,
+    operation_id: uuid(), scope: SCOPE, consent_id: consentId, local_consent_epoch: 1, policy_epoch: 1,
+    rollout_epoch: 1, publication_id: pubId, manifest_digest: manifestDigest, compatibility_sha256: compatSha,
+    preflight, preflight_sha256: await hashAutoV3('prepared-public', preflight),
+    attempt_key: await hashAutoV3('automatic-attempt', { scope: SCOPE, source_target_commit: release.source_commit,
+      profile_sha256: PROFILE.profile_sha256, config_contract_sha256: H2, data_contract_sha256: H3 }),
+    window: { starts_at: NOW - 60000, ends_at: NOW + 3600000 }, rollout: rolloutBinding };
+  const started = await f.devHit('/v3/mcs/releases/start', startBody);
+  assert.equal(started.status, 200);
+  const grant = await verifyAutoEnvelope(started.data, { purpose: 'mcs-auto-grant-v3', pins: f.sign.pins, now: NOW, expected: { schema_version: 'mcs.start-grant.v3' } });
+  assert.equal(grant.operation_id, startBody.operation_id);
+  assert.equal(grant.target.release_id, releaseId);
+
+  const st = await f.devHit('/v3/mcs/releases/status',
+    { schema_version: 'mcs.status-request.v3', request_id: uuid(), request_nonce: H2, scope: SCOPE,
+      operation_id: startBody.operation_id, kind: 'start', object_id: grant.grant_id });
+  assert.equal(st.status, 200);
+  const outcome = { schema_version: 'mcs.outcome.v3', report_id: uuid(), request_nonce: H2, report_sequence: 1,
+    scope: SCOPE, operation_id: startBody.operation_id, grant_id: grant.grant_id, attempt_key: grant.attempt_key,
+    target: grant.target, installed: grant.target, verified_installed: grant.target,
+    state: 'verified', readiness: 'ready', runtime_generation: grant.runtime_generation,
+    started_at: NOW - 2000, observed_at: NOW - 1000, verified_at: NOW - 1500,
+    local_proof_id: uuid(), error_code: 'NONE', rollout: grant.rollout };
+  const outRes = await f.devHit('/v3/mcs/releases/result', outcome);
+  assert.equal(outRes.status, 200);
+  assert.equal(f.db.sqlite.prepare('SELECT phase FROM mcs_auto_operations WHERE operation_id=?').get(startBody.operation_id).phase, 'verified');
+
+  const obs = { schema_version: 'mcs.health-observation.v3', report_id: uuid(), request_nonce: H2,
+    health_sequence: 1, scope: SCOPE, rollout: grant.rollout, operation_id: startBody.operation_id,
+    grant_id: grant.grant_id, target: grant.target, runtime_generation: grant.runtime_generation,
+    boot_id: grant.boot_id, local_runtime_proof_id: uuid(), status: 'healthy', reason_code: 'NONE', observed_at: NOW - 500 };
+  const hl = await f.devHit('/v3/mcs/releases/health', obs);
+  assert.equal(hl.status, 200);
+  assert.ok(f.db.sqlite.prepare('SELECT healthy_since FROM mcs_auto_health_heads WHERE operation_id=?').get(startBody.operation_id).healthy_since !== null);
 });
