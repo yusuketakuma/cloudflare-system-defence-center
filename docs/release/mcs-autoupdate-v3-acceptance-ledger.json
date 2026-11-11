@@ -2286,10 +2286,11 @@
     "test/release-auto-repository.test.js"
    ],
    "commits": [
-    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "0b25109"
    ],
-   "evidence": "node --test test/release-auto-repository.test.js",
-   "notes": "slotFreeGuardが同tenant最大1を原子取得。異tenant並行のglobal上限内前進は未試験 【schema制約の発見】fleet devicesのone_active_device一意index(tenant_id WHERE state='active'、0001_fleet.sql:17・以降migrationで未解除)がtenantあたりactive device 1台を強制し、仕様07_CSDC_BACKEND.md:83/08章の「一tenantの複数Mac」モデルと矛盾。auto側schema(mcs_auto_enrollments PK・mcs_rollout_assignments・mcs_rollout_devices cohort)は複数device/tenant対応済みだが、device認証がfleet devices JOIN+commit guard d.state='active'必須のため2台目のactive deviceを登録・利用不可。slot guard(mcs_auto_tenant_slots unique tenant+environment)自体は仕様通り実装済み。複数Mac tenantの実現にはfleet devices制約の緩和(例: (tenant_id,installation_id)単位化)またはtenant/deviceモデル再確認の設計判断が必要で、fleet全機能(ingest/notifications/support)へ影響するため本タスクでは未着手。 同tenant slot排他のe2e検証はこの制約でブロックされ試行のうえrevert。"
+   "evidence": "node --test test/release-auto-releases.test.js (AT105)",
+   "notes": "migration 0034でone_active_deviceを(tenant_id,installation_id)単位へ変更(ユーザー承認)後、同tenant別installationの2台目deviceがdevices active認証を通りselect candidate・start経路を完走するe2eを実測(test/release-auto-releases.test.js AT105): slot占有中のstartは409拒否でstart_request残留0、第1op verified終端のslot解放後に第2deviceがStartGrant受理。tenant slotは(tenant_id,environment)行のため異tenantとは構造的に独立、global capのtenant横断計数はAT106/AT123で実測済み。異tenant別deviceの完全start e2eと実Mac 2台結合はcross-repo依存のためpartial維持"
   },
   {
    "id": "AT106",
