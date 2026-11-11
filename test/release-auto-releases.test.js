@@ -866,6 +866,80 @@ test('select: tenant_canary_soak未経過の非canaryはCOHORT_WAIT、canary ver
   assert.equal(offer2.status, 'candidate'); assert.equal(offer2.reason, 'ELIGIBLE');
 });
 
+// AT105: migration 0034でone_active_deviceをinstallation単位へ変更後、
+// 同tenant・別installationの2台目deviceがdevices active認証を通り
+// enrollment/cohort/assignment経路を完走する。tenant slot
+// (mcs_auto_tenant_slots unique tenant+environment・max_parallel_per_tenant=1)
+// が同tenant内のstartを直列化し、第1opのverified終端でslot解放後に
+// 第2deviceが前進できることをe2eで確認する。
+test('AT105: 同tenant別installationのdeviceがslot直列化の下でstartできる', async t => {
+  const INSTALL_B = 'install-b', DEVICE_B = uuid(), KEY_B = uuid(), ASG_B = uuid();
+  const f = await startFixture(t);
+  const reqA = f.startReq();
+  const envA = await startRelease(reqA, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  const grantA = await grantOf(envA, f.sign);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_tenant_slots WHERE tenant_id=?').get(TENANT).c, 1);
+
+  // ---- device B: 同tenant・別installationの完全fixture ----
+  const SCOPE_B = { ...SCOPE, installation: INSTALL_B, device_id: DEVICE_B };
+  const sB = { ...S, installation: INSTALL_B };
+  f.x.db.sqlite.prepare("INSERT INTO installations VALUES('self','install-b','synthetic','Synthetic B')").run();
+  f.x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES(?,?,'install-b','synthetic','Synthetic-B','active',?)")
+    .run(TENANT, DEVICE_B, NOW);
+  const ciphertextB = await encryptKey(f.x.env, { tenant: TENANT, environment: ENV_NAME }, DEVICE_B, KEY_B, KEY);
+  f.x.db.sqlite.prepare(`INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at,realm_epoch)
+    VALUES(?,?,?,1,'active',?,?,?,?,?)`).run(TENANT, DEVICE_B, KEY_B, ciphertextB, f.x.env.KEK_ID, await digest(bytes(KEY)), NOW, REALM);
+  const authB = nonce => ({ device: DEVICE_B, key: KEY_B, epoch: 1,
+    credential: { ciphertext: ciphertextB, realm_epoch: REALM }, signedAt: NOW, nonce,
+    requestHash: H2, allowed: "d.state='active' AND c.status='active'" });
+  const consentIdB = uuid();
+  const consentB = validateAutoValue({
+    schema_version: 'mcs.standing-consent.v3', consent_id: consentIdB, scope: SCOPE_B, profile: PROFILE,
+    allowed_class: 'code-only-compatible', timezone: 'Asia/Tokyo',
+    windows: [{ weekday: 0, start_minute: 120, end_minute: 240 }],
+    max_prepare_seconds: 60, max_prepare_count_24h: 2, max_prepare_seconds_24h: 120,
+    local_consent_epoch: 1, policy_epoch: 1, central_policy_id: POLICY_ID, central_policy_sha256: H3,
+    confirmation_receipt_id: uuid(), confirmed_at: NOW - 1000, expires_at: NOW + 86400000,
+    enabled: true, early_adopter: false, rollout_policy_sha256: H3,
+  }, { definition: 'StandingConsent' });
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_enrollments(tenant_id,installation_id,device_id,realm_epoch,product,trust_domain,environment,stream_id,
+    consent_id,consent_sha256,consent_raw,profile_sha256,profile_raw,local_consent_epoch,central_policy_epoch,state,qualification_id,qualification_sha256,pilot_opt_in,enrollment_revision,expires_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1,1,'active',?,?,0,1,NULL,?)`)
+    .run(TENANT, INSTALL_B, DEVICE_B, REALM, 'hermes-mcs', TD, ENV_NAME, STREAM,
+      consentIdB, await hashAutoV3('standing-consent', consentB), canonicalAuto(consentB, { definition: 'StandingConsent' }),
+      PROFILE.profile_sha256, canonicalAuto(PROFILE, { definition: 'Profile' }), uuid(), H3, NOW);
+  const rolloutBindingB = { ...f.rolloutBinding, assignment_id: ASG_B };
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_rollout_assignments(assignment_id,rollout_id,tenant_id,installation_id,device_id,
+    product,trust_domain,environment,stream_id,target_release_id,profile_sha256,assigned_stage,wave_index,cohort_sha256,
+    rollout_policy_sha256,allocation_epoch,assigned_at,start_by,status,current_operation_id)
+    VALUES(?,?,?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(ASG_B, ROLLOUT_ID, TENANT, INSTALL_B, DEVICE_B, TD, ENV_NAME, STREAM, f.releaseId, PROFILE.profile_sha256,
+      'self', 1, H3, f.x.policySha, 1, NOW, null, 'assigned', null);
+
+  // Bのselectはcandidateを返す(enrollment/cohort/assignment経路がdevice Bで完走)
+  const envSel = await selectRelease(selectReq({ consentId: consentIdB, scope: SCOPE_B }),
+    { repo: f.x.repo, s: sB, auth: authB(uuid()), now: NOW, signing: f.sign });
+  assert.equal((await offerOf(envSel, f.sign)).status, 'candidate');
+
+  // BのstartはAのslot占有中に409で拒否される(同tenant直列化)
+  const preflightB = { ...f.preflight, rollout: rolloutBindingB };
+  const reqB = { ...f.startReq(), request_id: uuid(), operation_id: uuid(), scope: SCOPE_B,
+    consent_id: consentIdB, preflight: preflightB,
+    preflight_sha256: await hashAutoV3('prepared-public', preflightB),
+    attempt_key: await hashAutoV3('automatic-attempt', { scope: SCOPE_B, source_target_commit: f.release.source_commit,
+      profile_sha256: PROFILE.profile_sha256, config_contract_sha256: H2, data_contract_sha256: H3 }),
+    rollout: rolloutBindingB };
+  await assert.rejects(() => startRelease(reqB, { repo: f.x.repo, s: sB, auth: authB(uuid()), now: NOW, signing: f.sign }),
+    e => e.status === 409);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_start_requests WHERE device_id=?').get(DEVICE_B).c, 0);
+
+  // Aをverified終端→slot解放→Bのstartが成功する(tenant内は直列・解放後は前進)
+  await resultRelease(outcomeReq(reqA.operation_id, grantA), { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  const envB = await startRelease(reqB, { repo: f.x.repo, s: sB, auth: authB(uuid()), now: NOW, signing: f.sign });
+  assert.equal((await grantOf(envB, f.sign)).operation_id, reqB.operation_id);
+  assert.equal(f.x.db.sqlite.prepare('SELECT installation_id FROM mcs_auto_operations WHERE operation_id=?').get(reqB.operation_id).installation_id, INSTALL_B);
+});
+
 // AT127: 同一healthy reportを長時間(24h)後に再送しても、replay判定は
 // 鮮度検査より先に行われ、head.received_at/healthy_since/latest_sequenceを
 // 前進させず同一observation_sha256のackを再構成する。別bytesはHEALTH_CONFLICT、
