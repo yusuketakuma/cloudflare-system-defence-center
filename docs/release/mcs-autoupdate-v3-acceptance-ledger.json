@@ -1043,10 +1043,11 @@
     "724c13f7",
     "d9279ba8",
     "bb75616b",
-    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b"
+    "bb75616b4447c86bb1c9290ef9dcaa1363bb9b9b",
+    "8d92db4"
    ],
-   "evidence": "pytest tests/adapters/sdc/test_sdc_release_auto_state.py",
-   "notes": "owner stateのconsent/hold分類基盤あり。effect前撤回停止・SPENT保全の製品動作は未完"
+   "evidence": "node --test test/release-auto-releases.test.js (AT047)",
+   "notes": "中央側はcommit guardでenrollment state/consent束縛をPhase C時点で再検査 — 撤回がsigning_reserved→grant commit間に挟まるとCAS敗者としてreleased_prestart+slot解放+grant bytes不返却をtest/release-auto-releases.test.jsのAT047試験で実測済み。撤回後の旧grant利用可否とSPENT保全はMCS側owner state責務で未完(product_integration)"
   },
   {
    "id": "AT048",
