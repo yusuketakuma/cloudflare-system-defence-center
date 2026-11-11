@@ -307,3 +307,13 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - flag `MCS_AUTO_ENABLED`/`MCS_ROLLOUT_ENABLED`/`MCS_PUBLICATION_ENABLED`/`MCS_AUTO_ENROLLMENT_ENABLED` は全て既定falseを維持。AUTO_ELIGIBLE=false。
 - v1 semantics（個別TTY承認・SPENT/UNKNOWN・DB復元同意・send/billing/attempt budget・安全gate）は変更しない。
 - 実施禁止: push/PR/merge/tag/Release公開/Cloudflare本番配備/D1 migration/鍵・権限変更/実機更新・再起動/実データ変更/有料資源。
+
+## 2026-11-11 端末テレメトリ（MCS→CSDC・個人情報なし）
+
+- worktree: `/Users/yusuke/workspace/csdc-telemetry` @ `feat/device-telemetry`（autoupdate-v3 HEAD `a957724` 起点の別feature branch）。
+- 目的: MCS側のMacハード情報・ログ・稼働情報を個人情報なしでCSDCへ送り、Consoleで表示する。送信対象の変化に耐えるモジュール構造とする。
+- 契約: `contracts/telemetry/v1/`（README+JSON schema）。envelope `sdc.device-telemetry.v1`＋セクション別schema_version（hardware/operations/logs）。新情報種別=新セクション名、既存項目変更=セクション版更新、未知名・未知項目はfail-closed拒否。送信側はセクション毎の独立collectorモジュールを持つ規約。
+- 実装: `fleet/telemetry.js`（セクション別validator registry・受理・保存・表示view）、`POST /v2/device/telemetry`（既存device署名認証経路・`TELEMETRY_ENABLED`既定OFF）、migration 0035 `device_telemetry_reports`、Console管理画面 `/devices/<id>/telemetry` とテナント画面 `/tenants/<t>/<i>/devices/<id>/telemetry`（観測時刻と受信時刻を区別・未受信を正常と表示しない・全値escape）。
+- 防御: 個人情報・秘密・path・ホスト名・シリアル値・MACアドレスを契約で禁止。logs.messageは512字上限＋email/`/Users/`/`/home/`/`~/`を含むものを拒否（多層防御・完全検出ではない旨を明記）。16KiB上限・entries50/services16・端末毎日288件・保持7日かつ端末毎最新200件・report_id冪等（同一bytes=duplicate・異bytes=409）。
+- 試験: `test/telemetry.test.js` 8件（flag gate・受理/allowlist保存・replay dedupe/conflict・検証拒否14パターン・日次budget・保持削除・認証必須・Console escape/他端末分離/空状態）。
+- 残: MCS側collector/transport実装はMCSタブの別作業（契約は本branchで確定）。`TELEMETRY_ENABLED`の有効化・本番配備は別承認。

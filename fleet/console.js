@@ -5,6 +5,7 @@ import { boundary, scope, response, uuid } from './crypto.js';
 import { accessIdentity, verifiedAccessIdentity, csrfToken, verifyCSRF } from './access.js';
 import { CONSENT, CUSTOMER_CONSENT } from './ingest.js';
 import { inventoryView, setInventoryPolicy, INVENTORY_CONSENT } from './inventory.js';
+import { telemetryView } from './telemetry.js';
 import { normalizeAliases } from './intelligence.js';
 import { adminScopeGuard, lookupMembership } from './tenancy.js';
 import { requestTenantStop } from './retention.js';
@@ -77,6 +78,17 @@ async function diagnosticsPage(env,s,repo,identity,device,now,prefix='') {
   content+='<h2>受領・欠落の記録</h2><p>受領は保存の確認です。未取得やpartial・dropを正常へ読み替えません。期限切れ・削除済みの本文は表示しません。最新100バッチ・500イベントまで。</p><div class="scroll"><table><thead><tr><th>バッチID</th><th>本文状態</th><th>部分取得</th><th>欠落</th><th>受領時刻</th></tr></thead><tbody>'+eventView.batches.map(b=>`<tr><td>${escapeHTML(b.batch_id)}</td><td>${escapeHTML(b.content_state)}</td><td>${b.partial?'あり':'なし'}</td><td>${b.dropped_events}</td><td>${escapeHTML(jst(b.accepted_at))}</td></tr>`).join('')+'</tbody></table></div>';
   content+='<h2>固定診断イベント</h2><label for="diagnostic-severity">重大度で絞り込む</label> <select id="diagnostic-severity"><option value="">すべて</option><option value="info">info</option><option value="warning">warning</option><option value="error">error</option><option value="critical">critical</option></select><p>取得済みの最大500件が対象です。絞り込みはこの画面内だけで行います。</p><p id="diagnostic-filter-count" role="status" aria-live="polite">'+eventView.events.length+'件を表示</p><div class="scroll"><table><thead><tr><th>時刻</th><th>component</th><th>stage</th><th>code</th><th>severity</th><th>回数</th></tr></thead><tbody>'+eventView.events.map(e=>`<tr data-diagnostic-severity="${escapeHTML(e.severity)}">${[jst(e.bucket_start),e.component,e.stage,e.code,e.severity,e.count].map(v=>`<td>${escapeHTML(v)}</td>`).join('')}</tr>`).join('')+'</tbody></table></div>';
   return page('固定診断イベント',content,await csrfToken(env,identity,now),crypto.randomUUID(),prefix,{env,active:'devices'});
+}
+function telemetryContent(device,v,now,back){
+  const latest=v.latest,esc=escapeHTML;
+  let content=`<p><a href="${esc(back)}">端末詳細へ戻る</a></p><p>対象端末: <code>${esc(device)}</code>。Mac側が許可した固定項目だけを収集します。患者情報・秘密・path・ホスト名・シリアル値・MACアドレスは対象外です。観測時刻はMac側の報告、受信時刻はサーバー時刻で別の証拠です。本文は受信から最長7日・端末ごと最新200件まで保持します。</p>`;
+  content+=latest?`<p>最新レポート: 観測 ${esc(jst(latest.observed_at))} / 受信 ${esc(jst(latest.received_at))} / sequence ${esc(latest.sequence)}</p><h2>最新の内容</h2>`:'<p>テレメトリは未受信です。送信が無効か、Mac側の送信設定が未反映の可能性があります。未受信を正常とは表示しません。</p>';
+  const s=latest?.sections??{};
+  if(s.hardware){const h=s.hardware;content+=`<h3>ハードウェア</h3><dl>${[['chip','CPU'],['model','機種'],['memory_bytes','メモリ（bytes）'],['os_name','OS'],['os_version','OSバージョン'],['disk_total_bytes','ディスク総量（bytes）'],['disk_free_bytes','ディスク空き（bytes）']].filter(([k])=>h[k]!==undefined).map(([k,l])=>`<dt>${l}</dt><dd>${esc(h[k])}</dd>`).join('')}</dl>`;}
+  if(s.operations){const o=s.operations;content+=`<h3>稼働状態</h3><dl>${o.uptime_seconds!==undefined?`<dt>稼働秒数</dt><dd>${esc(o.uptime_seconds)}</dd>`:''}${o.boot_id?`<dt>起動ID</dt><dd><code>${esc(o.boot_id)}</code></dd>`:''}</dl>${o.services?.length?`<div class="scroll"><table><tr><th>サービス</th><th>状態</th></tr>${o.services.map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(v.state)}</td></tr>`).join('')}</table></div>`:''}`;}
+  if(s.logs){const l=s.logs;content+=`<h3>ログ（直近${esc(l.window_seconds)}秒の窓 / 欠落${esc(l.dropped??0)}件）</h3>${l.entries.length?`<div class="scroll"><table><tr><th>時刻</th><th>重大度</th><th>送信元</th><th>内容</th></tr>${l.entries.map(e=>`<tr><td>${esc(jst(e.at))}</td><td>${esc(e.level)}</td><td>${esc(e.source)}</td><td>${esc(e.message??'—')}</td></tr>`).join('')}</table></div>`:'<p>この窓のログ項目はありません。</p>'}`;}
+  content+=`<h2>受信履歴（最新20件）</h2>${v.reports.length?`<div class="scroll"><table><tr><th>レポートID</th><th>sequence</th><th>観測</th><th>受信</th><th>項目</th></tr>${v.reports.map(r=>`<tr><td><code>${esc(r.report_id.slice(0,8))}</code></td><td>${esc(r.sequence)}</td><td>${esc(jst(r.observed_at))}</td><td>${esc(jst(r.received_at))}</td><td>${esc(Object.keys(r.sections).join(', ')||'なし')}</td></tr>`).join('')}</table></div>`:'<p>履歴はありません。</p>'}`;
+  return content;
 }
 async function caseDiagnosticContent(env,s,repo,identity,c,consent,admin,prefix) {
   const view=await readCaseArtifacts({case_id:c.case_id,device_id:c.device_id},env,s,repo,identity);
@@ -402,7 +414,7 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
     return response(result.status,result.data,id);
   }
   if(relative==='/support'||relative.startsWith('/support/'))return await supportPage(env,s,repo,identity,relative,now,prefix);
-  const match=/^\/devices\/([0-9a-f-]{36})(?:\/(inventory|export))?$/.exec(relative),device=match?.[1]??null;
+  const match=/^\/devices\/([0-9a-f-]{36})(?:\/(inventory|export|telemetry))?$/.exec(relative),device=match?.[1]??null;
   if(device&&!uuid(device))throw new HttpError(403,'SCOPE_DENIED');
   if(!['/','/devices','/audit','/enrollments','/export'].includes(relative)&&!match)throw new HttpError(400,'UNKNOWN_ROUTE');
   const permission=relative==='/audit'?'audit.read':relative==='/export'||match?.[2]==='export'?'export.read':match?.[2]==='inventory'?'inventory.read':'fleet.read';
@@ -458,8 +470,12 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
     if(await canManage('inventory.manage',device))content+=`<h2>公開パッケージの取得許可</h2><p>公開されていると確認した名前だけを指定してください。Mac側の同意も必要です。</p><form data-api="${prefix}/admin/v1/inventory/policy" data-inventory="true">${hidden('device_id',device)}${hidden('consent_revision',INVENTORY_CONSENT)}<label>公開PyPIパッケージ名（半角カンマ区切り） <input name="public_packages" required value="${escapeHTML(policy?JSON.parse(policy.public_packages).join(','):'')}"></label><label>取得許可 <select name="enabled"><option value="false"${!policy?.enabled?' selected':''}>停止</option><option value="true"${policy?.enabled?' selected':''}>許可</option></select></label><button type="submit">取得範囲を確認して保存</button></form>`;
     return render('構成と脆弱性',content,'devices');
   }
+  if(match?.[2]==='telemetry') {
+    const v=await telemetryView(s,readRepo,device);
+    return render('端末テレメトリ',telemetryContent(device,v,now,prefix+'/devices/'+device),'devices');
+  }
   const view=deviceView(devices[0],now);
-  let content=`<dl>${DEVICE_FIELDS.map(([key,title])=>`<dt>${escapeHTML(title)}</dt><dd>${escapeHTML(show(key,view[key]))}</dd>`).join('')}</dl><p><a href="${prefix}/devices/${escapeHTML(device)}/inventory">構成と脆弱性を見る</a></p>${env.DIAGNOSTICS_ENABLED==='true'?`<p><a href="${prefix}/devices/${escapeHTML(device)}/diagnostics">固定診断イベントを見る</a></p>`:''}`;
+  let content=`<dl>${DEVICE_FIELDS.map(([key,title])=>`<dt>${escapeHTML(title)}</dt><dd>${escapeHTML(show(key,view[key]))}</dd>`).join('')}</dl><p><a href="${prefix}/devices/${escapeHTML(device)}/inventory">構成と脆弱性を見る</a></p>${env.DIAGNOSTICS_ENABLED==='true'?`<p><a href="${prefix}/devices/${escapeHTML(device)}/diagnostics">固定診断イベントを見る</a></p>`:''}${env.TELEMETRY_ENABLED==='true'?`<p><a href="${prefix}/devices/${escapeHTML(device)}/telemetry">端末テレメトリを見る</a></p>`:''}`;
   const notificationPolicy=await readRepo.one(s.tenant,'SELECT target_id,enabled FROM notification_policies WHERE tenant_id=? AND device_id=?',[device]);
   const notices=await readRepo.rows(s.tenant,`SELECT n.notice_id,n.state,n.last_code,n.created_at,n.updated_at,t.alternate_ref FROM notification_outbox n
     JOIN notification_targets t ON t.tenant_id=n.tenant_id AND t.target_id=n.target_id WHERE n.tenant_id=? AND n.device_id=? ORDER BY n.created_at DESC,n.notice_id LIMIT 20`,[device]);
@@ -586,7 +602,7 @@ export function createConsole(clock=()=>Date.now(),fetcher=fetch,{observer=null}
       if(diagnosticDevice){if(request.headers.has('range')||!uuid(diagnosticDevice))throw new HttpError(400,'UNKNOWN_ROUTE');return await diagnosticsPage(env,s,base,identity,diagnosticDevice,now);}
       if(path==='/provisioning')return await provisioningPage(env,s,base,identity,now);
       if(path==='/support'||path.startsWith('/support/'))return await supportPage(env,s,base,identity,path,now);
-      if(['/','/devices','/enrollments','/audit','/rollouts'].includes(path)||/^\/devices\/[0-9a-f-]{36}(?:\/inventory)?$/.test(path)||/^\/rollouts\/[0-9a-f-]{36}$/.test(path)) await repo.commit(s.tenant,id,now,'read','1=1',[],[],{admin:identity,audit:{action:'CONSOLE_VIEWED',resource:path==='/audit'?'audit':path==='/enrollments'?'enrollments':path.startsWith('/rollouts')?'rollouts':path==='/'?'overview':'devices'}});
+      if(['/','/devices','/enrollments','/audit','/rollouts'].includes(path)||/^\/devices\/[0-9a-f-]{36}(?:\/(?:inventory|telemetry))?$/.test(path)||/^\/rollouts\/[0-9a-f-]{36}$/.test(path)) await repo.commit(s.tenant,id,now,'read','1=1',[],[],{admin:identity,audit:{action:'CONSOLE_VIEWED',resource:path==='/audit'?'audit':path==='/enrollments'?'enrollments':path.startsWith('/rollouts')?'rollouts':path==='/'?'overview':'devices'}});
       const csrf=await csrfToken(env,identity,now),nonce=crypto.randomUUID();
       const deviceRows=v=>DEVICE_FIELDS.filter(([k])=>k!=='device_id').map(([k])=>`<td>${k==='alias'?`<a href="/devices/${escapeHTML(v.device_id)}">${escapeHTML(v.alias)}</a>`:STATUS_TONES[k]?pill(STATUS_TONES[k][v[k]]??'neutral',show(k,v[k])):escapeHTML(show(k,v[k]))}</td>`).join('');
       const deviceTable=rows=>rows.length?`<div class="scroll"><table class="device-table"><thead><tr>${DEVICE_FIELDS.filter(([k])=>k!=='device_id').map(([,h])=>`<th>${escapeHTML(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${deviceRows(deviceView(row,now))}</tr>`).join('')}</tbody></table></div>`:'<p>端末はまだ登録されていません。登録画面でコードを発行してください。</p>';
@@ -640,7 +656,7 @@ ${kpiRow(kpis)}
 <div class="grid-2">${panel('要確認',attentionList(todo),{id:'attention',description:'人の確認が必要な項目と、次に開く画面です。'})}${panel('通信の鮮度',statusBar({key:'freshness',title:'有効な端末の通信状態',segments:[['online','オンライン（15分以内）','good'],['stale','遅延（15分〜24時間）','warning'],['offline','オフライン（24時間超）','critical'],['never_seen','未接続','neutral']].map(([k,l,t])=>({label:l,tone:t,value:fresh(k)})),empty:'有効な端末はありません。'}),{id:'freshness',description:'最終接続はサーバー時刻です。端末の主張する観測時刻とは別です。'})}</div>
 <div class="grid-2">${panel('受付量と上限',limits?`${meter({label:`本日（UTC ${day}）の受付`,used:used('fleet',day),limit:limits.fleet_day})}${meter({label:`今月（UTC ${month}）の受付`,used:used('fleet',month),limit:limits.fleet_month})}${facts([['端末ごとの1日上限',`${limits.device_day} 件`]])}<p class="meta">未認証の失敗（401）はこの集計に含まれません。費用の上限ではありません。</p>`:'<p class="warning">上限が未設定のため、受付は停止しています。</p>',{id:'quota'})}${panel('監査の推移',activityChart({key:'audit',title:'監査イベント数（直近14日）',points}),{id:'activity',description:'サーバー時刻のUTC日で集計します。'})}</div>
 ${supportPanels}
-<div class="grid-2">${panel('システムの状態',facts([['段階','R1: 自社Mac 1台の状態監視（版・プロセス状態の受信と、この管理画面）'],['環境',s.environment],['有効な端末',`${active.length} 台（上限1台）`],['要確認の端末',attention.length?attention.map(v=>v.alias).join('、'):'なし'],['実機受入・顧客有効化','未完了。PR-06 の自社検証中（FileVault・専用ユーザーなしの逸脱を記録済み）'],['R1 に含まない機能','命令の取得、再起動・更新、SSH、画面共有、AI、WAF への書込、脆弱性照合（R2の取得・照合は別の明示許可で有効化）']]),{id:'system'})}${panel('有効な機能',featureFlags([{label:'サポート案件・支援操作',on:support},{label:'固定診断イベント',on:diagnostics},{label:'Web認証・権限の観測',on:env.WEB_ENABLED==='true'},{label:'脆弱性の通知',on:env.NOTIFICATIONS_ENABLED==='true'}]),{id:'features',description:'無効が安全側の既定です。有効化は別の明示許可で行います。'})}</div>
+<div class="grid-2">${panel('システムの状態',facts([['段階','R1: 自社Mac 1台の状態監視（版・プロセス状態の受信と、この管理画面）'],['環境',s.environment],['有効な端末',`${active.length} 台（上限1台）`],['要確認の端末',attention.length?attention.map(v=>v.alias).join('、'):'なし'],['実機受入・顧客有効化','未完了。PR-06 の自社検証中（FileVault・専用ユーザーなしの逸脱を記録済み）'],['R1 に含まない機能','命令の取得、再起動・更新、SSH、画面共有、AI、WAF への書込、脆弱性照合（R2の取得・照合は別の明示許可で有効化）']]),{id:'system'})}${panel('有効な機能',featureFlags([{label:'サポート案件・支援操作',on:support},{label:'固定診断イベント',on:diagnostics},{label:'Web認証・権限の観測',on:env.WEB_ENABLED==='true'},{label:'端末テレメトリ',on:env.TELEMETRY_ENABLED==='true'},{label:'脆弱性の通知',on:env.NOTIFICATIONS_ENABLED==='true'}]),{id:'features',description:'無効が安全側の既定です。有効化は別の明示許可で行います。'})}</div>
 ${panel('端末',`${deviceTable(devices)}<p><a href="/devices">端末一覧へ</a></p>`,{id:'devices'})}
 ${panel('登録待ち',pending.length?`<ul>${pending.map(e=>`<li>${escapeHTML(e.alias)}: ${escapeHTML(label(e.state))}（発行 ${escapeHTML(jst(e.issued_at))}）</li>`).join('')}</ul><p><a href="/enrollments">登録画面で承認・拒否する</a></p>`:'<p>登録待ちはありません。</p>',{id:'pending'})}
 ${panel('最近の監査（10件）',`${table({caption:'最近の監査（10件）',columns:[{label:'時刻'},{label:'操作'},{label:'対象'},{label:'結果'}],rows:audits.map(r=>[jst(r.created_at),r.action,r.resource_id,r.result]),empty:'監査の記録はありません。'})}<p><a href="/audit">監査をすべて見る</a></p>`,{id:'audit'})}`,csrf,nonce,'',{env,active:'overview',updatedAt:jst(now)});
@@ -660,11 +676,16 @@ ${panel('最近の監査（10件）',`${table({caption:'最近の監査（10件�
 <h2>検出結果</h2>${v.findings.length?`<div class="scroll"><table><tr><th>出典ID</th><th>CVE</th><th>対象</th><th>照合した版</th><th>構成</th><th>版の一致</th><th>到達性</th><th>情報の状態</th><th>実悪用情報</th><th>解決状態</th></tr>${v.findings.map(f=>`<tr>${cells([f.source_id,cveAliases(f),f.package?.name??'不明',f.version??'不明',f.applies_to_current_inventory?'現在の構成':'過去構成（再照合待ち）',f.version_match,f.exposure,f.intel_health,kevStatus(f),f.resolution])}</tr>`).join('')}</table></div>`:'<p>検出結果はありません。未取得・部分取得の場合もあるため、安全性の保証ではありません。</p>'}
 <h2>公開パッケージの取得許可</h2><p>公開されていると確認した名前を指定してください。Mac側でも別に同意した項目だけが送信されます。患者情報や非公開パッケージ名は入力しないでください。</p><form data-api="/admin/v1/inventory/policy" data-inventory="true">${hidden('device_id',device)}${hidden('consent_revision',INVENTORY_CONSENT)}<label>公開PyPIパッケージ名（半角カンマ区切り） <input name="public_packages" required value="${escapeHTML(policy?JSON.parse(policy.public_packages).join(','):'')}"></label><label>取得許可 <select name="enabled"><option value="false"${!policy?.enabled?' selected':''}>停止</option><option value="true"${policy?.enabled?' selected':''}>許可</option></select></label><button type="submit">取得範囲を確認して保存</button></form>`,csrf,nonce,'',{env,active:'devices'});
       }
+      if(/^\/devices\/[0-9a-f-]{36}\/telemetry$/.test(path)) {
+        const device=path.split('/')[2];if(!uuid(device)||!await repo.device(s.tenant,device))throw new HttpError(403,'SCOPE_DENIED');
+        const v=await telemetryView(s,repo,device);
+        return page('端末テレメトリ',telemetryContent(device,v,now,'/devices/'+device),csrf,nonce,'',{env,active:'devices'});
+      }
       if(path.startsWith('/devices/')) {
         const device=path.slice(9);if(!uuid(device))throw new HttpError(400,'INVALID_FIELDS');
         const row=await repo.device(s.tenant,device);if(!row)throw new HttpError(403,'SCOPE_DENIED');const v=deviceView(row,now);
         const details=DEVICE_FIELDS.map(([k,h])=>`<dt>${escapeHTML(h)}</dt><dd>${escapeHTML(show(k,v[k]))}</dd>`).join('');
-        return page('端末詳細',`<p class="warning">停止後の再開は新規登録です。失効はこの端末の全鍵を無効にします。業務データは削除しません。</p><dl>${details}</dl><p><a href="/devices/${escapeHTML(device)}/inventory">構成と脆弱性を見る</a></p>${env.DIAGNOSTICS_ENABLED==='true'?`<p><a href="/devices/${escapeHTML(device)}/diagnostics">固定診断イベントを見る</a></p>`:''}${['suspend','revoke'].map(action=>form('/admin/v1/devices/'+action,hidden('device_id',device)+`<label>対象IDを入力して確認 <input name="confirm_device_id" required autocomplete="off"></label>`,action==='revoke'?'この端末を失効する':'この端末の接続を停止する')).join('')}`,csrf,nonce,'',{env,active:'devices'});
+        return page('端末詳細',`<p class="warning">停止後の再開は新規登録です。失効はこの端末の全鍵を無効にします。業務データは削除しません。</p><dl>${details}</dl><p><a href="/devices/${escapeHTML(device)}/inventory">構成と脆弱性を見る</a></p>${env.DIAGNOSTICS_ENABLED==='true'?`<p><a href="/devices/${escapeHTML(device)}/diagnostics">固定診断イベントを見る</a></p>`:''}${env.TELEMETRY_ENABLED==='true'?`<p><a href="/devices/${escapeHTML(device)}/telemetry">端末テレメトリを見る</a></p>`:''}${['suspend','revoke'].map(action=>form('/admin/v1/devices/'+action,hidden('device_id',device)+`<label>対象IDを入力して確認 <input name="confirm_device_id" required autocomplete="off"></label>`,action==='revoke'?'この端末を失効する':'この端末の接続を停止する')).join('')}`,csrf,nonce,'',{env,active:'devices'});
       }
       if(path==='/enrollments') {
         const rows=await repo.rows(s.tenant,"SELECT enrollment_id,alias,state,fingerprint FROM enrollments WHERE tenant_id=? AND state IN ('issued','claimed','admin_approved') ORDER BY issued_at DESC LIMIT 20");

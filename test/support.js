@@ -34,6 +34,7 @@ export class D1 {
       this.sqlite.exec(readFileSync(new URL('../fleet/migrations/0016_support_transfers.sql', import.meta.url), 'utf8'));
       this.sqlite.exec(readFileSync(new URL('../fleet/migrations/0017_support_configurations.sql', import.meta.url), 'utf8'));
       this.sqlite.exec(readFileSync(new URL('../fleet/migrations/0034_devices_active_per_installation.sql', import.meta.url), 'utf8'));
+      this.sqlite.exec(readFileSync(new URL('../fleet/migrations/0035_device_telemetry.sql', import.meta.url), 'utf8'));
     }
     else {
       this.sqlite.exec(readFileSync(new URL('../migrations/0001_baseline.sql', import.meta.url), 'utf8'));

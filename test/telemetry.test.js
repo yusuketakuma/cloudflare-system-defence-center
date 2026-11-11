@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { NOW, KEY, fleetDatabase, fleetEnv, fleetRequest, accessFixture } from './support.js';
+import { createIngest } from '../fleet/ingest.js';
+import { createConsole } from '../fleet/console.js';
+import { encryptKey, scope } from '../fleet/crypto.js';
+import { digest } from '../src/security.js';
+
+const hw={schema_version:'sdc.telemetry.hardware.v1',chip:'Apple M4',model:'Mac16,1',memory_bytes:17179869184,os_name:'macOS',os_version:'15.1'};
+const ops={schema_version:'sdc.telemetry.operations.v1',uptime_seconds:3600,boot_id:'boot-synthetic-1',services:[{name:'mcs',state:'running'},{name:'hermes',state:'stopped'}]};
+const logs=(extra={})=>({schema_version:'sdc.telemetry.logs.v1',window_seconds:3600,entries:[{at:NOW-60000,level:'info',source:'collector',message:'synthetic cycle complete'}],dropped:0,...extra});
+const report=(extra={})=>({schema_version:'sdc.device-telemetry.v1',report_id:crypto.randomUUID(),sequence:1,observed_at:NOW,sections:{hardware:hw,operations:ops,logs:logs()},...extra});
+
+async function setup(t,envExtra={}) {
+  const db=fleetDatabase();t.after(()=>db.close());const env={...fleetEnv(db),TELEMETRY_ENABLED:'true',...envExtra};
+  const identity={device_id:crypto.randomUUID(),key_id:crypto.randomUUID()};
+  db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'self','synthetic','Synthetic','active',?)").run(identity.device_id,NOW);
+  db.sqlite.prepare("INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at) VALUES('self',?,?,1,'active',?,'synthetic-1',?,?)").run(identity.device_id,identity.key_id,await encryptKey(env,scope(env),identity.device_id,identity.key_id,KEY),await digest(KEY),NOW);
+  const ingest=createIngest(()=>NOW),jwt=await accessFixture(env),console=createConsole(()=>NOW,jwt.fetcher);
+  const send=async(b,options={})=>ingest.fetch(await fleetRequest('/v2/device/telemetry',b,identity,options),env);
+  return {db,env,identity,send,ingest,console,jwt};
+}
+
+test('telemetry endpoint is disabled unless explicitly enabled',async t=>{
+  const x=await setup(t,{TELEMETRY_ENABLED:'false'});
+  assert.equal((await x.send(report())).status,403);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports').get().n,0);
+});
+
+test('accepts a bounded report and stores only allowlisted section fields',async t=>{
+  const x=await setup(t),b=report();
+  const r=await x.send(b);assert.equal(r.status,200,JSON.stringify(await r.clone().json()));
+  const j=await r.json();assert.equal(j.code,'accepted');assert.deepEqual(j.sections.sort(),['hardware','logs','operations']);
+  const row=x.db.sqlite.prepare('SELECT * FROM device_telemetry_reports').get();
+  assert.equal(row.report_id,b.report_id);assert.equal(row.sequence,1);assert.equal(row.observed_at,NOW);
+  const stored=JSON.parse(row.sections);
+  assert.equal(stored.hardware.chip,'Apple M4');assert.equal(stored.operations.services.length,2);
+  assert.equal(stored.logs.entries.length,1);
+});
+
+test('identical replay is a duplicate and a changed body under the same id conflicts',async t=>{
+  const x=await setup(t),b=report();
+  assert.equal((await x.send(b)).status,200);
+  const again=await x.send(b);assert.equal(again.status,200);assert.equal((await again.json()).code,'duplicate');
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports').get().n,1);
+  assert.equal((await x.send(report({report_id:b.report_id,sequence:2}))).status,409);
+});
+
+test('rejects unknown fields, unknown sections, PII messages and out-of-range values',async t=>{
+  const x=await setup(t),b=report();
+  const bad=[
+    {...b,extra:1},
+    {...b,sections:{...b.sections,mystery:{schema_version:'sdc.telemetry.x.v1'}}},
+    {...b,sections:{hardware:{schema_version:'sdc.telemetry.hardware.v9',chip:'x'}}},
+    {...b,sections:{hardware:{schema_version:'sdc.telemetry.hardware.v1'}}},
+    {...b,sections:{logs:logs({entries:[{at:NOW,level:'info',source:'collector',message:'mail me at a@b.co'}]})}},
+    {...b,sections:{logs:logs({entries:[{at:NOW,level:'info',source:'collector',message:'file /Users/synthetic/secret.txt'}]})}},
+    {...b,sections:{logs:logs({entries:[{at:NOW,level:'verbose',source:'collector'}]})}},
+    {...b,sections:{logs:logs({entries:[{at:NOW+600000,level:'info',source:'collector'}]})}},
+    {...b,sections:{logs:logs({entries:Array(51).fill({at:NOW,level:'info',source:'collector'})})}},
+    {...b,sections:{operations:{schema_version:'sdc.telemetry.operations.v1',services:[{name:'MCS!',state:'running'}]}}},
+    {...b,sections:{logs:logs({entries:[{at:NOW,level:'info',source:'/etc/passwd'}]})}},
+    {...b,observed_at:NOW+600000},
+    {...b,sequence:0},
+    {...b,sections:{}},
+  ];
+  for(const body of bad)assert.equal((await x.send(body)).status,400,JSON.stringify(body).slice(0,140));
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports').get().n,0);
+});
+
+test('per-device daily telemetry budget is enforced inside admission',async t=>{
+  const x=await setup(t);
+  x.db.sqlite.prepare("INSERT INTO admission_usage(tenant_id,resource,bucket,count) VALUES('self','telemetry:'||?,date(?/1000,'unixepoch'),288)").run(x.identity.device_id,NOW);
+  assert.equal((await x.send(report())).status,409);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports').get().n,0);
+});
+
+test('reports older than the retention window are purged on receive',async t=>{
+  const x=await setup(t),old=crypto.randomUUID();
+  x.db.sqlite.prepare("INSERT INTO device_telemetry_reports(tenant_id,device_id,report_id,sequence,observed_at,received_at,body_hash,sections) VALUES('self',?,?,1,?,?,?,'{}')").run(x.identity.device_id,old,NOW-8*86400000,NOW-8*86400000,'0'.repeat(64));
+  assert.equal((await x.send(report())).status,200);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports WHERE report_id=?').get(old).n,0);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports').get().n,1);
+});
+
+test('telemetry requires device authentication',async t=>{
+  const x=await setup(t);
+  const r=await x.ingest.fetch(await fleetRequest('/v2/device/telemetry',report(),null),x.env);
+  assert.equal(r.status,401);
+});
+
+test('console renders latest sections escaped and keeps an honest empty state',async t=>{
+  const x=await setup(t);
+  const evil=logs({entries:[{at:NOW-1000,level:'warning',source:'collector',message:'<img src=x onerror=alert(1)> synthetic'}]});
+  assert.equal((await x.send(report({sections:{logs:evil}}))).status,200);
+  const get=id=>x.console.fetch(new Request('https://console.invalid/devices/'+id+'/telemetry',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
+  const page=await get(x.identity.device_id);assert.equal(page.status,200);
+  const html=await page.text();
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'),'log message must be HTML-escaped');
+  assert.ok(!html.includes('<img src=x onerror=alert(1)>'),'raw markup must not reach the page');
+  assert.ok(html.includes('Apple M4')===false,'only sent sections are shown');
+  const other={device_id:crypto.randomUUID(),key_id:crypto.randomUUID()};
+  x.db.sqlite.prepare("INSERT INTO installations VALUES('self','inst-b','synthetic','Synthetic second')").run();
+  x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'inst-b','synthetic','Other','active',?)").run(other.device_id,NOW);
+  x.db.sqlite.prepare("INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at) VALUES('self',?,?,1,'active',?,'synthetic-1',?,?)").run(other.device_id,other.key_id,await encryptKey(x.env,scope(x.env),other.device_id,other.key_id,KEY),await digest(KEY),NOW);
+  const empty=await get(other.device_id);assert.equal(empty.status,200);
+  assert.ok((await empty.text()).includes('未受信'),'other device must not see this telemetry');
+});

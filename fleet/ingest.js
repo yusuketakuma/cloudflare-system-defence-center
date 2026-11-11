@@ -3,6 +3,7 @@ import { HttpError, readJSON, exactFields, digest } from '../src/security.js';
 import { FleetRepository } from './repository.js';
 import { boundary, scope, response, uuid, keyFormat, version, randomHex, encryptKey, verifyDevice, bytes } from './crypto.js';
 import { receiveInventory, cleanupInventory } from './inventory.js';
+import { receiveTelemetry } from './telemetry.js';
 import { createDetection } from './detection.js';
 import { resolveDeviceScope, tenantRealmGuard } from './tenancy.js';
 import { reconcileTenantStop, runRetention } from './retention.js';
@@ -158,7 +159,7 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
       try {
         const path=boundary(request,env,'INGEST_HOST');
         if(path==='/health'&&request.method==='GET') return response(200,{code:'ok'},id);
-        if(request.method!=='POST'||!['/v2/enrollments/claim','/v2/enrollments/status','/v2/enrollments/confirm','/v2/heartbeats','/v2/device/suspend','/v2/keys/prepare','/v2/keys/commit','/v2/keys/status','/v2/inventory/pages','/v2/provisioning/status','/v2/provisioning/ack'].includes(path)) throw new HttpError(400,'UNKNOWN_ROUTE');
+        if(request.method!=='POST'||!['/v2/enrollments/claim','/v2/enrollments/status','/v2/enrollments/confirm','/v2/heartbeats','/v2/device/suspend','/v2/keys/prepare','/v2/keys/commit','/v2/keys/status','/v2/inventory/pages','/v2/device/telemetry','/v2/provisioning/status','/v2/provisioning/ack'].includes(path)) throw new HttpError(400,'UNKNOWN_ROUTE');
         let s=scope(env);const {raw,body}=await readJSON(request),now=clock();
         if(path.startsWith('/v2/provisioning/')&&(request.headers.has('range')||raw[0]===239&&raw[1]===187&&raw[2]===191))throw new HttpError(400,'INVALID_JSON');
         if(path.endsWith('/claim')&&env.CUSTOMER_ENABLED==='true'&&typeof body.token==='string'&&/^[A-Za-z0-9_-]{43}$/.test(body.token)) {
@@ -176,6 +177,7 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
         if(path==='/v2/heartbeats') data=await heartbeat(body,env,s,repo,auth,id,now);
         else if(path.startsWith('/v2/provisioning/')) data=await provisionDeviceRequest(path,body,env,s,repo,auth,id,now);
         else if(path==='/v2/inventory/pages') data=await receiveInventory(body,env,s,repo,auth,id,now);
+        else if(path==='/v2/device/telemetry') data=await receiveTelemetry(body,env,s,repo,auth,id,now);
         else if(path.startsWith('/v2/enrollments/')) data=await enrollmentRequest(path,body,env,s,repo,auth,id,now);
         else if(path.startsWith('/v2/keys/')) data=await rotation(path,body,env,s,repo,auth,id,now);
         else {
