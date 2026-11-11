@@ -232,6 +232,32 @@ test('consent R1-R4/R6: stale policy・receipt TTL・replay hash・confirm/revok
   assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_enrollment_receipts WHERE kind='revoke'").get().c, 0);
 });
 
+// AT150: preview発行後に再proposal(enrollment_revision前進)があった場合、
+// 古いpreviewでのconfirmはPROPOSAL_STALEで拒否される。previewが参照する
+// proposalのexpected_enrollment_revision+1と現在revisionの不一致を確認。
+// windows/profile変更はCONSENT_MISMATCH(既存negatives試験)で別途拒否。
+test('AT150: preview後の再proposalで古いpreviewのconfirmを拒否する', async t => {
+  const x = setup(t); await seedCredential(x);
+  const { policy, sha } = await seedPolicy(x); seedEnrollment(x);
+  CIPHERTEXT = x.db.sqlite.prepare('SELECT ciphertext FROM device_credentials').get().ciphertext;
+  const sign = await signing();
+  const { body: pbody1 } = await propose(x, { policy, sha });        // revision 1→2
+  const { preview: preview1, previewSha: sha1 } = await getPreview(x, pbody1);
+  const confirmFor = (preview, previewSha) => ({ schema_version: 'mcs.consent-confirm-request.v3', request_id: uuid(), request_nonce: H,
+    preview_id: preview.preview_id, preview_sha256: previewSha, consent: consentFrom(preview) });
+  const opts = () => ({ repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  // preview後に同scopeへ再proposal → enrollment_revision 2→3、preview1のproposalは陳腐化
+  const { body: pbody2 } = await propose(x, { policy, sha, revision: 2 });
+  await assert.rejects(confirmConsent(confirmFor(preview1, sha1), opts()), e => e.status === 409);
+  // confirm receiptは残らずenrollmentはpendingのまま
+  assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_enrollment_receipts WHERE kind='confirm'").get().c, 0);
+  assert.equal(x.db.sqlite.prepare('SELECT state FROM mcs_auto_enrollments').get().state, 'pending');
+  // 新proposalのpreviewならconfirm可能(古いpreviewだけが拒否される)
+  const { preview: preview2, previewSha: sha2 } = await getPreview(x, pbody2);
+  await confirmConsent(confirmFor(preview2, sha2), opts());
+  assert.equal(x.db.sqlite.prepare('SELECT state FROM mcs_auto_enrollments').get().state, 'active');
+});
+
 test('broker: flag OFFは404、ONで署名device requestがpreview発行まで到達する', async t => {
   const x = setup(t); await seedCredential(x);
   CIPHERTEXT = x.db.sqlite.prepare('SELECT ciphertext FROM device_credentials').get().ciphertext;

@@ -3519,7 +3519,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/consent.js",
     "fleet/releases/auto/broker.js",
@@ -3536,10 +3536,11 @@
     "9d9333b",
     "70a5102",
     "6713e4f",
-    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "183667e2c740e2fd77ae47b2a20a8d7429a21d4a"
    ],
-   "evidence": "node --test test/release-auto-consent.test.js",
-   "notes": "consent R1-R4試験がproposal/policy/enrollment revisionのstale拒否を検証。保守窓/pilot/profile変更の完全scenarioと実入口confirm失敗は未完"
+   "evidence": "csdc: node --test test/release-auto-consent.test.js",
+   "notes": "preview発行後に同scopeへ再proposal(enrollment_revision 2→3)すると、古いpreviewのconfirmはproposal.expected_enrollment_revision+1!=現在revisionでPROPOSAL_STALE拒否、receipt/state残留なし。新proposalのpreviewならconfirm成功 — stale previewのみ拒否。windows/profile変更はCONSENT_MISMATCH(既存negatives試験)・policy失効はPOLICY_STALE(R1)・revision raceはcommit guard(R2)で別途カバー。pilot opt-inはcohort freeze適格側(AT116)の責務。実Console confirm入口・MCS側proposal発行はcross-repo依存。"
   }
  ],
  "activation_gates": [
