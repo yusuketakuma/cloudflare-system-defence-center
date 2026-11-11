@@ -482,13 +482,16 @@ async function issueStageAssignments(repo, rollout, policy, stage, now) {
     w.push(assignmentId); waveMembers.set(d.wave_index, w);
   }
   const waveRows = [];
+  const firstWave = Math.min(...waveMembers.keys());
   for (const [waveIndex, members] of waveMembers) {
     members.sort();
     const memberSha = await hashAutoV3('wave-members', { rollout_id: rollout.rollout_id, stage, wave_index: waveIndex, members });
+    // 先頭waveのみactiveで開き、後続はformingのまま。次wave開放は
+    // reconcileRolloutWavesが前wave完了(結果確定+soak+未START整理)を確認して行う。
     waveRows.push([`INSERT INTO mcs_rollout_waves(rollout_id,stage,wave_index,member_set_sha256,state,revision,soak_until)
-      SELECT ?,?,?,?,'active',1,$NOW+? WHERE $COMMIT
+      SELECT ?,?,?,?,?,1,NULL WHERE $COMMIT
       AND NOT EXISTS(SELECT 1 FROM mcs_rollout_waves WHERE rollout_id=? AND stage=? AND wave_index=?)`,
-      [rollout.rollout_id, stage, waveIndex, memberSha, (policy.wave_soak_ms ?? 3600000), rollout.rollout_id, stage, waveIndex]]);
+      [rollout.rollout_id, stage, waveIndex, memberSha, waveIndex === firstWave ? 'active' : 'forming', rollout.rollout_id, stage, waveIndex]]);
   }
   return { issued: deviceRows.length, waves: waveRows.length, writes: [...deviceRows, ...waveRows] };
 }
@@ -721,4 +724,66 @@ export async function rolloutAction(body, { repo, s, admin, now, env }) {
     throw error;
   }
   return receipt;
+}
+
+// stage内waveの状態機械をscheduled経路で進める。
+// forming→active: 最初の非completed waveを開く(先行waveは全てcompleted)。
+// active→soaking: wave内operationの未解決phaseが0件。
+// soaking→completed: 全member assignmentがcompleted/cancelled/deferred/excludedで、
+//   verified member全員のhealthy_since+soak_ms<=now。verified 0件のwaveは自動完了しない。
+// 1passにつきrollout毎1遷移まで(soakは時間尺度が大きく連鎖は次回passで収束する)。
+async function transitionWave(repo, rollout, wave, to, now, soakUntil = null) {
+  const guard = `EXISTS(SELECT 1 FROM mcs_rollout_waves WHERE rollout_id=? AND stage=? AND wave_index=? AND state=? AND revision=?)`;
+  await repo.commit('self', autoAttemptId(), now, 'wave_transition', guard,
+    [rollout.rollout_id, rollout.current_stage, wave.wave_index, wave.state, wave.revision],
+    [[`UPDATE mcs_rollout_waves SET state=?,revision=revision+1,soak_until=COALESCE(?,soak_until) WHERE rollout_id=? AND stage=? AND wave_index=? AND $COMMIT`,
+      [to, soakUntil, rollout.rollout_id, rollout.current_stage, wave.wave_index]]],
+    { audit: { action: 'MCS_AUTO_WAVE_' + to.toUpperCase(), resource: rollout.rollout_id } });
+}
+
+export async function reconcileRolloutWaves(repo, tenant, now, { limit = 50 } = {}) {
+  if (!await repo.db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='mcs_rollout_waves'").first()) return 0;
+  // mcs_rolloutsはtenant横断のグローバル表(管理commitは常に'self'スコープ)。
+  const rollouts = rowsOf(await repo.db.prepare(
+    `SELECT * FROM mcs_rollouts WHERE status IN ('active','awaiting_approval') LIMIT ?`)
+    .bind(limit).all());
+  let moved = 0;
+  for (const rollout of rollouts) {
+    let soakMs = 3600000;
+    try { soakMs = (await activePolicy(repo, rollout, now)).policy.wave_soak_ms ?? soakMs; } catch { continue; }
+    const waves = rowsOf(await repo.db.prepare(
+      `SELECT * FROM mcs_rollout_waves WHERE rollout_id=? AND stage=? ORDER BY wave_index`)
+      .bind(rollout.rollout_id, rollout.current_stage).all());
+    const frontier = waves.find(w => w.state !== 'completed');
+    if (!frontier) continue;
+    try {
+      if (frontier.state === 'forming') {
+        await transitionWave(repo, rollout, frontier, 'active', now); moved++;
+      } else if (frontier.state === 'active') {
+        const pending = await repo.db.prepare(
+          `SELECT COUNT(*) AS c FROM mcs_auto_operations o JOIN mcs_rollout_assignments a ON a.assignment_id=o.assignment_id
+           WHERE a.rollout_id=? AND a.assigned_stage=? AND a.wave_index=?
+           AND o.phase IN ('signing_reserved','grant_issued','started','reported','unknown')`)
+          .bind(rollout.rollout_id, rollout.current_stage, frontier.wave_index).first();
+        if ((pending?.c ?? 0) === 0) { await transitionWave(repo, rollout, frontier, 'soaking', now, now + soakMs); moved++; }
+      } else if (frontier.state === 'soaking') {
+        const members = rowsOf(await repo.db.prepare(
+          `SELECT status,tenant_id,installation_id,device_id,current_operation_id FROM mcs_rollout_assignments
+           WHERE rollout_id=? AND assigned_stage=? AND wave_index=?`)
+          .bind(rollout.rollout_id, rollout.current_stage, frontier.wave_index).all());
+        const open = members.filter(m => !['completed', 'cancelled', 'deferred_no_grant', 'excluded_before_grant'].includes(m.status));
+        const verified = members.filter(m => m.status === 'completed');
+        if (open.length !== 0 || verified.length === 0) continue;
+        let soakOk = true;
+        for (const m of verified) {
+          const head = m.current_operation_id
+            ? await repo.db.prepare('SELECT healthy_since FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=?')
+              .bind(m.tenant_id, m.device_id, m.current_operation_id).first() : null;
+          if (!head || head.healthy_since === null || head.healthy_since + soakMs > now) { soakOk = false; break; }
+        }
+        if (soakOk) { await transitionWave(repo, rollout, frontier, 'completed', now); moved++; }
+      }
+    } catch { /* CAS負けやpolicy期限切れは次回passで収束する */ }
+  }
+  return moved;
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fleetDatabase, NOW } from './support.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { createRollout, freezeRolloutCohort, planStageTargets } from '../fleet/releases/auto/rollout.js';
+import { createRollout, freezeRolloutCohort, planStageTargets, reconcileRolloutWaves } from '../fleet/releases/auto/rollout.js';
 import { canonicalAuto, hashAutoV3 } from '../fleet/releases/auto/contracts.js';
 
 const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
@@ -381,4 +381,48 @@ test('exclude_unstarted: assignedのみdeferred_no_grant化、in_progressは拒�
   const pvE2 = await previewRollout(previewReq(ROLLOUT_ID, 'exclude_unstarted', { assignment_ids: [asg.assignment_id] }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
   await assert.rejects(() => rolloutAction(actionReq('exclude_unstarted', r4, { preview_sha256: pvE2.evaluation_sha256,
     assignment_ids: [asg.assignment_id], reason_code: 'OFFLINE_BEFORE_GRANT' }), { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /ASSIGNMENT_NOT_UNSTARTED/);
+});
+
+test('wave soak: forming→active→soaking→completedで次waveを開く', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x, { max_wave_tenants: 1 });
+  seedPublication(x); seedArtifact(x);
+  const devB = uuid();
+  seedEnrollment(x, { pilot: 1 });
+  seedEnrollment(x, { tenant: 'tenant-b', device: devB, pilot: 1 });
+  await createRollout(createReq({ pilot_tenants: [TENANT_A, 'tenant-b'], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const advance = async () => {
+    const r = rolloutRowOf(x);
+    const pv = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+    await rolloutAction(actionReq('advance', r, { preview_sha256: pv.evaluation_sha256, target_stage: r.status === 'awaiting_approval' ? 'pilot' : null }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  };
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await advance(); await advance();
+  assert.equal(rolloutRowOf(x).current_stage, 'pilot');
+  const waves = () => x.db.sqlite.prepare(`SELECT wave_index,state FROM mcs_rollout_waves WHERE rollout_id=? AND stage='pilot' ORDER BY wave_index`).all(ROLLOUT_ID);
+  assert.deepEqual(waves().map(w => w.state), ['active', 'forming']);
+  // 未解決op無し→soaking。member未終端(assigned)ではcompletedしない
+  assert.equal(await reconcileRolloutWaves(x.repo, TENANT, NOW), 1);
+  assert.deepEqual(waves().map(w => w.state), ['soaking', 'forming']);
+  assert.equal(await reconcileRolloutWaves(x.repo, TENANT, NOW), 0);
+  assert.deepEqual(waves().map(w => w.state), ['soaking', 'forming']);
+  // wave1 memberをverified終端化+soak済みhealthyへ
+  const members = x.db.sqlite.prepare(`SELECT * FROM mcs_rollout_assignments WHERE rollout_id=? AND assigned_stage='pilot' AND wave_index=1`).all(ROLLOUT_ID);
+  assert.equal(members.length, 1);
+  const m = members[0], opId = uuid();
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_operations(tenant_id,device_id,operation_id,product,trust_domain,environment,stream_id,
+    installation_id,realm_epoch,target_release_id,request_hash,phase,slot_held,execution_revision,revision,created_at,updated_at)
+    VALUES(?,?,?,'hermes-mcs',?,?,?,?,?,?,?,'verified',0,1,1,?,?)`)
+    .run(m.tenant_id, m.device_id, opId, TD, ENV_NAME, STREAM, m.installation_id, REALM, 'a'.repeat(64), 'b'.repeat(64), NOW, NOW);
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_health_heads(tenant_id,device_id,operation_id,latest_sequence,observation_sha256,boot_id,runtime_generation,observed_at,received_at,healthy_since,status,revision)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,1)`)
+    .run(m.tenant_id, m.device_id, opId, 1, 'c'.repeat(64), 'boot', 1, NOW - 1000, NOW - 1000, NOW - 3700000, 'healthy');
+  x.db.sqlite.prepare(`UPDATE mcs_rollout_assignments SET status='completed',current_operation_id=? WHERE assignment_id=?`).run(opId, m.assignment_id);
+  // soaking→completed→次wave forming→active(1pass1遷移)
+  assert.equal(await reconcileRolloutWaves(x.repo, TENANT, NOW), 1);
+  assert.deepEqual(waves().map(w => w.state), ['completed', 'forming']);
+  assert.equal(await reconcileRolloutWaves(x.repo, TENANT, NOW), 1);
+  assert.deepEqual(waves().map(w => w.state), ['completed', 'active']);
 });
