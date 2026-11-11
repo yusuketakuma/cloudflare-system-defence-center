@@ -2789,9 +2789,10 @@
    ],
    "commits": [
     "5f8e58afbe95046a4d05fda26ffcac384082dc88",
-    "996af0af85814483338d2e7de616347437030965"
+    "996af0af85814483338d2e7de616347437030965",
+    "bd42521"
    ],
-   "evidence": "csdc: node --test test/release-auto-rollout.test.js",
+   "evidence": "node --test test/release-auto-releases.test.js (AT122 select+start)",
    "notes": "planStageTargetsのprofile別canary(各profile最小device_rank)・profile_sha256昇順先行・残りdevice_rank昇順直列を同tenant 3device/2profileで確認(996af0a)。canarySoakReadyをexportし単体検証: canary completed+healthyでもhealthy_since+tenant_canary_soak_ms未経過の非canaryはfalse、経過後・canary自身・soak未設定はtrue、canary未completedは常にfalse — 「60分観測前に残端末へ広げない」の強制点を確認。start/select経路の409 CANARY_SOAK/COHORT_WAIT e2eは同tenant 2台目active deviceがone_active_deviceで登録不可のため未実施(function-levelで代替)。実Mac複数台・実時間60分はcross-repo/macOS依存。"
   },
   {
