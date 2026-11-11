@@ -940,6 +940,60 @@ test('AT105: 同tenant別installationのdeviceがslot直列化の下でstartで�
   assert.equal(f.x.db.sqlite.prepare('SELECT installation_id FROM mcs_auto_operations WHERE operation_id=?').get(reqB.operation_id).installation_id, INSTALL_B);
 });
 
+// AT122 start経路: profile別canaryのsoak未経過の間、非canary deviceの
+// startReleaseは409 CANARY_SOAKで拒否される。canary completed+healthyでも
+// healthy_since+tenant_canary_soak_ms未経過なら拒否、経過後はgrant受理。
+// (0034のinstallation単位化で同tenant 2台目deviceのe2eが可能になった)
+test('AT122 start: canary soak未経過の非canary startはCANARY_SOAKで拒否', async t => {
+  const INSTALL_B = 'install-b', DEVICE_B = uuid(), KEY_B = uuid(), ASG_B = uuid(), OP_B = uuid();
+  const f = await startFixture(t, { fixture: { rollout: { stage: 'pilot' }, assignment: { stage: 'pilot' } } });
+  seedWave(f.x, { stage: 'pilot' });
+  // cohort: DEVICE_Bがcanary(device_rank最小)、DEVICEは非canary
+  const devRow = (device, install, scope, rank) => f.x.db.sqlite.prepare(`INSERT INTO mcs_rollout_devices(rollout_id,tenant_id,installation_id,device_id,
+    product,trust_domain,environment,stream_id,realm_epoch,scope,profile_sha256,consent_sha256,qualification_sha256,device_rank,eligibility_sha256)
+    VALUES(?,?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,?,?)`)
+    .run(ROLLOUT_ID, TENANT, install, device, TD, ENV_NAME, STREAM, REALM, JSON.stringify(scope),
+      PROFILE.profile_sha256, H3, H3, rank, H3);
+  const SCOPE_B = { ...SCOPE, installation: INSTALL_B, device_id: DEVICE_B };
+  devRow(DEVICE_B, INSTALL_B, SCOPE_B, 1); devRow(DEVICE, INSTALL, SCOPE, 2);
+  // device B(canary)のassignmentとfleet側fixture
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_rollout_assignments(assignment_id,rollout_id,tenant_id,installation_id,device_id,
+    product,trust_domain,environment,stream_id,target_release_id,profile_sha256,assigned_stage,wave_index,cohort_sha256,
+    rollout_policy_sha256,allocation_epoch,assigned_at,start_by,status,current_operation_id)
+    VALUES(?,?,?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(ASG_B, ROLLOUT_ID, TENANT, INSTALL_B, DEVICE_B, TD, ENV_NAME, STREAM, f.releaseId, PROFILE.profile_sha256,
+      'pilot', 1, H3, f.x.policySha, 1, NOW, null, 'assigned', null);
+  f.x.db.sqlite.prepare("INSERT INTO installations VALUES('self','install-b','synthetic','Synthetic B')").run();
+  f.x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES(?,?,'install-b','synthetic','Synthetic-B','active',?)")
+    .run(TENANT, DEVICE_B, NOW);
+  const ciphertextB = await encryptKey(f.x.env, { tenant: TENANT, environment: ENV_NAME }, DEVICE_B, KEY_B, KEY);
+  f.x.db.sqlite.prepare(`INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at,realm_epoch)
+    VALUES(?,?,?,1,'active',?,?,?,?,?)`).run(TENANT, DEVICE_B, KEY_B, ciphertextB, f.x.env.KEK_ID, await digest(bytes(KEY)), NOW, REALM);
+
+  // 非canary(DEVICE)のpilot start要求: stageをpilotへ差し替え
+  const bindingP = { ...f.rolloutBinding, stage: 'pilot' };
+  const preflightP = { ...f.preflight, rollout: bindingP };
+  const reqP = f.startReq({ rollout: bindingP, preflight: preflightP,
+    preflight_sha256: await hashAutoV3('prepared-public', preflightP) });
+  const startP = () => startRelease(reqP, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  // canary未完了 → CANARY_SOAKで拒否
+  await assert.rejects(startP, e => e.status === 409 && e.code === 'CANARY_SOAK');
+  // canary completed+healthyでもsoak未経過(healthy_since=NOW-1000) → 依然拒否
+  f.x.db.sqlite.prepare(`UPDATE mcs_rollout_assignments SET status='completed',current_operation_id=? WHERE assignment_id=?`).run(OP_B, ASG_B);
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_operations(tenant_id,device_id,operation_id,product,trust_domain,environment,stream_id,
+    installation_id,realm_epoch,rollout_id,target_release_id,request_hash,phase,slot_held,execution_revision,revision,created_at,updated_at)
+    VALUES(?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,'verified',0,1,1,?,?)`)
+    .run(TENANT, DEVICE_B, OP_B, TD, ENV_NAME, STREAM, INSTALL_B, REALM, ROLLOUT_ID, 'a'.repeat(64), 'b'.repeat(64), NOW - 4000000, NOW - 4000000);
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_health_heads(tenant_id,device_id,operation_id,latest_sequence,observation_sha256,boot_id,runtime_generation,observed_at,received_at,healthy_since,status,revision)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,1)`)
+    .run(TENANT, DEVICE_B, OP_B, 1, 'c'.repeat(64), 'boot', 1, NOW - 1000, NOW - 1000, NOW - 1000, 'healthy');
+  await assert.rejects(startP, e => e.status === 409 && e.code === 'CANARY_SOAK');
+  // healthy_sinceがsoak(3600000)を経過 → grant受理
+  f.x.db.sqlite.prepare('UPDATE mcs_auto_health_heads SET healthy_since=?').run(NOW - 3700000);
+  const env = await startP();
+  assert.equal((await grantOf(env, f.sign)).operation_id, reqP.operation_id);
+});
+
 // AT127: 同一healthy reportを長時間(24h)後に再送しても、replay判定は
 // 鮮度検査より先に行われ、head.received_at/healthy_since/latest_sequenceを
 // 前進させず同一observation_sha256のackを再構成する。別bytesはHEALTH_CONFLICT、
