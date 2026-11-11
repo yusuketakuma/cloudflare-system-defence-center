@@ -5,6 +5,7 @@ import { AutoRepository } from './repository.js';
 import { issueConsentPreview, confirmConsent, revokeConsent, proposeEnrollment } from './consent.js';
 import { previewPolicy, actionPolicy } from './admin.js';
 import { createRollout, readRollouts, previewRollout, rolloutAction } from './rollout.js';
+import { registerAcceptance } from './acceptance.js';
 import { selectRelease, metadataRelease, startRelease, statusRelease, cancelPrestart, resultRelease, healthRelease, artifactRelease } from './releases.js';
 import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
 
@@ -106,6 +107,7 @@ const ADMIN_ROUTES = {
   '/admin/v3/mcs/rollouts/resume': rolloutAction,
   '/admin/v3/mcs/rollouts/cancel': rolloutAction,
   '/admin/v3/mcs/rollouts/exclude-unstarted': rolloutAction,
+  '/admin/v3/mcs/acceptances/register': registerAcceptance,
 };
 
 // CEN03: realm quarantineをauto admin commitへも一律適用する。
@@ -118,7 +120,7 @@ export async function autoAdminMutation(path, body, env, s, repo, admin, id, now
   // MCS_PUBLICATION_ENABLED、enrollmentはMCS_AUTO_ENROLLMENT_ENABLED、残りは
   // MCS_AUTO_ENABLED。SUPPORT/RELEASE_ENABLEDとrealm検査はenabled()が共通で課す。
   const flag = path.startsWith('/admin/v3/mcs/rollouts/') || path.startsWith('/admin/v3/mcs/policies/') ? 'MCS_ROLLOUT_ENABLED'
-    : path.startsWith('/admin/v3/mcs/publications/') ? 'MCS_PUBLICATION_ENABLED'
+    : path.startsWith('/admin/v3/mcs/publications/') || path.startsWith('/admin/v3/mcs/acceptances/') ? 'MCS_PUBLICATION_ENABLED'
     : path.startsWith('/admin/v3/mcs/enrollments/') ? 'MCS_AUTO_ENROLLMENT_ENABLED'
     : 'MCS_AUTO_ENABLED';
   enabled(env, { enrollment: flag === 'MCS_AUTO_ENROLLMENT_ENABLED' });

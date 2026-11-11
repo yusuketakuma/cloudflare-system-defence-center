@@ -3,6 +3,7 @@ import { boundary, scope } from '../../crypto.js';
 import { AutoRepository, autoAttemptId } from './repository.js';
 import { verifyPublisherOidc } from './github-oidc.js';
 import { reservePublication, finalizePublication } from './publication.js';
+import { resolveStoredAcceptance } from './acceptance.js';
 import { registerObjectManifest, putObjectChunk, verifyObject } from './artifact-store.js';
 import { hashAutoV3 } from './contracts.js';
 import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
@@ -136,7 +137,7 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
           return row ? row.attestation : null;
         };
         data = await finalizePublication(body, { repo, now, signing, publisherIdentity: oidc.publisherIdentity,
-          resolveAttestation, releasePolicy: releasePolicy(env) });
+          resolveAcceptance: id => resolveStoredAcceptance(repo, id), resolveAttestation, releasePolicy: releasePolicy(env) });
       }
       return Response.json(data, { status: 200, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" } });
     } catch (error) {
