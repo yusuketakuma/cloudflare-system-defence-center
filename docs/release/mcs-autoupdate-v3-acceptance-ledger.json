@@ -2246,19 +2246,20 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/repository.js",
     "fleet/releases/auto/contracts.js"
    ],
    "tests": [
-    "test/release-auto-repository.test.js"
+    "test/release-auto-releases.test.js"
    ],
    "commits": [
-    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "204e1e27f3b4b8e90ff083af32ff32f32a8a6cc9"
    ],
-   "evidence": "node --test test/release-auto-repository.test.js",
-   "notes": "restart/config/release-v1各familyとの双方向競合guardはdeviceConflictGuardで実装。family別の全組合せ試験は未完"
+   "evidence": "csdc: node --test test/release-auto-releases.test.js",
+   "notes": "旧4 family全てのadmission経路が共通helper autoUnresolvedSlotをslot guardへ含めることをコード照合(apply.js:237/configurations.js:109/restarts.js:161/operations.js:57)+helper単体試験で確認: auto未解決(grant_issued)で旧family admission guardが空、verified+slot解放で通過。双方向排他のauto→旧側はdeviceConflictGuard(全旧family+hold表を同一commit guardで検査)で別途カバー。各familyの実admission経路e2e(case/consent/admin fixture一式)は未実施。"
   },
   {
    "id": "AT105",

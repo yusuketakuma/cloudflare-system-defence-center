@@ -172,6 +172,31 @@ function selectReq({ consentId, scope = SCOPE, profile = PROFILE, currentSeq = 1
     consent_id: consentId, local_consent_epoch: 1, policy_epoch: 1, runtime_generation: 1 };
 }
 
+// AT104: 旧4 family(release_apply/support_config/support_restart/support_operations)
+// のadmissionは全て共通helper autoUnresolvedSlotをslot guardへ含める
+// (apply.js:237, configurations.js:109, restarts.js:161, operations.js:57)。
+// auto側の未解決operationがdevice slotを占有する間、旧family側guardが
+// 空を返す=admission不可、解決後は通ることをhelper単位で確認する。
+test('AT104: 旧family共通のautoUnresolvedSlotがauto未解決を拒否する', async t => {
+  const f = await startFixture(t);
+  const { autoUnresolvedSlot } = await import('../fleet/support/operations.js');
+  const DEVICE = 'dev-x';
+  const slotOk = async () => {
+    const g = await autoUnresolvedSlot(f.x.repo, S, DEVICE);
+    return Boolean(f.x.db.sqlite.prepare(`SELECT 1 WHERE ${g.sql}`).get(...g.args));
+  };
+  assert.equal(await slotOk(), true); // auto op無し→旧family admission可
+  const OP = uuid();
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_operations(tenant_id,device_id,operation_id,product,trust_domain,
+    environment,stream_id,installation_id,realm_epoch,target_release_id,request_hash,phase,slot_held,
+    execution_revision,revision,created_at,updated_at)
+    VALUES(?,?,'${OP}','hermes-mcs','td','synthetic','st','inst','realm-1',?,?,?,1,1,1,?,?)`)
+    .run(TENANT, DEVICE, H, H, 'grant_issued', NOW, NOW);
+  assert.equal(await slotOk(), false); // grant_issued未解決→旧family admission不可
+  f.x.db.sqlite.prepare(`UPDATE mcs_auto_operations SET phase='verified',slot_held=0 WHERE operation_id=?`).run(OP);
+  assert.equal(await slotOk(), true); // verified解放→再びadmission可
+});
+
 // AT146: 同device_idのenrollmentが別realm/installationへcopyされても、
 // scopeのrealm_epoch/installationでenrollment検索が絞られるため誤realmの
 // ownerが選択・startへ流用されない。enrollment行を別realm/installationへ
