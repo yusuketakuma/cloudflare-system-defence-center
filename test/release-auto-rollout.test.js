@@ -270,6 +270,42 @@ test('planStageTargets: 仕様のN/p表と累積capが一致する', async t => 
   }
 });
 
+// AT122: 同tenantに複数profileがある場合、tenant内canaryはprofile毎に
+// 最小device_rankの1台ずつ(=profile数分)が先行し、残りはdevice_rank順で
+// 直列に続く。profile別canaryが潰れず各profileへ適用されることを確認する。
+// (device認証層の複数Mac tenant制約はAT105 notes参照 — 本試験はcohort/
+// planStageTargets層のprofile別canary順序を対象とする)
+test('AT122: 同tenant複数profileはprofile毎のcanaryを直列先行させる', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x, { max_profiles: 2 });
+  seedPublication(x); seedArtifact(x);
+  const dP1a = uuid(), dP1b = uuid(), dP2 = uuid();
+  seedEnrollment(x, { pilot: 1, device: dP1a });
+  seedEnrollment(x, { pilot: 1, device: dP1b });
+  seedEnrollment(x, { pilot: 1, device: dP2, profile: PROFILE2 });
+  await createRollout(createReq({ pilot_tenants: [TENANT_A], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const plan = await planStageTargets(x.repo, ROLLOUT_ID, 'pilot');
+  assert.equal(plan.devices.length, 3);
+  // canaryはprofile毎に1台ずつ = 2台。各profileの最小device_rankを持つ
+  const rankOf = new Map(x.db.sqlite.prepare('SELECT device_id,device_rank,profile_sha256 FROM mcs_rollout_devices').all()
+    .map(r => [r.device_id, r]));
+  const canaries = plan.devices.filter(d => d.canary);
+  assert.equal(canaries.length, 2);
+  assert.deepEqual(new Set(canaries.map(d => d.profile_sha256)), new Set([PROFILE.profile_sha256, PROFILE2.profile_sha256]));
+  for (const c of canaries) {
+    const sameProfile = [...rankOf.values()].filter(r => r.profile_sha256 === c.profile_sha256);
+    assert.equal(c.device_rank, Math.min(...sameProfile.map(r => r.device_rank)), `profile ${c.profile_sha256.slice(0, 8)} canaryは最小rank`);
+  }
+  // canaryはprofile_sha256昇順で先頭2件、残りはdevice_rank昇順で直列
+  const [c1, c2, rest] = plan.devices;
+  assert.ok(c1.canary && c2.canary);
+  assert.ok(c1.profile_sha256 < c2.profile_sha256, 'canaryはprofile_sha256昇順');
+  assert.ok(!rest.canary);
+  assert.ok(plan.devices.slice(2).every((d, i, a) => i === 0 || a[i - 1].device_rank <= d.device_rank), '残りはdevice_rank昇順');
+  // 全deviceが同一tenant・同一wave(直列)であること
+  assert.ok(plan.devices.every(d => d.tenant_id === TENANT_A && d.wave_index === 1));
+});
+
 // 08_STAGED_ROLLOUT: p>ceil(N/10)でpct10対象がpilot集合のみとなる例外を
 // Console previewへ明示するための判定。stage=pct10以外では常にnull。
 test('pilotMinimumException: p>ceil(N/10)のときのみ例外情報を返す', async t => {
