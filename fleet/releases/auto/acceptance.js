@@ -22,9 +22,20 @@ function semantics(acceptance, now) {
     && LANES.every(name => lanes.some(l => l.lane === name)), 400, 'ACCEPTANCE_LANES');
   check(acceptance.unresolved_product_failures.length === 0, 400, 'ACCEPTANCE_LANES');
   check(Number.isSafeInteger(acceptance.accepted_at) && acceptance.accepted_at <= now + 60000, 400, 'ACCEPTANCE_TIME');
-  if (acceptance.mode === 'full_run')
-    check(lanes.every(l => l.measured_result === 'success' && l.coverage === 'executed' && l.unexecuted_reason === null),
-      400, 'ACCEPTANCE_LANES');
+  // SEM04: 全laneの対象SHAは受入対象commitと一致。executedなのに未実行理由を持つlaneは矛盾として拒否。
+  check(lanes.every(l => l.source_commit === acceptance.source.commit
+    && (l.coverage !== 'executed' || l.unexecuted_reason === null)), 400, 'ACCEPTANCE_LANES');
+  if (acceptance.mode === 'full_run') {
+    // SEM05: 全lane executed/success・job証拠あり・未実行0
+    check(lanes.every(l => l.measured_result === 'success' && l.coverage === 'executed'
+      && l.job_ref !== null), 400, 'ACCEPTANCE_LANES');
+  } else {
+    // SEM06 composed: failureは解消証拠、reusedは元SHA+影響レビュー、local_equivalentは実測success
+    check(lanes.every(l =>
+      (l.measured_result !== 'failure' || l.resolution_evidence_sha256 !== null)
+      && (l.coverage !== 'reused' || (l.reused_from_commit !== null && l.impact_review_sha256 !== null))
+      && (l.coverage !== 'local_equivalent' || l.measured_result === 'success')), 400, 'ACCEPTANCE_LANES');
+  }
 }
 
 /** POST /admin/v3/mcs/acceptances/register: 受入票の意味検査→中央署名→不変保存。 */

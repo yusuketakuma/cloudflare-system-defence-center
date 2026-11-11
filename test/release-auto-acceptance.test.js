@@ -22,10 +22,11 @@ async function signing() {
     pins: [{ kid, purposes: ['mcs-release-acceptance-v3'], spki: b64u(spki), not_before: 0, expires_at: 4102444800000 }] };
 }
 
+const JOB = { workflow_id: 1, run_id: 2, run_attempt: 1, job_id: 3, artifact_id: null };
 function lane(name, over = {}) {
   return { lane: name, source_commit: 'd'.repeat(40), environment_digest: H, suite_digest: H,
     evidence_sha256: H, measured_result: 'success', coverage: 'executed', reused_from_commit: null,
-    impact_review_sha256: null, resolution_evidence_sha256: null, job_ref: null, unexecuted_reason: null, ...over };
+    impact_review_sha256: null, resolution_evidence_sha256: null, job_ref: JOB, unexecuted_reason: null, ...over };
 }
 
 function acceptance(over = {}) {
@@ -85,12 +86,39 @@ test('acceptance: register→署名envelope保存→resolver往復・replay・co
     acceptance({ lanes: LANES.slice(0, 5).map(n => lane(n)) }),
     acceptance({ lanes: [...LANES.map(n => lane(n)), lane('lint-test')] }),
     acceptance({ lanes: LANES.map((n, i) => lane(n, i === 0 ? { measured_result: 'failure' } : {})) }),
+    acceptance({ lanes: LANES.map((n, i) => lane(n, i === 0 ? { job_ref: null } : {})) }),
+    acceptance({ lanes: LANES.map((n, i) => lane(n, i === 0 ? { source_commit: 'f'.repeat(40) } : {})) }),
+    acceptance({ lanes: LANES.map((n, i) => lane(n, i === 0 ? { unexecuted_reason: 'FLAKY' } : {})) }),
     acceptance({ accepted_at: NOW + 120000 }),
     acceptance({ unresolved_product_failures: ['X'] }),
   ]) {
     await assert.rejects(registerAcceptance(req(bad), { repo: x.repo, s: x.s, admin: x.admin, now: NOW, env: x.env }), e => [400, 422].includes(e.status), JSON.stringify(bad.lanes?.length));
   }
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_acceptances').get().c, 1);
+});
+
+test('acceptance: composed受入はSEM06を検査し適格なら登録できる', async t => {
+  const x = await setup(t);
+  const composedLane = (name, over = {}) => lane(name, { coverage: 'reused', reused_from_commit: 'a'.repeat(40),
+    impact_review_sha256: H, job_ref: null, ...over });
+  // reusedに元SHA/影響レビュー欠落・failureに解消証拠欠落・local_equivalentに非successを拒否
+  for (const badLanes of [
+    LANES.map((n, i) => composedLane(n, i === 0 ? { reused_from_commit: null } : {})),
+    LANES.map((n, i) => composedLane(n, i === 0 ? { impact_review_sha256: null } : {})),
+    LANES.map((n, i) => lane(n, i === 0 ? { measured_result: 'failure', resolution_evidence_sha256: null, job_ref: JOB } : {})),
+    LANES.map((n, i) => lane(n, i === 0 ? { coverage: 'local_equivalent', measured_result: 'failure', job_ref: null } : {})),
+  ]) {
+    await assert.rejects(registerAcceptance(req(acceptance({ mode: 'composed', lanes: badLanes })),
+      { repo: x.repo, s: x.s, admin: x.admin, now: NOW, env: x.env }), e => [400, 422].includes(e.status));
+  }
+  // reused(元SHA+影響レビュー)・failure+解消証拠・local_equivalent+successの混在は受理
+  const ok = acceptance({ mode: 'composed', lanes: [
+    composedLane('lint-test'), composedLane('hygiene'),
+    lane('standalone-sdk', { measured_result: 'failure', resolution_evidence_sha256: H, coverage: 'executed', unexecuted_reason: null }),
+    lane('incident-gates', { coverage: 'local_equivalent', measured_result: 'success', job_ref: null, unexecuted_reason: 'LOCAL_RUN' }),
+    composedLane('macos'), lane('hermes-integration')] });
+  const r = await registerAcceptance(req(ok), { repo: x.repo, s: x.s, admin: x.admin, now: NOW, env: x.env });
+  assert.equal(r.replayed, false);
 });
 
 test('acceptance: grant無し・realm quarantineでは403で保存しない', async t => {
