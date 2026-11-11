@@ -370,6 +370,17 @@ export async function planStageTargets(repo, rolloutId, stage) {
     wave_index: waveByTenant.get(t.tenant_id) })), devices: out };
 }
 
+// 08_STAGED_ROLLOUT: p>ceil(N/10)のときpct10の累積capはpとなり対象はpilot集合のみ
+// (新規non-pilot追加0件)。preview表示と明示承認を要求するpilot_minimum_exception。
+// wire契約に項目を持たない運用表示要件のため、Consoleがこの値で警告と確認を出す。
+export async function pilotMinimumException(repo, rolloutId, stage) {
+  if (stage !== 'pct10') return null;
+  const row = await repo.db.prepare(
+    'SELECT COUNT(*) AS n, COALESCE(SUM(pilot),0) AS p FROM mcs_rollout_tenants WHERE rollout_id=?').bind(rolloutId).first();
+  const n = row?.n ?? 0, p = row?.p ?? 0, floor = Math.ceil(n / 10);
+  return p > floor ? { pilot: p, tenants: n, floor } : null;
+}
+
 // 未seal draftのcohortを後から固定する内部step。C6のactivate経路が
 // cohort_sealed=0を検出したときに呼ぶ。routeはapi-contractに存在しない。
 export async function freezeRolloutCohort(body, { repo, s, admin, now, env }) {

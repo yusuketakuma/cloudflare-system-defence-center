@@ -243,3 +243,33 @@ test('customer console: device限定grantでX成功/Y拒否が実customer経路�
   assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals WHERE tenant_id='tenant-a'").get().c, 1);
   assert.equal(x.db.sqlite.prepare('SELECT enrollment_revision r FROM mcs_auto_enrollments WHERE device_id=?').get(deviceY).r, 1);
 });
+
+// 08_STAGED_ROLLOUT/AT119: p>ceil(N/10)のcohortでpct10進行をpreviewする際、
+// Consoleがpilot_minimum_exceptionを明示表示しadvance formへ必須確認を挿入する。
+test('console: rollout詳細はpilot_minimum_exceptionを警告表示しpct10進行へ明示確認を要求する', async t => {
+  const x = await setup(t);
+  const rolloutId = uuid(), publicationId = uuid();
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,
+    repo_id,tag,tag_oid,source_commit,request_id,request_hash,publisher_policy_sha256,publisher_identity,
+    acceptance_sha256,phase,revision,fencing_token,code_seq,core_digest,target_digest,asset_set_sha256,
+    github_release_id,lease_expires_at,created_at,updated_at)
+    VALUES(?, 'hermes-mcs','td','synthetic','st', 1,'v1.0.0', ?, ?, ?, ?, ?, 'publisher', ?, 'registered',1,1,1, ?,?,?, NULL,?,?,?)`)
+    .run(publicationId, 'b'.repeat(40), 'b'.repeat(40), uuid(), H, H, H, 'c'.repeat(64), 'c'.repeat(64), 'c'.repeat(64), NOW, NOW, NOW);
+  x.db.sqlite.prepare(`INSERT INTO mcs_rollouts(rollout_id,product,trust_domain,environment,stream_id,
+    publication_id,target_release_id,rollout_policy_id,rollout_policy_revision,rollout_policy_sha256,
+    cohort_id,cohort_sha256,cohort_sealed,cohort_size,current_stage,status,revision,
+    authorization_epoch,allocation_epoch,health_revision,freeze_at,pause_reason,
+    requires_manual_advance,created_at,updated_at)
+    VALUES(?, 'hermes-mcs','td','synthetic','st', ?, ?, 'policy-console',1,?, ?, ?,1,4,'pilot','active',1,1,1,1,?,NULL,1,?,?)`)
+    .run(rolloutId, publicationId, H, H, uuid(), H, NOW, NOW, NOW);
+  for (let n = 1; n <= 4; n++)
+    x.db.sqlite.prepare('INSERT INTO mcs_rollout_tenants(rollout_id,tenant_id,pilot,rank,rank_sha256) VALUES(?,?,1,?,?)')
+      .run(rolloutId, `tenant-${n}`, n, H);
+  const res = await x.worker.fetch(new Request('https://console.invalid/rollouts/' + rolloutId,
+    { headers: { 'cf-access-jwt-assertion': x.jwt.jwt, origin: 'https://console.invalid' } }), x.env);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /pilot_minimum_exception/);
+  assert.match(html, /10%厳守ではありません/);
+  assert.match(html, /<input type="checkbox" required/);
+});

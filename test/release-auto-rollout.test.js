@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fleetDatabase, NOW } from './support.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { createRollout, freezeRolloutCohort, planStageTargets, reconcileRolloutWaves, detectRolloutAutoPause } from '../fleet/releases/auto/rollout.js';
+import { createRollout, freezeRolloutCohort, planStageTargets, reconcileRolloutWaves, detectRolloutAutoPause, pilotMinimumException } from '../fleet/releases/auto/rollout.js';
 import { canonicalAuto, hashAutoV3 } from '../fleet/releases/auto/contracts.js';
 
 const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
@@ -265,6 +265,34 @@ test('planStageTargets: 仕様のN/p表と累積capが一致する', async t => 
     for (const stage of ['pilot', 'pct10', 'pct50', 'general']) {
       const plan = await planStageTargets(x.repo, rolloutId, stage);
       assert.equal(plan.tenants.length, c.want[stage], `N=${c.N} p=${c.p} stage=${stage}`);
+    }
+  }
+});
+
+// 08_STAGED_ROLLOUT: p>ceil(N/10)でpct10対象がpilot集合のみとなる例外を
+// Console previewへ明示するための判定。stage=pct10以外では常にnull。
+test('pilotMinimumException: p>ceil(N/10)のときのみ例外情報を返す', async t => {
+  const cases = [
+    { N: 30, p: 4, want: { pilot: 4, tenants: 30, floor: 3 } },  // 仕様表の例外例
+    { N: 4, p: 4, want: { pilot: 4, tenants: 4, floor: 1 } },
+    { N: 30, p: 1, want: null },                                  // p<=floorは例外なし
+    { N: 10, p: 1, want: null },                                  // p=1=floor境界
+  ];
+  for (const c of cases) {
+    const x = setup(t);
+    const { sha } = await seedPolicy(x, { max_tenants: 30, max_devices: 30 });
+    seedPublication(x); seedArtifact(x);
+    const pilotTenants = [];
+    for (let n = 0; n < c.N; n++) {
+      const tenant = `t${String(n + 1).padStart(2, '0')}`;
+      if (n < c.p) pilotTenants.push(tenant);
+      seedEnrollment(x, { tenant, device: uuid(), pilot: n < c.p ? 1 : 0 });
+    }
+    await createRollout(createReq({ pilot_tenants: pilotTenants, sha, rollout_id: uuid() }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+    const rolloutId = x.db.sqlite.prepare('SELECT rollout_id FROM mcs_rollouts').get().rollout_id;
+    assert.deepEqual(await pilotMinimumException(x.repo, rolloutId, 'pct10'), c.want, `N=${c.N} p=${c.p}`);
+    for (const stage of ['self', 'pilot', 'pct50', 'general']) {
+      assert.equal(await pilotMinimumException(x.repo, rolloutId, stage), null, `stage=${stage}`);
     }
   }
 });

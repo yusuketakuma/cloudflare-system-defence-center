@@ -12,7 +12,7 @@ import { setNotificationPolicy, NOTIFICATION_CONSENT } from './notifications.js'
 import { supportAdminMutation } from './support/broker.js';
 import { autoAdminMutation, contractResponse } from './releases/auto/broker.js';
 import { AutoRepository } from './releases/auto/repository.js';
-import { activePolicy, stageEvaluation } from './releases/auto/rollout.js';
+import { activePolicy, stageEvaluation, pilotMinimumException } from './releases/auto/rollout.js';
 import { caseGuard, readCase } from './support/cases.js';
 import { readOperations } from './support/operations.js';
 import { SUPPORT_CONSENT, DIAGNOSTIC_IDS, PURPOSE_CODES, actorRef } from './support/contracts.js';
@@ -512,11 +512,14 @@ async function rolloutPage(env,s,repo,identity,id,now,csrf,nonce) {
     {label:'health healthy',value:c.healthy??0,unit:'件',tone:'info'},
   ]);
   const stageIdx=ROLLOUT_STAGES.indexOf(row.current_stage),nextStage=stageIdx>=0?ROLLOUT_STAGES[stageIdx+1]??null:null;
-  const act=(action,label,opts={})=>`<form data-api="/admin/v3/mcs/rollouts/${action==='exclude_unstarted'?'exclude-unstarted':action}" data-rollout="${action}" data-rollout-id="${escapeHTML(id)}" data-rev="${v.revision}" data-hrev="${v.health_revision}" data-epoch="${v.authorization_epoch}" data-reason="${ROLLOUT_REASONS[action]??'STAGE_ACCEPTED'}"${opts.stage?` data-stage="${opts.stage}"`:''}${opts.assignments?` data-assignments="${escapeHTML(opts.assignments)}"`:''}><button type="submit">${label}</button></form>`;
+  const pilotEx=await pilotMinimumException(auto,id,nextStage);
+  const pilotExText=pilotEx?`pilot ${pilotEx.pilot}件が10%下限 ${pilotEx.floor}件を超過（customer tenant ${pilotEx.tenants}件）。pct10の累積対象はpilot集合のみで新規non-pilot追加は0件です。10%厳守ではありません。`:null;
+  const act=(action,label,opts={})=>`<form data-api="/admin/v3/mcs/rollouts/${action==='exclude_unstarted'?'exclude-unstarted':action}" data-rollout="${action}" data-rollout-id="${escapeHTML(id)}" data-rev="${v.revision}" data-hrev="${v.health_revision}" data-epoch="${v.authorization_epoch}" data-reason="${ROLLOUT_REASONS[action]??'STAGE_ACCEPTED'}"${opts.stage?` data-stage="${opts.stage}"`:''}${opts.assignments?` data-assignments="${escapeHTML(opts.assignments)}"`:''}>${opts.extra??''}<button type="submit">${label}</button></form>`;
   const actions=[];
   if(v.status==='draft')actions.push(act('activate_self','self stageを有効化'));
   if(v.status==='active'||v.status==='awaiting_approval'){
-    if(nextStage)actions.push(act('advance',`次stage（${nextStage}）へ進める`,{stage:nextStage}));
+    if(nextStage)actions.push(act('advance',`次stage（${nextStage}）へ進める`,{stage:nextStage,
+      extra:pilotExText?`<label class="meta"><input type="checkbox" required> pilot_minimum_exceptionを確認しました — ${escapeHTML(pilotExText)}</label>`:undefined}));
     actions.push(act('pause','一時停止する'),act('cancel','中止する'));
   }
   if(v.status==='paused')actions.push(act('resume','再開する（原因解消が前提）'),act('cancel','中止する'));
@@ -526,6 +529,7 @@ async function rolloutPage(env,s,repo,identity,id,now,csrf,nonce) {
   const unRows=(unresolved.results??unresolved??[]).length?`<ul>${(unresolved.results??unresolved??[]).map(u=>`<li><code>${escapeHTML(u.phase)}</code>: ${escapeHTML(u.c)}件</li>`).join('')}</ul>`:'<p>未解決operationはありません。</p>';
   return page('自動更新rollout詳細',`${kpis}
 <div class="grid-2">${panel('状態',facts([['rollout_id',`<code>${escapeHTML(id)}</code>`],['publication',`<code>${escapeHTML(v.publication_id)}</code>`],['stage',v.stage],['status',v.status],['revision',v.revision],['health_revision',v.health_revision],['authorization_epoch',v.authorization_epoch],['cohort_sha256',v.cohort_sha256?`<code>${escapeHTML(v.cohort_sha256.slice(0,16))}…</code>`:'未seal'],['pause理由',v.pause_reason??'—'],['policy_sha256',`<code>${escapeHTML(v.policy_sha256.slice(0,16))}…</code>`]]),{id:'state'})}${panel('昇格評価（blockers）',blockers,{id:'evaluation',description:'ROL06のread-only評価です。preview/actionと同じ判定を使います。'})}</div>
+${pilotExText?panel('pilot_minimum_exception',`<p class="warning">${escapeHTML(pilotExText)}</p>`,{id:'pilot-exception'}):''}
 ${panel('操作',actions.length?`${actions.join('')}<p class="meta">実行は確認ダイアログではなく、サーバー側のpreview評価とCASで保護されます。結果不明の場合は再表示して照合してください。</p>`:'<p>この状態で実行できる操作はありません。</p>',{id:'actions'})}
 ${panel('wave',waveRows,{id:'waves'})}
 <div class="grid-2">${panel('assignment集計',assignRows,{id:'assignments'})}${panel('未解決operation',unRows,{id:'unresolved'})}</div>`,csrf,nonce,'',{env,active:'rollouts',updatedAt:jst(now)});
@@ -667,7 +671,7 @@ ${panel('最近の監査（10件）',`${table({caption:'最近の監査（10件�
         return page('端末登録',`<p>自社検証環境: ${escapeHTML(s.environment)}。送信対象は版とプロセス状態のみ。患者情報を含まない別名を付けてください。</p>${form('/admin/v1/enrollments','<label>管理用の別名 <input name="alias" maxlength="40" required autocomplete="off"></label>','登録コードを発行する')}<h2>承認待ち</h2>${rows.map(row=>`<article><h3>${escapeHTML(row.alias)}</h3><p>状態: ${escapeHTML(label(row.state))} / ID: <code>${escapeHTML(row.enrollment_id)}</code></p>${row.fingerprint?`<p>Macと照合するfingerprint: <code>${row.fingerprint.slice(0,16)}</code></p><p>環境・別名・送信範囲もMacの表示と一致することを確認してください。</p>${form('/admin/v1/enrollments/approve',hidden('enrollment_id',row.enrollment_id)+'<label>Macのfingerprintを入力 <input name="fingerprint" pattern="[0-9a-f]{16}" minlength="16" maxlength="16" required autocomplete="off"></label>','一致を確認して管理者承認する')}${form('/admin/v1/enrollments/reject',hidden('enrollment_id',row.enrollment_id),'この登録を拒否する')}`:'<p>Macからのclaimを待っています。</p>'}</article>`).join('')||'<p>承認待ちはありません。</p>'}`,csrf,nonce,'',{env,active:'enrollments'});
       }
       if(path==='/rollouts')return await rolloutPage(env,s,repo,identity,null,now,csrf,nonce);
-      if(/^\/rollouts\/[0-9a-f-]{36}$/.test(path))return await rolloutPage(env,s,repo,identity,path.slice(9),now,csrf,nonce);
+      if(/^\/rollouts\/[0-9a-f-]{36}$/.test(path))return await rolloutPage(env,s,repo,identity,path.slice(10),now,csrf,nonce);
       if(path==='/audit') {
         const rows=await repo.rows(s.tenant,'SELECT action,resource_id,result,created_at FROM audit_events WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100');
         return page('監査',`<p>最新100件。サーバー時刻を日本時間（JST）で表示し、操作は固定コードです。</p><div class="scroll"><table><thead><tr><th>時刻</th><th>操作</th><th>対象</th><th>結果</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${escapeHTML(jst(r.created_at))}</td><td>${escapeHTML(r.action)}</td><td>${escapeHTML(r.resource_id)}</td><td>${escapeHTML(r.result)}</td></tr>`).join('')}</tbody></table></div>`,csrf,nonce,'',{env,active:'audit'});
