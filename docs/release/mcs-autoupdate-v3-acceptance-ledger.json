@@ -2804,7 +2804,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/releases.js"
    ],
@@ -2812,10 +2812,11 @@
     "test/release-auto-releases.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "03922c365e539131ef5f33b583b7ba4b552db7c5"
    ],
    "evidence": "csdc: node --test test/release-auto-releases.test.js",
-   "notes": "startReserveGuardがpolicy.max_parallel_devices未満の未解決operation数をCAS guardで強制(全campaign共通)。verified解放後の連続開始も同guardを通る。大規模同時開始の負荷・競合試験なし"
+   "notes": "max_parallel_devices=2 cap到達でstart 409→他tenant op 1件をverified+slot解放→後続start受理→再びcap到達で次start 409、の往復を確認。verified解放後の連続開始も同一count guardを通ることを実測。実100台規模の同時負荷・実時間分散はcross-repo/性能gate依存。"
   },
   {
    "id": "AT124",

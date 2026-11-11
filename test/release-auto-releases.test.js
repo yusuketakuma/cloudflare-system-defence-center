@@ -828,6 +828,30 @@ test('AT106: 他tenantの未解決opでglobal cap到達時はstartを拒否す�
   assert.equal(f.x.db.sqlite.prepare("SELECT COUNT(*) c FROM mcs_auto_operations WHERE tenant_id='self'").get().c, 0);
 });
 
+// AT123: verified解放後は同じcount guardを通って次のstartが前進できる。
+// cap到達→1件verifiedでslot解放→start受理→再びcap到達で拒否、の往復を確認。
+test('AT123: verified解放のたびに後続startがguardを通って前進する', async t => {
+  const f = await startFixture(t);
+  const ins = f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_operations(tenant_id,device_id,operation_id,product,trust_domain,
+    environment,stream_id,installation_id,realm_epoch,target_release_id,request_hash,phase,slot_held,
+    execution_revision,revision,created_at,updated_at)
+    VALUES(?, ?, ?, 'hermes-mcs','td','synthetic','st',?,'realm-1',?,?,?,?,1,1,?,?)`);
+  const ops = [];
+  for (const [i, [ten, dev]] of [['tenant-b', 'dev-b1'], ['tenant-c', 'dev-c1']].entries()) {
+    const op = uuid(); ops.push(op);
+    ins.run(ten, dev, op, 'inst-' + i, H, H, 'grant_issued', 1, NOW, NOW);
+  }
+  const start = () => startRelease(f.startReq(), { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  await assert.rejects(start, e => e.status === 409); // cap=2到達
+  // 1件がverifiedへ遷移(phase確定+slot解放)すると未解決数が1へ下がりstart受理
+  f.x.db.sqlite.prepare(`UPDATE mcs_auto_operations SET phase='verified',slot_held=0 WHERE operation_id=?`).run(ops[0]);
+  const reqOk = f.startReq();
+  const env = await startRelease(reqOk, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  assert.equal((await grantOf(env, f.sign)).operation_id, reqOk.operation_id);
+  // 新規startで再びcap=2到達 → 次のstartは拒否(連続開始も同guardを通る)
+  await assert.rejects(start, e => e.status === 409);
+});
+
 // AT124: 進行中rolloutは発行時に束縛したpublication_idを参照し続ける。
 // campaign進行中に別releaseのpublicationが登録されても、既存rolloutの
 // assignment/offer/startは旧publicationのrelease_idを返し、新publicationは
