@@ -216,6 +216,31 @@ test('AT104: 旧family共通のautoUnresolvedSlotがauto未解決を拒否する
   assert.equal(await slotOk(), true); // verified解放→再びadmission可
 });
 
+// AT103: 旧→新方向のe2e。旧family(support_operations)の未解決行が同deviceを
+// 占有する間はauto startのdeviceConflictGuardがcommit guardで拒否し、
+// 終端化後は同じrequestが受理される。AT104(新→旧)の対称確認。
+test('AT103: 旧family未解決operationはauto startを拒否し解決後は受理', async t => {
+  const f = await startFixture(t);
+  const caseId = uuid();
+  f.x.db.sqlite.prepare(`INSERT INTO support_cases(tenant_id,case_id,installation_id,environment,device_id,
+    product,purpose_code,state,case_epoch,policy_epoch,device_epoch,realm_epoch,created_by,creator_issuer,creator_subject,
+    created_at,expires_at,content_expires_at)
+    VALUES(?,?,?,?,?,'hermes-mcs','HEALTH_CHECK','open',1,1,1,?,?,?,?,?,?,?)`)
+    .run(TENANT, caseId, INSTALL, ENV_NAME, DEVICE, REALM, H,
+      'https://synthetic.cloudflareaccess.com', 'synthetic-owner', NOW, NOW + 3600000, NOW + 1800000);
+  f.x.db.sqlite.prepare(`INSERT INTO support_operations(tenant_id,operation_id,case_id,
+    installation_id,environment,device_id,request_hash,requested_by,requester_issuer,requester_subject,
+    intent,intent_hash,state,created_at,expires_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(TENANT, uuid(), caseId, INSTALL, ENV_NAME, DEVICE, H, H, 'issuer', 'subject', '{}', H, 'running', NOW, NOW + 3600000, NOW);
+  const req = f.startReq();
+  await assert.rejects(() => startRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }),
+    e => e.status === 409 && e.code === 'STATE_CONFLICT');
+  // 旧operation終端化でdevice slotが解放され、同requestが受理される
+  f.x.db.sqlite.prepare(`UPDATE support_operations SET state='succeeded'`).run();
+  const env = await startRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  assert.equal((await grantOf(env, f.sign)).schema_version, 'mcs.start-grant.v3');
+});
+
 // AT146: 同device_idのenrollmentが別realm/installationへcopyされても、
 // scopeのrealm_epoch/installationでenrollment検索が絞られるため誤realmの
 // ownerが選択・startへ流用されない。enrollment行を別realm/installationへ
