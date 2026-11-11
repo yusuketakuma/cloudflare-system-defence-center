@@ -42,6 +42,13 @@
   // MCS_PUBLISHER_WORKFLOW_CLOSURE_SHA256, MCS_PUBLISHER_WORKFLOW_MAP (approved workflow_sha→closure
   // digest JSON) and MCS_PUBLISHER_STREAM ({product,trust_domain,environment,stream_id} JSON),
   // plus an R2 binding named MCS_AUTO_OBJECT_STORE for chunk bytes. finalize additionally needs
-  // MCS_PUBLISHER_RELEASE_POLICY; acceptance/attestation resolvers are not wired (503 fail-closed).
+  // MCS_PUBLISHER_RELEASE_POLICY. finalize resolves acceptance from mcs_auto_acceptances
+  // (registered via /admin/v3/mcs/acceptances/register under MCS_PUBLICATION_ENABLED) and
+  // attestation from v1 release_attestations for the same (product,trust_domain,environment,
+  // stream_id,code_seq); missing rows fail closed (503).
+  // /v3/mcs/publications/register additionally needs Worker Secret MCS_GITHUB_API_TOKEN,
+  // var MCS_GITHUB_REPOSITORY ("owner/name"), and approved verifier pins
+  // MCS_VERIFIER_CLOSURE_SHA256/MCS_VERIFIER_TOOLCHAIN_SHA256; without them register returns
+  // 503 fail-closed.
   // No release/root keys, WAF tokens, R2 bucket, Queue or medical DB bindings.
 }
