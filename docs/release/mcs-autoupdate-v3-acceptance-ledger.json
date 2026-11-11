@@ -3597,14 +3597,14 @@
    "id": "G07",
    "name": "段階配信",
    "status": "not_approved",
-   "evidence": "fixed snapshot/cap/profile coverage・pause/advance競合・offline区分はrollout未実装",
+   "evidence": "rollout実装済み: cohort freeze/rank/assignment・stage policy・admin 8route・wave reconciliation・auto-pause・health soak・slot直列化(AT105同tenant別installation/異tenant並行・AT122 start経路CANARY_SOAK)を合成e2eで実測。MCS側binding/status配線は実装済み、実機での段階配信・pause/resume運用受入は未実施",
    "commits": []
   },
   {
    "id": "G08",
    "name": "試験",
    "status": "partial",
-   "evidence": "両repo合成suiteはgreen（CSDC 1129・MCS sdc subset）。v1回帰・影響範囲再検証・未実行明示の受入票運用は未完",
+   "evidence": "両repo合成suiteはgreen（CSDC sandbox 1239/1239・node --test全回帰・MCS release_auto系218件）。v1回帰・影響範囲再検証・未実行明示の受入票運用(I6)は未完",
    "commits": []
   },
   {
