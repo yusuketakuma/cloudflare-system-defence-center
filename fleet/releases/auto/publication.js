@@ -24,8 +24,13 @@ function reservation(request, pub, now) {
 }
 
 /** POST /v3/mcs/publications/reserve: 同tag/sourceの一意予約と中央code_seq採番。 */
-export async function reservePublication(body, { repo, now, stream: streamCfg, publisherIdentity }) {
+export async function reservePublication(body, { repo, now, stream: streamCfg, publisherIdentity, publisherRepo }) {
   const request = parseAutoInput(body, { definition: 'BuildRequest' });
+  // SEM02: sourceのrepo/owner IDはOIDC検証済みpublisherの登録値と一致必須。
+  check(publisherRepo && typeof publisherRepo.repository_id === 'string'
+    && typeof publisherRepo.owner_id === 'string', 503, 'PUBLISHER_CONFIG');
+  check(String(request.source.repository_id) === publisherRepo.repository_id
+    && String(request.source.repository_owner_id) === publisherRepo.owner_id, 403, 'SOURCE_REPO_MISMATCH');
   // SEM: upstream_run_id/attemptは両方存在または両方null(schemaでは表せない契約条件)。
   check((request.upstream_run_id === null) === (request.upstream_run_attempt === null), 400, 'CONTRACT_INVALID');
   check(streamCfg && ['product', 'trust_domain', 'environment', 'stream_id'].every(k => typeof streamCfg[k] === 'string' && streamCfg[k].length > 0),

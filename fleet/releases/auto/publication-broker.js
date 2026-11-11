@@ -115,7 +115,8 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
       await recordJti(repo, now, { jti: oidc.jti, publisherIdentity: oidc.publisherIdentity, operation, requestHash, expiresAt: oidc.claims.exp * 1000 });
       let data;
       if (path === '/v3/mcs/publications/reserve')
-        data = await reservePublication(body, { repo, now, stream: streamConfig(env), publisherIdentity: oidc.publisherIdentity });
+        data = await reservePublication(body, { repo, now, stream: streamConfig(env), publisherIdentity: oidc.publisherIdentity,
+          publisherRepo: { repository_id: oidc.claims.repository_id, owner_id: oidc.claims.repository_owner_id } });
       else if (path === '/v3/mcs/publications/object-manifests')
         data = await registerObjectManifest(body, { repo, now });
       else if (path === '/v3/mcs/publications/objects/verify') {

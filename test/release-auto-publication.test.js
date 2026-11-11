@@ -11,7 +11,8 @@ import { hashReleaseCore, RELEASE_POLICY_CEILINGS } from '../fleet/releases/cont
 const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
 const H = 'a'.repeat(64);
 const STREAM = { product: 'hermes-mcs', trust_domain: 'td', environment: 'synthetic', stream_id: 'st' };
-const OPTS = { now: NOW, stream: STREAM, publisherIdentity: 'publisher-test' };
+const OPTS = { now: NOW, stream: STREAM, publisherIdentity: 'publisher-test',
+  publisherRepo: { repository_id: '1429562320', owner_id: '7' } };
 
 function setup(t) {
   const db = fleetDatabase(); t.after(() => db.close());
@@ -60,6 +61,11 @@ test('reserve: 既存stream→seq/fencing増分、同tag別requestは409、upstr
   const req4 = buildRequest({ request_id: 'd'.repeat(64), upstream_run_id: 5,
     source: { ...req2.source, tag: 'v3.3.0' } });
   await assert.rejects(reservePublication(req4, { repo: x.repo, ...OPTS }), e => e.status === 400);
+  // SEM02: source repo/ownerがpublisher登録値と違えば403(未予約で終わる)
+  const req5 = buildRequest({ request_id: 'e'.repeat(64),
+    source: { ...req2.source, repository_id: 999, tag: 'v3.4.0' } });
+  await assert.rejects(reservePublication(req5, { repo: x.repo, ...OPTS }), e => e.status === 403);
+  await assert.rejects(reservePublication(req5, { repo: x.repo, ...OPTS, publisherRepo: undefined }), e => e.status === 503);
 });
 
 // ---- finalize (C4後半) ----
