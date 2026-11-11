@@ -196,7 +196,7 @@ export async function finalizePublication(body, { repo, now, signing, publisherI
   check(acceptance.acceptance_id === buildRequest.acceptance_id
     && canonical(acceptance.source) === canonical(buildRequest.source)
     && await hashAutoV3('release-acceptance', acceptance) === pub.acceptance_sha256, 409, 'ACCEPTANCE_MISMATCH');
-  const attestationBytes = await resolveAttestation();
+  const attestationBytes = await resolveAttestation({ pub, core, release });
   check(attestationBytes instanceof Uint8Array || typeof attestationBytes === 'string', 503, 'PUBLICATION_MATERIALS_UNAVAILABLE');
   const attestationAssetBytes = typeof attestationBytes === 'string' ? encoder.encode(attestationBytes) : attestationBytes;
   // 4metadata assetは全てJSON。.json契約のためUTF-8往復可能なbytesだけを受け付け、

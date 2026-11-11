@@ -124,8 +124,19 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
           signing = { kid: env.MCS_AUTO_SIGNING_KID, privateJwk: strictJSON(env.MCS_AUTO_PRIVATE_KEY), pins: strictJSON(env.MCS_AUTO_PINNED_KEYS) };
           check(typeof signing.kid === 'string' && signing.privateJwk && Array.isArray(signing.pins), 503, 'MCS_AUTO_SIGNING_UNAVAILABLE');
         } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(503, 'MCS_AUTO_SIGNING_UNAVAILABLE'); }
+        // v3 streamのcode_seqはv1 release_bindingsと同一名前空間のため、
+        // release-attestation.initial.jsonは同(stream,code_seq)の既存v1
+        // attestationを正本として解決する。対象releaseが未登録ならnull→503。
+        const resolveAttestation = async ({ pub }) => {
+          const row = await repo.db.prepare(
+            `SELECT attestation FROM release_attestations
+             WHERE product=? AND trust_domain=? AND environment=? AND stream_id=? AND code_seq=?
+             ORDER BY issued_at DESC, manifest_digest DESC LIMIT 1`)
+            .bind(pub.product, pub.trust_domain, pub.environment, pub.stream_id, pub.code_seq).first();
+          return row ? row.attestation : null;
+        };
         data = await finalizePublication(body, { repo, now, signing, publisherIdentity: oidc.publisherIdentity,
-          releasePolicy: releasePolicy(env) });
+          resolveAttestation, releasePolicy: releasePolicy(env) });
       }
       return Response.json(data, { status: 200, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" } });
     } catch (error) {
