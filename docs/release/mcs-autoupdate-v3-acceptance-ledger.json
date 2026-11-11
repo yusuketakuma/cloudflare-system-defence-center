@@ -80,7 +80,7 @@
    "tests": [],
    "commits": [],
    "evidence": "",
-   "notes": "upstream run head_sha/peeled tag採用はregister未実装"
+   "notes": "scenario主題はpublisher側resolve_build_requestのupstream run head_sha/tag peel採用(MCS GitHub Actions依存)。中央register側はtag→commit peel照合を実装済み(868aff9)だがcandidate選定自体は中央の責務外。"
   },
   {
    "id": "AT004",
@@ -93,12 +93,19 @@
    ],
    "required_execution": "product_contract_or_integration",
    "macos_native_required": false,
-   "status": "not_implemented",
-   "implementation": [],
-   "tests": [],
-   "commits": [],
-   "evidence": "",
-   "notes": "annotated tag peel検査はregister未実装"
+   "status": "partial",
+   "implementation": [
+    "fleet/releases/auto/github-verify.js"
+   ],
+   "tests": [
+    "test/release-auto-github-verify.test.js",
+    "test/release-auto-publication-chain.test.js"
+   ],
+   "commits": [
+    "868aff9b5b7cc48c5cc43dc063da90ea8cb4edfe"
+   ],
+   "evidence": "csdc: node --test test/release-auto-github-verify.test.js test/release-auto-publication-chain.test.js",
+   "notes": "中央registerのGitHub再照合でgit/ref/tags→git/tags連鎖を最大8段peelし、生ref OID=pub.tag_oid・最終commit=pub.source_commitを照合する実装を追加(868aff9)。多段annotated/lightweight受理、循環・非commit終端・8段超過・ref名/tag_oid/commit不一致をGITHUB_TAG_MISMATCHで拒否する合成試験済み。scenario主題のpublisher側resolve_build_request(tag取得→peel→BuildRequest)はMCS側依存で未完のためpartial。"
   },
   {
    "id": "AT005",
@@ -115,7 +122,7 @@
    "tests": [],
    "commits": [],
    "evidence": "",
-   "notes": "main祖先/先行検査はregister未実装"
+   "notes": "main祖先判定はpublisher側の隔離Git clone責務(spec 4.7)。中央registerはGitHub API照合のみでgit ancestryを検査しない。MCS側依存で未実装。"
   },
   {
    "id": "AT006",
