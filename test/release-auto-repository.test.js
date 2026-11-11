@@ -96,6 +96,13 @@ test('deviceConflictGuard R22: slot_held・failed+slot・integrity hold・他ten
   assert.equal(permitted(), 0, 'support_config proposed+slot_held=1');
   db.sqlite.prepare('DELETE FROM support_config_operations').run();
 
+  // support_restart: 未解決state(running)はslot_held無しでも拒否、終端は許可
+  seedRow(db, 'support_restart_operations', { tenant_id: 'self', device_id: 'dev-1', state: 'running' });
+  assert.equal(permitted(), 0, 'support_restart running');
+  db.sqlite.prepare("UPDATE support_restart_operations SET state='succeeded'").run();
+  assert.equal(permitted(), 1, 'support_restart succeeded');
+  db.sqlite.prepare('DELETE FROM support_restart_operations').run();
+
   // auto: phase終端でもslot_held=1が残れば拒否
   insert(db, 'mcs_auto_operations', opRow({ phase: 'verified', slot_held: 1 }));
   assert.equal(permitted(), 0, 'auto verified+slot_held=1');
