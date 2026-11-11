@@ -605,6 +605,31 @@ test('health: boot変更・鮮度切れ・受信gapで連続区間をリセッ�
   assert.equal(headOf().healthy_since, later);
 });
 
+test('AT131: health観測のscope/op/target/rollout binding違反は拒否する', async t => {
+  const { f, req, grant } = await startedOp(t);
+  const a = f.x.repo, s = S, au = auth(uuid()), n = NOW, sg = f.sign;
+  // 正常系: seq1を受理してheadを確立
+  await healthRelease(healthObs(req.operation_id, grant, 1), { repo: a, s, auth: au, now: n, signing: sg });
+  const headOf = () => f.x.db.sqlite.prepare('SELECT latest_sequence FROM mcs_auto_health_heads WHERE operation_id=?').get(req.operation_id);
+  const before = headOf().latest_sequence;
+  // 別device: scope.device_idが認証deviceと不一致 → 403(操作行・head不変)
+  await assert.rejects(() => healthRelease(healthObs(req.operation_id, grant, 2, { scope: { ...SCOPE, device_id: uuid() } }),
+    { repo: a, s, auth: au, now: n, signing: sg }), e => e.status === 403);
+  // 別operation: grant束縛が一致しないopを参照 → 409(BINDING_MISMATCH/OPERATION_STATE)
+  await assert.rejects(() => healthRelease(healthObs(uuid(), grant, 2), { repo: a, s, auth: au, now: n, signing: sg }),
+    e => e.status === 409);
+  // 別target release_id → BINDING_MISMATCH
+  await assert.rejects(() => healthRelease(healthObs(req.operation_id, grant, 2, { target: { ...grant.target, release_id: H } }),
+    { repo: a, s, auth: au, now: n, signing: sg }), e => e.status === 409 && e.code === 'BINDING_MISMATCH');
+  // 別rollout_id → BINDING_MISMATCH
+  await assert.rejects(() => healthRelease(healthObs(req.operation_id, grant, 2, { rollout: { ...grant.rollout, rollout_id: uuid() } }),
+    { repo: a, s, auth: au, now: n, signing: sg }), e => e.status === 409 && e.code === 'BINDING_MISMATCH');
+  // 別grant_id → BINDING_MISMATCH
+  await assert.rejects(() => healthRelease(healthObs(req.operation_id, grant, 2, { grant_id: uuid() }),
+    { repo: a, s, auth: au, now: n, signing: sg }), e => e.status === 409 && e.code === 'BINDING_MISMATCH');
+  assert.equal(headOf().latest_sequence, before);
+});
+
 // ---- C6 artifact ----
 import { artifactRelease } from '../fleet/releases/auto/releases.js';
 
