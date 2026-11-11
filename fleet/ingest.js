@@ -3,9 +3,13 @@ import { HttpError, readJSON, exactFields, digest } from '../src/security.js';
 import { FleetRepository } from './repository.js';
 import { boundary, scope, response, uuid, keyFormat, version, randomHex, encryptKey, verifyDevice, bytes } from './crypto.js';
 import { receiveInventory, cleanupInventory } from './inventory.js';
+import { receiveTelemetry } from './telemetry.js';
 import { createDetection } from './detection.js';
 import { resolveDeviceScope, tenantRealmGuard } from './tenancy.js';
 import { reconcileTenantStop, runRetention } from './retention.js';
+import { AutoRepository } from './releases/auto/repository.js';
+import { reconcileOrphanedStarts } from './releases/auto/releases.js';
+import { detectRolloutAutoPause, reconcileRolloutWaves } from './releases/auto/rollout.js';
 import { runNotifications } from './notifications.js';
 import { provisionDeviceRequest } from './provision.js';
 
@@ -34,8 +38,8 @@ async function claim(body,env,s,repo,id,now) {
   if(row.state!=='issued'||row.token_expires_at<=now||row.environment!==s.environment) throw new HttpError(409,'ENROLLMENT_CONFLICT');
   const device=crypto.randomUUID(), key=crypto.randomUUID(), ciphertext=await encryptKey(env,s,device,key,body.key);
   now=repo.now();
-  const guard="EXISTS(SELECT 1 FROM enrollments WHERE tenant_id=? AND enrollment_id=? AND token_hash=? AND state='issued' AND token_expires_at>$NOW AND environment=? AND installation_id=? AND realm_epoch IS ?) AND (SELECT COUNT(*) FROM devices WHERE tenant_id=? AND state='pending')<4 AND ("+realm.sql+")";
-  await repo.commit(s.tenant,id,now,'pending',guard,[s.tenant,row.enrollment_id,hash,s.environment,s.installation,realmEpoch,s.tenant,...realm.args],[
+  const guard="EXISTS(SELECT 1 FROM enrollments WHERE tenant_id=? AND enrollment_id=? AND token_hash=? AND state='issued' AND token_expires_at>$NOW AND environment=? AND installation_id=? AND realm_epoch IS ?) AND (SELECT COUNT(*) FROM devices WHERE tenant_id=? AND installation_id=? AND state='pending')<4 AND ("+realm.sql+")";
+  await repo.commit(s.tenant,id,now,'pending',guard,[s.tenant,row.enrollment_id,hash,s.environment,s.installation,realmEpoch,s.tenant,s.installation,...realm.args],[
     [`INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) SELECT ?,?,?,?,?, 'pending',$TIME WHERE $COMMIT`,[s.tenant,device,s.installation,s.environment,row.alias]],
     [`INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at,expires_at,realm_epoch)
       SELECT ?,?,?,1,'pending',?,?,?,$TIME,$TIME+86400000,? WHERE $COMMIT`,[s.tenant,device,key,ciphertext,env.KEK_ID,fingerprint,realmEpoch]],
@@ -100,8 +104,8 @@ async function enrollmentRequest(path,b,env,s,repo,auth,id,now) {
   const alreadyActive=row.state==='active';
   auth.allowed=alreadyActive?"d.state='active' AND c.status='active'":"d.state='pending' AND c.status='pending'";
   const guard=alreadyActive?"EXISTS(SELECT 1 FROM enrollments WHERE tenant_id=? AND enrollment_id=? AND state='active')":
-    `EXISTS(SELECT 1 FROM enrollments WHERE tenant_id=? AND enrollment_id=? AND pending_expires_at>$NOW AND state ${confirm?"='admin_approved'":"IN ('claimed','admin_approved')"})${confirm?" AND NOT EXISTS(SELECT 1 FROM devices WHERE tenant_id=? AND state='active')":''}`;
-  const args=alreadyActive?[s.tenant,row.enrollment_id]:[s.tenant,row.enrollment_id,...(confirm?[s.tenant]:[])];
+    `EXISTS(SELECT 1 FROM enrollments WHERE tenant_id=? AND enrollment_id=? AND pending_expires_at>$NOW AND state ${confirm?"='admin_approved'":"IN ('claimed','admin_approved')"})${confirm?" AND NOT EXISTS(SELECT 1 FROM devices WHERE tenant_id=? AND installation_id=? AND state='active')":''}`;
+  const args=alreadyActive?[s.tenant,row.enrollment_id]:[s.tenant,row.enrollment_id,...(confirm?[s.tenant,s.installation]:[])];
   await repo.commit(s.tenant,id,now,confirm||alreadyActive?'active':'pending',guard,args,confirm&&!alreadyActive?[
     ["UPDATE devices SET state='active',policy_epoch=policy_epoch+1,last_contact_at=$TIME WHERE tenant_id=? AND device_id=? AND $COMMIT",[s.tenant,auth.device]],
     ["UPDATE device_credentials SET status='active',expires_at=NULL WHERE tenant_id=? AND device_id=? AND key_id=? AND $COMMIT",[s.tenant,auth.device,auth.key]],
@@ -155,7 +159,7 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
       try {
         const path=boundary(request,env,'INGEST_HOST');
         if(path==='/health'&&request.method==='GET') return response(200,{code:'ok'},id);
-        if(request.method!=='POST'||!['/v2/enrollments/claim','/v2/enrollments/status','/v2/enrollments/confirm','/v2/heartbeats','/v2/device/suspend','/v2/keys/prepare','/v2/keys/commit','/v2/keys/status','/v2/inventory/pages','/v2/provisioning/status','/v2/provisioning/ack'].includes(path)) throw new HttpError(400,'UNKNOWN_ROUTE');
+        if(request.method!=='POST'||!['/v2/enrollments/claim','/v2/enrollments/status','/v2/enrollments/confirm','/v2/heartbeats','/v2/device/suspend','/v2/keys/prepare','/v2/keys/commit','/v2/keys/status','/v2/inventory/pages','/v2/device/telemetry','/v2/provisioning/status','/v2/provisioning/ack'].includes(path)) throw new HttpError(400,'UNKNOWN_ROUTE');
         let s=scope(env);const {raw,body}=await readJSON(request),now=clock();
         if(path.startsWith('/v2/provisioning/')&&(request.headers.has('range')||raw[0]===239&&raw[1]===187&&raw[2]===191))throw new HttpError(400,'INVALID_JSON');
         if(path.endsWith('/claim')&&env.CUSTOMER_ENABLED==='true'&&typeof body.token==='string'&&/^[A-Za-z0-9_-]{43}$/.test(body.token)) {
@@ -173,6 +177,7 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
         if(path==='/v2/heartbeats') data=await heartbeat(body,env,s,repo,auth,id,now);
         else if(path.startsWith('/v2/provisioning/')) data=await provisionDeviceRequest(path,body,env,s,repo,auth,id,now);
         else if(path==='/v2/inventory/pages') data=await receiveInventory(body,env,s,repo,auth,id,now);
+        else if(path==='/v2/device/telemetry') data=await receiveTelemetry(body,env,s,repo,auth,id,now);
         else if(path.startsWith('/v2/enrollments/')) data=await enrollmentRequest(path,body,env,s,repo,auth,id,now);
         else if(path.startsWith('/v2/keys/')) data=await rotation(path,body,env,s,repo,auth,id,now);
         else {
@@ -211,6 +216,8 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
         try {await repo.cleanup(s.tenant,clock(),{scope:s,guard});}catch {failures++;}
         if(env.INVENTORY_ENABLED==='true')try {await cleanupInventory(s,repo,{guard});}catch {failures++;}
         try {await runRetention(env,s,repo);}catch {failures++;}
+        try {await reconcileOrphanedStarts(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;}
+        if(s.tenant==='self'){try{await detectRolloutAutoPause(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch{failures++;}try{await reconcileRolloutWaves(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;}}
         try {const result=await detection.refresh(env,s,repo);if(result.code==='partial'||result.code==='storage_unavailable')failures++;}catch {failures++;}
       }
       // Even when new sends are disabled, independently reconcile previously started notices.

@@ -5,11 +5,15 @@ import { boundary, scope, response, uuid } from './crypto.js';
 import { accessIdentity, verifiedAccessIdentity, csrfToken, verifyCSRF } from './access.js';
 import { CONSENT, CUSTOMER_CONSENT } from './ingest.js';
 import { inventoryView, setInventoryPolicy, INVENTORY_CONSENT } from './inventory.js';
+import { telemetryView } from './telemetry.js';
 import { normalizeAliases } from './intelligence.js';
 import { adminScopeGuard, lookupMembership } from './tenancy.js';
 import { requestTenantStop } from './retention.js';
 import { setNotificationPolicy, NOTIFICATION_CONSENT } from './notifications.js';
 import { supportAdminMutation } from './support/broker.js';
+import { autoAdminMutation, contractResponse } from './releases/auto/broker.js';
+import { AutoRepository } from './releases/auto/repository.js';
+import { activePolicy, stageEvaluation, pilotMinimumException } from './releases/auto/rollout.js';
 import { caseGuard, readCase } from './support/cases.js';
 import { readOperations } from './support/operations.js';
 import { SUPPORT_CONSENT, DIAGNOSTIC_IDS, PURPOSE_CODES, actorRef } from './support/contracts.js';
@@ -47,13 +51,16 @@ const DEVICE_FIELDS=[['alias','別名'],['registration','登録状態'],['commun
 const STATUS_TONES={registration:{active:'good',pending:'warning',suspended:'critical',revoked:'critical'},communication:{online:'good',stale:'warning',offline:'critical'},process:{running:'good',stopped:'critical'},clock_status:{ok:'good',skewed:'warning'}};
 const TIME_FIELDS=new Set(['last_contact_at','last_observed_at','last_reported_at','created_at']);
 const show=(k,v)=>TIME_FIELDS.has(k)?jst(v):['registration','communication','observation','clock_status','process','runtime_mode'].includes(k)?label(v):short(v);
-const script=`document.addEventListener('change',e=>{if(e.target.id!=='diagnostic-severity')return;const rows=document.querySelectorAll('[data-diagnostic-severity]');let count=0;for(const row of rows){row.hidden=!!e.target.value&&row.dataset.diagnosticSeverity!==e.target.value;if(!row.hidden)count++;}document.getElementById('diagnostic-filter-count').textContent=count+'件を表示';});const configRequests=new WeakMap();document.addEventListener('submit',async e=>{const form=e.target;if(!form.dataset.api)return;e.preventDefault();const output=document.getElementById('result');const button=form.querySelector('button');button.disabled=true;let configState=null;output.textContent='保存中…';try{const b=Object.fromEntries(new FormData(form));if(form.dataset.inventory){b.public_packages=b.public_packages.split(',').map(v=>v.trim()).filter(Boolean);b.enabled=b.enabled==='true';}if(form.dataset.stop){b.return_delete_ref=null;b.delete_after=null;}if(form.dataset.notification)b.enabled=b.enabled==='true';if(form.dataset.support){for(const k of ['case_epoch','local_consent_epoch','service_revision'])if(k in b)b[k]=Number(b[k]);for(const k of ['enabled','customer_confirmed','causal_evidence_supported'])if(k in b)b[k]=b[k]==='true';for(const k of ['diagnostic_ids','permissions'])if(k in b)b[k]=b[k].split(',').filter(Boolean);}if(form.dataset.provision){if('expected_generation'in b)b.expected_generation=Number(b.expected_generation);for(const k of ['device_id','expected_provision_id'])if(b[k]==='')b[k]=null;const selected=form.querySelector('[data-provision-enrollment]');if(selected)b.device_id=selected.selectedOptions[0]?.dataset.device||null;}if(form.dataset.diagnostics){for(const k of ['expires_at','case_epoch','local_consent_epoch','artifact_size'])if(k in b)b[k]=Number(b[k]);}if(form.dataset.support&&'content'in b){b.content=form.dataset.transferSummary?JSON.stringify({schema_version:'sdc.support.review-summary.v1',case_id:b.case_id,findings:[],recommendations:[b.recommendation]}):null;delete b.recommendation;}if(form.dataset.configuration==='propose'&&!configRequests.has(form)){const from=Number(b.from),to=Number(b.to),minutes=Number(b.duration_minutes);if(![30,60].includes(from)||![30,60].includes(to)||from===to||!Number.isInteger(minutes)||minutes<1||minutes>30){output.textContent='変更前後は30秒と60秒、期間は1〜30分の整数で指定してください。';return;}b.changes=[{key:'poll_interval_seconds',from,to}];b.duration_ms=minutes*60000;delete b.from;delete b.to;delete b.duration_minutes;}b.csrf=document.querySelector('meta[name="csrf"]').content;if(form.dataset.configuration){configState=configRequests.get(form);if(!configState){configState={raw:JSON.stringify(b),attempts:0,stopped:false,deadline:Number(form.dataset.configExpiresAt??Infinity)};configRequests.set(form,configState);}if(configState.stopped||configState.attempts>=4||Date.now()>=configState.deadline){configState.stopped=true;output.textContent='この要求の再送は停止しています。案件を再表示して保存済みの状態を照合してください。';return;}configState.attempts++;for(const field of form.querySelectorAll('input,select'))field.disabled=true;}const r=await fetch(form.dataset.api,{method:'POST',headers:{'Content-Type':'application/json'},body:configState?.raw??JSON.stringify(b),redirect:'error',credentials:'same-origin'});const data=await r.json();if(!r.ok){if(configState&&[400,401,403,409,413,415].includes(r.status))configState.stopped=true;output.textContent='保存できませんでした。'+data.code+'。現在の状態を再確認してください。';return;}if(configState){if(data.schema_version!=='sdc.support.config-'+form.dataset.configuration+'-response.v1'||!data.operation||!Number.isSafeInteger(data.operation.state_revision))throw new Error();configState.stopped=true;output.textContent={propose:'変更案を保存しました。案件を再表示し、前後の値・基準世代・絶対期限を確認して個別に承認してください。適用成功ではありません。',approve:'中央の個別承認を保存しました。Macでの別の変更同意が必要です。適用・復帰の完了は未確認です。',revoke:'新しい実行許可を停止しました。開始済み処理の即時停止・復帰完了を意味しません。案件を再表示して照合してください。'}[form.dataset.configuration];return;}if(form.dataset.transferArtifact){output.textContent=JSON.stringify(data,null,2);return;}if(form.dataset.diagnostics){output.textContent=data.deletion?'削除の記録: '+data.deletion.deletion_id+'。このIDの再送では、その後の受信分を削除しません。':data.consent?'同意世代: '+data.consent.consent_epoch+'。状態: '+(data.consent.active?'有効':'停止・期限切れ')+'。Mac側の別の同意も必要です。':data.approval?'資料ID: '+data.approval.artifact_id+'。個別承認を記録しました。受信・適用の完了は意味しません。':'状態を照合しました。';return;}if(form.dataset.provision){const box=document.getElementById('provision-bundle'),link=document.getElementById('provision-download');if(box&&link){if(link.dataset.blob)URL.revokeObjectURL(link.dataset.blob);box.value=data.bundle?JSON.stringify(data.bundle):'';box.hidden=!data.bundle;link.hidden=!data.bundle;if(data.bundle){link.href=URL.createObjectURL(new Blob([box.value],{type:'application/json'}));link.dataset.blob=link.href;}}output.textContent=data.bundle?'対象とSHA-256を現地担当者と照合してください。 '+(data.bundle_hash||data.status.bundle_hash):'現在の状態: '+(data.status?.state||'取消済み')+'。送信済み資料の回収や端末への適用完了は意味しません。';return;}output.textContent=data.token?'登録コード（15分・1回限り）。Macの '+(form.dataset.api.startsWith('/tenants/')?'mcs connect --customer':'mcs connect')+' へ入力してください。 '+data.token:data.code==='stop_recorded'?'停止を受け付けました。受付ID: '+data.stop_id+'。接続と資格情報は停止済みです。専用制限の解除確認・データ削除は別に追跡します。':'保存しました。再表示して現在の状態を確認してください。';form.reset();}catch{output.textContent=configState?'結果が不明です。再送する場合はこの同じ画面のボタンで、保存した同じID・内容だけを最大3回まで送ります。別の案を作る前に案件の履歴を照合してください。':'結果が不明です。再送の前に一覧と監査を確認してください。';}finally{button.disabled=Boolean(configState&&(configState.stopped||configState.attempts>=4));}});`;
+// Shared by the self and customer overviews: an active device needing a person, and the human-readable reasons.
+const needsAttention=v=>v.registration==='active'&&(v.communication!=='online'||!['normal','online','unknown'].includes(v.observation)||v.clock_status!=='ok'||v.process!=='running');
+const attentionReasons=v=>[v.communication!=='online'&&`通信 ${LABELS[v.communication]??v.communication}`,v.process!=='running'&&`プロセス ${LABELS[v.process]??v.process??'未取得'}`,v.clock_status!=='ok'&&`時計 ${LABELS[v.clock_status]??v.clock_status??'未取得'}`,!['normal','online','unknown'].includes(v.observation)&&`観測 ${LABELS[v.observation]??v.observation}`].filter(Boolean);
+const script=`document.addEventListener('change',e=>{if(e.target.id!=='diagnostic-severity')return;const rows=document.querySelectorAll('[data-diagnostic-severity]');let count=0;for(const row of rows){row.hidden=!!e.target.value&&row.dataset.diagnosticSeverity!==e.target.value;if(!row.hidden)count++;}document.getElementById('diagnostic-filter-count').textContent=count+'件を表示';});const configRequests=new WeakMap();const rolloutSubmit=async form=>{const output=document.getElementById('result'),button=form.querySelector('button');button.disabled=true;output.textContent='確認中…';const d=form.dataset,act=d.rollout,hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join(''),post=async(route,body)=>{const r=await fetch(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',credentials:'same-origin'});const j=await r.json();if(!r.ok)throw Object.assign(new Error(j.code||'ERROR'),{code:j.code});return j;};try{let pv=null;if(act!=='pause'){pv=await post('/admin/v3/mcs/rollouts/preview',{schema_version:'mcs.rollout-preview-request.v3',request_id:crypto.randomUUID(),request_nonce:hex(),rollout_id:d.rolloutId,action:act,target_stage:d.stage||null,assignment_ids:[]});}const rc=await post('/admin/v3/mcs/rollouts/'+(act==='exclude_unstarted'?'exclude-unstarted':act),{schema_version:'mcs.rollout-action-request.v3',action_id:crypto.randomUUID(),request_nonce:hex(),rollout_id:d.rolloutId,action:act,expected_revision:Number(d.rev),expected_health_revision:Number(d.hrev),expected_authorization_epoch:Number(d.epoch),preview_sha256:pv?pv.evaluation_sha256:null,target_stage:d.stage||null,assignment_ids:[],reason_code:d.reason});output.textContent='受理しました。status='+rc.status+' stage='+rc.stage+' revision='+rc.revision+' epoch='+rc.authorization_epoch;setTimeout(()=>location.reload(),800);}catch(e){output.textContent='拒否または結果不明: '+(e.code||e.message)+'。再表示して状態を照合してください。';button.disabled=false;}};document.addEventListener('submit',async e=>{const form=e.target;if(!form.dataset.api)return;e.preventDefault();if(form.dataset.rollout){rolloutSubmit(form);return;}const output=document.getElementById('result');const button=form.querySelector('button');button.disabled=true;let configState=null;output.textContent='保存中…';try{const b=Object.fromEntries(new FormData(form));if(form.dataset.inventory){b.public_packages=b.public_packages.split(',').map(v=>v.trim()).filter(Boolean);b.enabled=b.enabled==='true';}if(form.dataset.stop){b.return_delete_ref=null;b.delete_after=null;}if(form.dataset.notification)b.enabled=b.enabled==='true';if(form.dataset.support){for(const k of ['case_epoch','local_consent_epoch','service_revision'])if(k in b)b[k]=Number(b[k]);for(const k of ['enabled','customer_confirmed','causal_evidence_supported'])if(k in b)b[k]=b[k]==='true';for(const k of ['diagnostic_ids','permissions'])if(k in b)b[k]=b[k].split(',').filter(Boolean);}if(form.dataset.provision){if('expected_generation'in b)b.expected_generation=Number(b.expected_generation);for(const k of ['device_id','expected_provision_id'])if(b[k]==='')b[k]=null;const selected=form.querySelector('[data-provision-enrollment]');if(selected)b.device_id=selected.selectedOptions[0]?.dataset.device||null;}if(form.dataset.diagnostics){for(const k of ['expires_at','case_epoch','local_consent_epoch','artifact_size'])if(k in b)b[k]=Number(b[k]);}if(form.dataset.support&&'content'in b){b.content=form.dataset.transferSummary?JSON.stringify({schema_version:'sdc.support.review-summary.v1',case_id:b.case_id,findings:[],recommendations:[b.recommendation]}):null;delete b.recommendation;}if(form.dataset.configuration==='propose'&&!configRequests.has(form)){const from=Number(b.from),to=Number(b.to),minutes=Number(b.duration_minutes);if(![30,60].includes(from)||![30,60].includes(to)||from===to||!Number.isInteger(minutes)||minutes<1||minutes>30){output.textContent='変更前後は30秒と60秒、期間は1〜30分の整数で指定してください。';return;}b.changes=[{key:'poll_interval_seconds',from,to}];b.duration_ms=minutes*60000;delete b.from;delete b.to;delete b.duration_minutes;}b.csrf=document.querySelector('meta[name="csrf"]').content;if(form.dataset.configuration){configState=configRequests.get(form);if(!configState){configState={raw:JSON.stringify(b),attempts:0,stopped:false,deadline:Number(form.dataset.configExpiresAt??Infinity)};configRequests.set(form,configState);}if(configState.stopped||configState.attempts>=4||Date.now()>=configState.deadline){configState.stopped=true;output.textContent='この要求の再送は停止しています。案件を再表示して保存済みの状態を照合してください。';return;}configState.attempts++;for(const field of form.querySelectorAll('input,select'))field.disabled=true;}const r=await fetch(form.dataset.api,{method:'POST',headers:{'Content-Type':'application/json'},body:configState?.raw??JSON.stringify(b),redirect:'error',credentials:'same-origin'});const data=await r.json();if(!r.ok){if(configState&&[400,401,403,409,413,415].includes(r.status))configState.stopped=true;output.textContent='保存できませんでした。'+data.code+'。現在の状態を再確認してください。';return;}if(configState){if(data.schema_version!=='sdc.support.config-'+form.dataset.configuration+'-response.v1'||!data.operation||!Number.isSafeInteger(data.operation.state_revision))throw new Error();configState.stopped=true;output.textContent={propose:'変更案を保存しました。案件を再表示し、前後の値・基準世代・絶対期限を確認して個別に承認してください。適用成功ではありません。',approve:'中央の個別承認を保存しました。Macでの別の変更同意が必要です。適用・復帰の完了は未確認です。',revoke:'新しい実行許可を停止しました。開始済み処理の即時停止・復帰完了を意味しません。案件を再表示して照合してください。'}[form.dataset.configuration];return;}if(form.dataset.transferArtifact){output.textContent=JSON.stringify(data,null,2);return;}if(form.dataset.diagnostics){output.textContent=data.deletion?'削除の記録: '+data.deletion.deletion_id+'。このIDの再送では、その後の受信分を削除しません。':data.consent?'同意世代: '+data.consent.consent_epoch+'。状態: '+(data.consent.active?'有効':'停止・期限切れ')+'。Mac側の別の同意も必要です。':data.approval?'資料ID: '+data.approval.artifact_id+'。個別承認を記録しました。受信・適用の完了は意味しません。':'状態を照合しました。';return;}if(form.dataset.provision){const box=document.getElementById('provision-bundle'),link=document.getElementById('provision-download');if(box&&link){if(link.dataset.blob)URL.revokeObjectURL(link.dataset.blob);box.value=data.bundle?JSON.stringify(data.bundle):'';box.hidden=!data.bundle;link.hidden=!data.bundle;if(data.bundle){link.href=URL.createObjectURL(new Blob([box.value],{type:'application/json'}));link.dataset.blob=link.href;}}output.textContent=data.bundle?'対象とSHA-256を現地担当者と照合してください。 '+(data.bundle_hash||data.status.bundle_hash):'現在の状態: '+(data.status?.state||'取消済み')+'。送信済み資料の回収や端末への適用完了は意味しません。';return;}output.textContent=data.token?'登録コード（15分・1回限り）。Macの '+(form.dataset.api.startsWith('/tenants/')?'mcs connect --customer':'mcs connect')+' へ入力してください。 '+data.token:data.code==='stop_recorded'?'停止を受け付けました。受付ID: '+data.stop_id+'。接続と資格情報は停止済みです。専用制限の解除確認・データ削除は別に追跡します。':'保存しました。再表示して現在の状態を確認してください。';form.reset();}catch{output.textContent=configState?'結果が不明です。再送する場合はこの同じ画面のボタンで、保存した同じID・内容だけを最大3回まで送ります。別の案を作る前に案件の履歴を照合してください。':'結果が不明です。再送の前に一覧と監査を確認してください。';}finally{button.disabled=Boolean(configState&&(configState.stopped||configState.attempts>=4));}});`;
 // ui: {env,active} picks the highlighted nav entry and shows optional entries only when their feature flag is on.
 function page(title,content,csrf,nonce,prefix='',{env={},active='',updatedAt=''}={}) {
-  const flags={support:env.SUPPORT_ENABLED==='true',web:env.WEB_ENABLED==='true'};
+  const flags={support:env.SUPPORT_ENABLED==='true',web:env.WEB_ENABLED==='true',provision:env.PROVISION_ENABLED==='true',rollout:env.MCS_ROLLOUT_ENABLED==='true'&&!prefix};
   return new Response(shell({title,content,csrf,nonce,prefix,active,flags,script,updatedAt}),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`}});
 }
-const form=(api,inputs,label)=>`<form data-api="${api}">${inputs}<button type="submit">${label}</button></form>`;
+const form=(api,inputs,label,danger=false)=>`<form data-api="${api}">${inputs}<button type="submit"${danger?' class="danger"':''}>${label}</button></form>`;
 const hidden=(name,value)=>`<input type="hidden" name="${name}" value="${escapeHTML(value)}">`;
 const diagnosticForm=(prefix,route,inputs,title)=>`<form data-diagnostics="true" data-api="${prefix}/admin/v1/diagnostics/${route}">${inputs}<button type="submit">${title}</button></form>`;
 async function diagnosticsPage(env,s,repo,identity,device,now,prefix='') {
@@ -73,7 +80,18 @@ async function diagnosticsPage(env,s,repo,identity,device,now,prefix='') {
   content+=diagnosticForm(prefix,'events/deletion','<label>照合する削除受付ID <input name="deletion_id" pattern="[0-9a-f-]{36}" required autocomplete="off"></label>','削除の記録だけを照合する');
   content+='<h2>受領・欠落の記録</h2><p>受領は保存の確認です。未取得やpartial・dropを正常へ読み替えません。期限切れ・削除済みの本文は表示しません。最新100バッチ・500イベントまで。</p><div class="scroll"><table><thead><tr><th>バッチID</th><th>本文状態</th><th>部分取得</th><th>欠落</th><th>受領時刻</th></tr></thead><tbody>'+eventView.batches.map(b=>`<tr><td>${escapeHTML(b.batch_id)}</td><td>${escapeHTML(b.content_state)}</td><td>${b.partial?'あり':'なし'}</td><td>${b.dropped_events}</td><td>${escapeHTML(jst(b.accepted_at))}</td></tr>`).join('')+'</tbody></table></div>';
   content+='<h2>固定診断イベント</h2><label for="diagnostic-severity">重大度で絞り込む</label> <select id="diagnostic-severity"><option value="">すべて</option><option value="info">info</option><option value="warning">warning</option><option value="error">error</option><option value="critical">critical</option></select><p>取得済みの最大500件が対象です。絞り込みはこの画面内だけで行います。</p><p id="diagnostic-filter-count" role="status" aria-live="polite">'+eventView.events.length+'件を表示</p><div class="scroll"><table><thead><tr><th>時刻</th><th>component</th><th>stage</th><th>code</th><th>severity</th><th>回数</th></tr></thead><tbody>'+eventView.events.map(e=>`<tr data-diagnostic-severity="${escapeHTML(e.severity)}">${[jst(e.bucket_start),e.component,e.stage,e.code,e.severity,e.count].map(v=>`<td>${escapeHTML(v)}</td>`).join('')}</tr>`).join('')+'</tbody></table></div>';
-  return page('固定診断イベント',content,await csrfToken(env,identity,now),crypto.randomUUID(),prefix,{env,active:'devices'});
+  return page('固定診断イベント',content,await csrfToken(env,identity,now),crypto.randomUUID(),prefix,{env,active:'devices',updatedAt:jst(now)});
+}
+function telemetryContent(device,v,now,back){
+  const latest=v.latest,esc=escapeHTML;
+  let content=`<p><a href="${esc(back)}">端末詳細へ戻る</a></p><p>対象端末: <code>${esc(device)}</code>。Mac側が許可した固定項目だけを収集します。患者情報・秘密・path・ホスト名・シリアル値・MACアドレスは対象外です。観測時刻はMac側の報告、受信時刻はサーバー時刻で別の証拠です。本文は受信から最長7日・端末ごと最新200件まで保持します。</p>`;
+  content+=latest?`<p>最新レポート: 観測 ${esc(jst(latest.observed_at))} / 受信 ${esc(jst(latest.received_at))} / sequence ${esc(latest.sequence)}</p><h2>最新の内容</h2>`:'<p>テレメトリは未受信です。送信が無効か、Mac側の送信設定が未反映の可能性があります。未受信を正常とは表示しません。</p>';
+  const s=latest?.sections??{};
+  if(s.hardware){const h=s.hardware;content+=`<h3>ハードウェア</h3><dl>${[['chip','CPU'],['model','機種'],['memory_bytes','メモリ（bytes）'],['os_name','OS'],['os_version','OSバージョン'],['disk_total_bytes','ディスク総量（bytes）'],['disk_free_bytes','ディスク空き（bytes）']].filter(([k])=>h[k]!==undefined).map(([k,l])=>`<dt>${l}</dt><dd>${esc(h[k])}</dd>`).join('')}</dl>`;}
+  if(s.operations){const o=s.operations;content+=`<h3>稼働状態</h3><dl>${o.uptime_seconds!==undefined?`<dt>稼働秒数</dt><dd>${esc(o.uptime_seconds)}</dd>`:''}${o.boot_id?`<dt>起動ID</dt><dd><code>${esc(o.boot_id)}</code></dd>`:''}</dl>${o.services?.length?`<div class="scroll"><table><tr><th>サービス</th><th>状態</th></tr>${o.services.map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(v.state)}</td></tr>`).join('')}</table></div>`:''}`;}
+  if(s.logs){const l=s.logs;content+=`<h3>ログ（直近${esc(l.window_seconds)}秒の窓 / 欠落${esc(l.dropped??0)}件）</h3>${l.entries.length?`<div class="scroll"><table><tr><th>時刻</th><th>重大度</th><th>送信元</th><th>内容</th></tr>${l.entries.map(e=>`<tr><td>${esc(jst(e.at))}</td><td>${esc(e.level)}</td><td>${esc(e.source)}</td><td>${esc(e.message??'—')}</td></tr>`).join('')}</table></div>`:'<p>この窓のログ項目はありません。</p>'}`;}
+  content+=`<h2>受信履歴（最新20件）</h2>${v.reports.length?`<div class="scroll"><table><tr><th>レポートID</th><th>sequence</th><th>観測</th><th>受信</th><th>項目</th></tr>${v.reports.map(r=>`<tr><td><code>${esc(r.report_id.slice(0,8))}</code></td><td>${esc(r.sequence)}</td><td>${esc(jst(r.observed_at))}</td><td>${esc(jst(r.received_at))}</td><td>${esc(Object.keys(r.sections).join(', ')||'なし')}</td></tr>`).join('')}</table></div>`:'<p>履歴はありません。</p>'}`;
+  return content;
 }
 async function caseDiagnosticContent(env,s,repo,identity,c,consent,admin,prefix) {
   const view=await readCaseArtifacts({case_id:c.case_id,device_id:c.device_id},env,s,repo,identity);
@@ -189,7 +207,7 @@ async function provisioningPage(env,s,repo,identity,now,prefix='') {
     content+='</article>';
   }
   content+='<h2>照合して保存する公開資料</h2><p>下の資料と画面に表示されるSHA-256を同じ導入作業で照合してください。導入期限切れ・失効・世代の不一致は新しい個別発行で対応し、旧資料を編集して使い回しません。</p><textarea id="provision-bundle" aria-label="発行した公開設定JSON" readonly rows="12" class="provision-bundle" hidden></textarea><a id="provision-download" download="sdc-provision.json" hidden>照合した公開設定を保存する</a>';
-  return page('初回設定の個別配布',content,csrf,nonce,prefix,{env,active:'provisioning'});
+  return page('初回設定の個別配布',content,csrf,nonce,prefix,{env,active:'provisioning',updatedAt:jst(now)});
 }
 async function webObservationPage(env,s,identity,clock,prefix='') {
   const {asset,observations}=await readConsoleWebObservations(env,s,identity,clock);
@@ -202,7 +220,7 @@ async function webObservationPage(env,s,identity,clock,prefix='') {
   return page('Web認証・権限の観測',`<p><a href="${prefix}/web/observations">最新の状態に更新</a></p><p>現在の閲覧許可と保持期限を満たす最新100件までを表示します。監視対象は登録済みの1資産です。</p>
 <dl><dt>顧客 / 接続先 / 環境</dt><dd>${escapeHTML(s.tenant)} / ${escapeHTML(s.installation)} / ${escapeHTML(s.environment)}</dd><dt>アプリ / 認証境界</dt><dd>${escapeHTML(asset.app_id)} / ${escapeHTML(asset.boundary_id)}</dd><dt>登録ホスト</dt><dd>${escapeHTML(asset.host)}</dd><dt>資産ID</dt><dd><code>${escapeHTML(asset.asset_id)}</code></dd></dl>
 <p>アプリの所属・操作権限による拒否と、Access側の認証観測は別の段階です。Accessの認証許可は、アプリでの操作許可を意味しません。</p><p>取得範囲（coverage）は送信元の申告です。unknownは不明、sampledは一部、completeも中央が全件取得を証明したものではありません。観測時刻は送信元、受信時刻は中央の時刻を日本時間（JST）で示します。</p>
-${rows?`<p>表は横にスクロールできます。キーボードでは表にフォーカスして左右の矢印キーを使います。</p><div class="scroll" role="region" aria-label="Web観測一覧" tabindex="0"><table class="web-observations"><caption>現在閲覧できる観測 ${observations.length} 件（最新100件まで）</caption><thead><tr><th scope="col">観測元</th><th scope="col">観測結果（固定コード）</th><th scope="col">経路分類</th><th scope="col">取得範囲（coverage）</th><th scope="col">観測時刻（送信元）</th><th scope="col">受信時刻（中央）</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p>表示できる観測はありません。未収集や保持期限などの影響もあり、攻撃ゼロ・全件成功を意味しません。</p>'}`,csrf,nonce,prefix,{env,active:'web'});
+${rows?`<p>表は横にスクロールできます。キーボードでは表にフォーカスして左右の矢印キーを使います。</p><div class="scroll" role="region" aria-label="Web観測一覧" tabindex="0"><table class="web-observations"><caption>現在閲覧できる観測 ${observations.length} 件（最新100件まで）</caption><thead><tr><th scope="col">観測元</th><th scope="col">観測結果（固定コード）</th><th scope="col">経路分類</th><th scope="col">取得範囲（coverage）</th><th scope="col">観測時刻（送信元）</th><th scope="col">受信時刻（中央）</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p>表示できる観測はありません。未収集や保持期限などの影響もあり、攻撃ゼロ・全件成功を意味しません。</p>'}`,csrf,nonce,prefix,{env,active:'web',updatedAt:jst(clock())});
 }
 async function supportPage(env,s,repo,identity,path,now,prefix='') {
   if(env.SUPPORT_ENABLED!=='true')throw new HttpError(403,'SCOPE_DENIED');
@@ -225,7 +243,7 @@ async function supportPage(env,s,repo,identity,path,now,prefix='') {
     for(const d of devices){try{await lookupMembership(repo.db,s,identity,env,{permission:'support.operate',device:d.device_id});operable.push(d);}catch(error){if(error.status!==403)throw error;}}
     if(operable.length)content+='<h2>案件を開く</h2>'+makeForm('cases/open',hidden('case_id',crypto.randomUUID())+hidden('product','hermes-mcs')+`<label>対象端末 <select name="device_id">${operable.map(d=>`<option value="${d.device_id}">${escapeHTML(d.alias)}</option>`).join('')}</select></label><label>目的 <select name="purpose_code">${PURPOSE_CODES.map(code=>`<option>${code}</option>`).join('')}</select></label>`,'案件を開く');
     if(operable.length&&await isAdmin(operable[0].device_id))content+='<h2>案件の担当者を指定</h2><p>依頼者から受け取った案件IDと世代を確認してください。自分の担当者参照: <code>'+await actorRef(identity)+'</code></p>'+makeForm('cases/assign',hidden('assignment_id',crypto.randomUUID())+'<label>案件ID <input name="case_id" required></label><label>案件世代 <input name="case_epoch" type="number" min="1" required></label><label>担当者参照 <input name="assignee_ref" required></label><label>権限 <select name="permissions"><option value="case.read">閲覧</option><option value="case.read,case.operate">閲覧と診断要求</option></select></label>'+hidden('enabled','true'),'担当を許可する');
-    return page('サポート案件',content,csrf,nonce,prefix,{env,active:'support'});
+    return page('サポート案件',content,csrf,nonce,prefix,{env,active:'support',updatedAt:jst(now)});
   }
   const request={case_id:match[1],device_id:match[2]},detail=(await readCase(request,env,s,repo,identity)).data;
   const operationView=(await readOperations(request,env,s,repo,identity)).data,operations=operationView.operations,c=detail.case;
@@ -261,7 +279,7 @@ async function supportPage(env,s,repo,identity,path,now,prefix='') {
   }
   content+='<h2>送受信と案件の履歴</h2><ul>'+history.map(h=>'<li>'+escapeHTML(jst(h.created_at))+' '+escapeHTML(h.kind)+'</li>').join('')+'</ul>';
   if(c.state==='open'&&(admin||operate))content+='<h2>案件の終了</h2><p>新しい収集を止めます。開始済み処理の結果不明は、そのまま照合を続けます。</p>'+makeForm('cases/close',base+hidden('close_id',crypto.randomUUID())+hidden('state','closed')+(admin?'<label>顧客確認 <select name="customer_confirmed"><option value="false">未確認</option><option value="true">確認済み</option></select></label>':hidden('customer_confirmed','false')),'案件を終了する');
-  return page('サポート案件の詳細',content,csrf,nonce,prefix,{env,active:'support'});
+  return page('サポート案件の詳細',content,csrf,nonce,prefix,{env,active:'support',updatedAt:jst(now)});
 }
 async function adminMutation(path,b,env,s,repo,admin,id,now) {
   if(path==='/admin/v1/notifications/policy')return setNotificationPolicy(b,env,s,repo,admin,id,now);
@@ -351,6 +369,11 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
     try{return await lookupMembership(env.FLEET_DB,s,identity,env,{permission,device})==='tenant_admin';}
     catch(error){if(error?.status===403)return false;throw error;}
   };
+  // Mirrors the route's own role() check so a link is shown exactly when the target page would authorize the read.
+  const canRead=async(permission,device=null)=>{
+    try{await role(permission,device?{device}:{});return true;}
+    catch(error){if(error?.status===403)return false;throw error;}
+  };
   if(request.method==='POST') {
     const {body,raw}=await readJSON(request),csrf=body?.csrf;if(body&&typeof body==='object')delete body.csrf;
     await verifyCSRF(request,env,identity,csrf,now);
@@ -367,6 +390,15 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
       if((relative.startsWith('/admin/v1/support/restarts/')||relative.startsWith('/admin/v1/support/configurations/')||relative.startsWith('/admin/v1/support/releases/'))&&raw[0]===239&&raw[1]===187&&raw[2]===191)throw new HttpError(400,'INVALID_JSON');
       const result=await supportAdminMutation(relative,body,env,s,repo,identity,id,now,{requestHash:await digest(raw),request});
       return result instanceof Response?result:response(result.status,result.data,id);
+    }
+    if(relative.startsWith('/admin/v3/mcs/')) {
+      if(raw[0]===239&&raw[1]===187&&raw[2]===191)throw new HttpError(400,'INVALID_JSON');
+      const membership=await role('fleet.manage').catch(error=>{if(error?.status===403)return null;throw error;});
+      if(!['tenant_admin','operator_owner'].includes(membership))throw new HttpError(403,'SCOPE_DENIED');
+      // global rollout policyはself operator_owner専用。grantの最終判定はcommit guardが担う。
+      if(relative.startsWith('/admin/v3/mcs/policies/')&&(s.tenant!=='self'||membership!=='operator_owner'))throw new HttpError(403,'SCOPE_DENIED');
+      const result=await autoAdminMutation(relative,body,env,s,repo,identity,id,now);
+      return contractResponse(result.status,result.data);
     }
     if(relative==='/admin/v1/tenant/stop') {
       const result=await requestTenantStop(body,env,s,repo,identity,id,now);
@@ -390,7 +422,7 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
     return response(result.status,result.data,id);
   }
   if(relative==='/support'||relative.startsWith('/support/'))return await supportPage(env,s,repo,identity,relative,now,prefix);
-  const match=/^\/devices\/([0-9a-f-]{36})(?:\/(inventory|export))?$/.exec(relative),device=match?.[1]??null;
+  const match=/^\/devices\/([0-9a-f-]{36})(?:\/(inventory|export|telemetry))?$/.exec(relative),device=match?.[1]??null;
   if(device&&!uuid(device))throw new HttpError(403,'SCOPE_DENIED');
   if(!['/','/devices','/audit','/enrollments','/export'].includes(relative)&&!match)throw new HttpError(400,'UNKNOWN_ROUTE');
   const permission=relative==='/audit'?'audit.read':relative==='/export'||match?.[2]==='export'?'export.read':match?.[2]==='inventory'?'inventory.read':'fleet.read';
@@ -401,7 +433,7 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
   if(device&&!devices.length)throw new HttpError(403,'SCOPE_DENIED');
   identity.guard=device?readGuard:guard(permission,{...(devices[0]?{device:devices[0].device_id}:{})});
   await repo.commit(s.tenant,id,now,'read','1=1',[],[],{admin:identity,audit:{action:'CONSOLE_VIEWED',resource:device??prefix+relative}});
-  const csrf=await csrfToken(env,identity,now),nonce=crypto.randomUUID(),render=(title,content,active)=>page(title,content,csrf,nonce,prefix,{env,active});
+  const csrf=await csrfToken(env,identity,now),nonce=crypto.randomUUID(),render=(title,content,active)=>page(title,content,csrf,nonce,prefix,{env,active,updatedAt:jst(now)});
   if(relative==='/export'||match?.[2]==='export') {
     const data=[];
     for(const row of devices) {
@@ -411,7 +443,16 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
     return new Response(JSON.stringify({schema_version:'sdc.customer.export.v1',scope:s,devices:data,devices_truncated:devices.length===100}),{headers:{'content-type':'application/json;charset=utf-8','content-disposition':'attachment; filename="csdc-export.json"','cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; frame-ancestors 'none'"}});
   }
   if(relative==='/'||relative==='/devices') {
-    let content=`<p>この画面は現在の担当grantが許可する対象だけを表示します。環境: ${escapeHTML(s.environment)}。表示中の端末: ${devices.length} 台。通信と稼働状態は別の証拠です。</p>${env.SUPPORT_ENABLED==='true'?`<p><a href="${prefix}/support">サポート案件</a></p>`:''}${env.WEB_ENABLED==='true'?`<p><a href="${prefix}/web/observations">Web認証・権限の観測</a></p>`:''}${scopedTable(devices,now,prefix)}`;
+    let todo=[];
+    if(relative==='/') {
+      todo=devices.map(row=>deviceView(row,now)).filter(needsAttention).map(v=>{const r=attentionReasons(v);return {tone:v.communication==='offline'||v.process==='stopped'?'critical':'warning',status:r[0],title:v.alias,detail:r.slice(1).join(' / '),href:`${prefix}/devices/${v.device_id}`,action:'端末詳細を確認'};});
+      const deviceRead=guard('fleet.read',{resourceAlias:'d'}),installRead=guard('fleet.read');
+      const pending=await repo.rows(s.tenant,`SELECT e.alias FROM enrollments e WHERE e.tenant_id=? AND e.installation_id=? AND e.environment=? AND e.state IN ('issued','claimed','admin_approved')
+        AND ((e.device_id IS NULL AND (${installRead.sql})) OR EXISTS(SELECT 1 FROM devices d WHERE d.tenant_id=e.tenant_id AND d.device_id=e.device_id AND (${deviceRead.sql}))) ORDER BY e.issued_at DESC LIMIT 20`,[s.installation,s.environment,...installRead.args,...deviceRead.args]);
+      if(pending.length)todo.push({tone:'warning',status:'承認待ち',title:`端末登録 ${pending.length}件`,detail:'発行した登録コードのMac claimと管理者承認の照合が必要です。',href:`${prefix}/enrollments`,action:'登録画面を開く'});
+    }
+    const exportLink=await canRead('export.read')?`<p><a href="${prefix}/export">閲覧を許可された端末の構成・脆弱性データをJSONで取得</a></p>`:'';
+    let content=`<p>この画面は現在の担当grantが許可する対象だけを表示します。環境: ${escapeHTML(s.environment)}。表示中の端末: ${devices.length} 台。通信と稼働状態は別の証拠です。</p>${env.SUPPORT_ENABLED==='true'?`<p><a href="${prefix}/support">サポート案件</a></p>`:''}${env.WEB_ENABLED==='true'?`<p><a href="${prefix}/web/observations">Web認証・権限の観測</a></p>`:''}${exportLink}${relative==='/'?panel('要確認',attentionList(todo),{id:'attention'}):''}${scopedTable(devices,now,prefix)}`;
     if(relative==='/'&&await canManage('lifecycle.manage'))content+=`<h2>接続契約の停止</h2><p>同意撤回・契約終了で、この顧客の新しい通信と操作を停止します。専用制限の解除を確認するまで資格情報の破棄を完了扱いにしません。資料の返却・削除条件は契約で別に確定します。</p><form data-api="${prefix}/admin/v1/tenant/stop" data-stop="true">${hidden('stop_id',crypto.randomUUID())}<label>顧客IDを入力して確認 <input name="confirm_tenant" required autocomplete="off"></label><label>理由 <select name="reason_code"><option value="CONSENT_WITHDRAWN">同意の撤回</option><option value="SERVICE_TERMINATED">契約の終了</option></select></label><button type="submit">この顧客の接続を停止する</button></form>`;
     return render(relative==='/'?'接続先の概要':'端末一覧',content,relative==='/'?'overview':'devices');
   }
@@ -432,7 +473,8 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
       content+=`<article><h2>${escapeHTML(row.alias)}</h2><p>${escapeHTML(label(row.state))} / <code>${escapeHTML(row.enrollment_id)}</code></p>`;
       if(row.fingerprint&&row.device_id&&await canManage('fleet.manage',row.device_id))content+=`<p>Macの対象・環境・送信範囲とfingerprintを照合してください。<code>${escapeHTML(row.fingerprint.slice(0,16))}</code></p>`+
         form(prefix+'/admin/v1/enrollments/approve',hidden('enrollment_id',row.enrollment_id)+'<label>fingerprint <input name="fingerprint" pattern="[0-9a-f]{16}" minlength="16" maxlength="16" required autocomplete="off"></label>','一致を確認して承認する')+
-        form(prefix+'/admin/v1/enrollments/reject',hidden('enrollment_id',row.enrollment_id),'この登録を拒否する');
+        `<p class="meta">拒否すると紐付く端末 <code>${escapeHTML(row.device_id)}</code> の登録と全credentialを失効します。</p>`+
+        form(prefix+'/admin/v1/enrollments/reject',hidden('enrollment_id',row.enrollment_id),'この登録を拒否する',true);
       content+='</article>';
     }
     return render('端末登録',content,'enrollments');
@@ -446,8 +488,12 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
     if(await canManage('inventory.manage',device))content+=`<h2>公開パッケージの取得許可</h2><p>公開されていると確認した名前だけを指定してください。Mac側の同意も必要です。</p><form data-api="${prefix}/admin/v1/inventory/policy" data-inventory="true">${hidden('device_id',device)}${hidden('consent_revision',INVENTORY_CONSENT)}<label>公開PyPIパッケージ名（半角カンマ区切り） <input name="public_packages" required value="${escapeHTML(policy?JSON.parse(policy.public_packages).join(','):'')}"></label><label>取得許可 <select name="enabled"><option value="false"${!policy?.enabled?' selected':''}>停止</option><option value="true"${policy?.enabled?' selected':''}>許可</option></select></label><button type="submit">取得範囲を確認して保存</button></form>`;
     return render('構成と脆弱性',content,'devices');
   }
+  if(match?.[2]==='telemetry') {
+    const v=await telemetryView(s,readRepo,device);
+    return render('端末テレメトリ',telemetryContent(device,v,now,prefix+'/devices/'+device),'devices');
+  }
   const view=deviceView(devices[0],now);
-  let content=`<dl>${DEVICE_FIELDS.map(([key,title])=>`<dt>${escapeHTML(title)}</dt><dd>${escapeHTML(show(key,view[key]))}</dd>`).join('')}</dl><p><a href="${prefix}/devices/${escapeHTML(device)}/inventory">構成と脆弱性を見る</a></p>${env.DIAGNOSTICS_ENABLED==='true'?`<p><a href="${prefix}/devices/${escapeHTML(device)}/diagnostics">固定診断イベントを見る</a></p>`:''}`;
+  let content=`<dl>${DEVICE_FIELDS.map(([key,title])=>`<dt>${escapeHTML(title)}</dt><dd>${escapeHTML(show(key,view[key]))}</dd>`).join('')}</dl><p><a href="${prefix}/devices/${escapeHTML(device)}/inventory">構成と脆弱性を見る</a></p>${env.DIAGNOSTICS_ENABLED==='true'?`<p><a href="${prefix}/devices/${escapeHTML(device)}/diagnostics">固定診断イベントを見る</a></p>`:''}${env.TELEMETRY_ENABLED==='true'?`<p><a href="${prefix}/devices/${escapeHTML(device)}/telemetry">端末テレメトリを見る</a></p>`:''}${await canRead('export.read',device)?`<p><a href="${prefix}/devices/${escapeHTML(device)}/export">この端末の閲覧可能な構成・脆弱性データをJSONで取得</a></p>`:''}`;
   const notificationPolicy=await readRepo.one(s.tenant,'SELECT target_id,enabled FROM notification_policies WHERE tenant_id=? AND device_id=?',[device]);
   const notices=await readRepo.rows(s.tenant,`SELECT n.notice_id,n.state,n.last_code,n.created_at,n.updated_at,t.alternate_ref FROM notification_outbox n
     JOIN notification_targets t ON t.tenant_id=n.tenant_id AND t.target_id=n.target_id WHERE n.tenant_id=? AND n.device_id=? ORDER BY n.created_at DESC,n.notice_id LIMIT 20`,[device]);
@@ -459,8 +505,68 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
     if(targets.length)content+=`<form data-api="${prefix}/admin/v1/notifications/policy" data-notification="true">${hidden('device_id',device)}${hidden('consent_revision',NOTIFICATION_CONSENT)}<label>合意済み通知先 <select name="target_id">${targets.map(target=>`<option value="${escapeHTML(target.target_id)}"${notificationPolicy?.target_id===target.target_id?' selected':''}>${escapeHTML(target.target_id)}</option>`).join('')}</select></label><label>通知 <select name="enabled"><option value="false"${!notificationPolicy?.enabled?' selected':''}>停止</option><option value="true"${notificationPolicy?.enabled?' selected':''}>許可</option></select></label><button type="submit">この端末の通知許可を保存する</button></form>`;
     else content+='<p>合意済みの通知先は未登録です。管理者が通知先と代替連絡を確認してから登録してください。</p>';
   }
-  if(await canManage('fleet.manage',device))content+=`<p>停止後は新規登録が必要です。業務データは削除しません。</p>`+['suspend','revoke'].map(action=>form(prefix+'/admin/v1/devices/'+action,hidden('device_id',device)+'<label>対象IDを入力して確認 <input name="confirm_device_id" required autocomplete="off"></label>',action==='revoke'?'この端末を失効する':'この端末を停止する')).join('');
+  if(await canManage('fleet.manage',device))content+=`<p>停止後は新規登録が必要です。業務データは削除しません。</p>`+['suspend','revoke'].map(action=>form(prefix+'/admin/v1/devices/'+action,hidden('device_id',device)+'<label>対象IDを入力して確認 <input name="confirm_device_id" required autocomplete="off"></label>',action==='revoke'?'この端末を失効する':'この端末を停止する',action==='revoke')).join('');
   return render('端末詳細',content,'devices');
+}
+// R5/C7: 自動更新rolloutのConsole面。readはautoAdminMutation経由でAPIと同一の
+// realm/権限検査を通し、mutationはdata-rolloutフォームがscript側でpreview→actionの
+// 2段呼出しを行う。exclude_unstartedはassignment指定が必要なため本画面では出さない。
+const ROLLOUT_STAGES=['self','pilot','pct10','pct50','general'];
+const ROLLOUT_REASONS={activate_self:'STAGE_ACCEPTED',advance:'STAGE_ACCEPTED',pause:'OPERATOR_PAUSE',resume:'CAUSE_RESOLVED',cancel:'ROLLOUT_CANCELLED'};
+const rolloutNonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+async function rolloutPage(env,s,repo,identity,id,now,csrf,nonce) {
+  const call=(route,body)=>autoAdminMutation(route,body,env,s,repo,identity,id,now).then(r=>r.data);
+  const read=async rolloutId=>call('/admin/v3/mcs/rollouts/read',{schema_version:'mcs.rollout-read-request.v3',
+    request_id:crypto.randomUUID(),request_nonce:rolloutNonce(),rollout_id:rolloutId,cursor:null,limit:50});
+  const auto=new AutoRepository(env.FLEET_DB,repo.now,{tenant:s.tenant,globalLimits:true});
+  const rows=async(q,args=[])=>{const r=await auto.db.prepare(q).bind(...args).all();return r.results??r??[];};
+  if(id===null){
+    const data=await read(null);
+    const items=data.items??[];
+    const body=items.length?`<div class="scroll"><table><thead><tr><th>rollout</th><th>stage</th><th>status</th><th>tenant</th><th>verified</th><th>unknown</th><th>revision</th><th>pause理由</th></tr></thead><tbody>${items.map(v=>`<tr><td><a href="/rollouts/${escapeHTML(v.rollout_id)}"><code>${escapeHTML(v.rollout_id.slice(0,8))}</code></a></td><td>${escapeHTML(v.stage)}</td><td>${pill(v.status==='active'?'good':v.status==='paused'?'warning':v.status==='cancelled'||v.status==='completed'?'neutral':'info',v.status)}</td><td>${escapeHTML(v.counters?.customer_total??0)}</td><td>${escapeHTML(v.counters?.verified??0)}</td><td>${escapeHTML(v.counters?.unknown??0)}</td><td>${escapeHTML(v.revision)}</td><td>${escapeHTML(v.pause_reason??'—')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">rolloutはまだありません。</p>';
+    return page('自動更新rollout',`<p class="meta">表示時刻は日本時間（JST）です。${escapeHTML(jst(now))} 時点の中央記録です。端末での適用完了を意味しません。</p>${panel('rollout一覧',body,{id:'rollouts'})}`,csrf,nonce,'',{env,active:'rollouts',updatedAt:jst(now)});
+  }
+  if(!uuid(id))throw new HttpError(400,'INVALID_FIELDS');
+  const data=await read(id);
+  const v=(data.items??[])[0];
+  if(!v)return page('自動更新rollout','<p class="empty">対象のrolloutが見つかりません。</p>',csrf,nonce,'',{env,active:'rollouts',updatedAt:jst(now)});
+  const row=await auto.db.prepare('SELECT * FROM mcs_rollouts WHERE rollout_id=?').bind(id).first();
+  let evaluation=null,policyError=null;
+  try{const {policy}=await activePolicy(auto,row,now);evaluation=await stageEvaluation(auto,row,policy,now);}
+  catch(e){if(e instanceof HttpError)policyError=e.code;else throw e;}
+  const waves=await rows('SELECT stage,wave_index,state,revision,soak_until FROM mcs_rollout_waves WHERE rollout_id=? ORDER BY CASE stage WHEN \'self\' THEN 0 WHEN \'pilot\' THEN 1 WHEN \'pct10\' THEN 2 WHEN \'pct50\' THEN 3 ELSE 4 END,wave_index',[id]);
+  const assigns=await rows(`SELECT assigned_stage,status,COUNT(*) AS c FROM mcs_rollout_assignments WHERE rollout_id=? GROUP BY assigned_stage,status ORDER BY assigned_stage,status`,[id]);
+  const unresolved=await auto.db.prepare(`SELECT phase,COUNT(*) AS c FROM mcs_auto_operations WHERE rollout_id=? AND phase IN ('signing_reserved','grant_issued','started','reported','unknown') GROUP BY phase`).bind(id).all();
+  const c=v.counters??{};
+  const kpis=kpiRow([
+    {label:'stage / status',value:`${v.stage} / ${v.status}`,hint:`revision ${v.revision}`,tone:v.status==='active'?'good':v.status==='paused'?'warning':'neutral'},
+    {label:'tenant',value:c.customer_total??0,unit:'件',tone:'info'},
+    {label:'verified',value:c.verified??0,unit:'件',tone:c.verified?'good':'neutral'},
+    {label:'unknown',value:c.unknown??0,unit:'件',tone:c.unknown?'critical':'good'},
+    {label:'health healthy',value:c.healthy??0,unit:'件',tone:'info'},
+  ]);
+  const stageIdx=ROLLOUT_STAGES.indexOf(row.current_stage),nextStage=stageIdx>=0?ROLLOUT_STAGES[stageIdx+1]??null:null;
+  const pilotEx=await pilotMinimumException(auto,id,nextStage);
+  const pilotExText=pilotEx?`pilot ${pilotEx.pilot}件が10%下限 ${pilotEx.floor}件を超過（customer tenant ${pilotEx.tenants}件）。pct10の累積対象はpilot集合のみで新規non-pilot追加は0件です。10%厳守ではありません。`:null;
+  const act=(action,label,opts={})=>`<form data-api="/admin/v3/mcs/rollouts/${action==='exclude_unstarted'?'exclude-unstarted':action}" data-rollout="${action}" data-rollout-id="${escapeHTML(id)}" data-rev="${v.revision}" data-hrev="${v.health_revision}" data-epoch="${v.authorization_epoch}" data-reason="${ROLLOUT_REASONS[action]??'STAGE_ACCEPTED'}"${opts.stage?` data-stage="${opts.stage}"`:''}${opts.assignments?` data-assignments="${escapeHTML(opts.assignments)}"`:''}>${opts.extra??''}<button type="submit"${opts.danger?' class="danger"':''}>${label}</button></form>`;
+  const actions=[];
+  if(v.status==='draft')actions.push(act('activate_self','self stageを有効化'));
+  if(v.status==='active'||v.status==='awaiting_approval'){
+    if(nextStage)actions.push(act('advance',`次stage（${nextStage}）へ進める`,{stage:nextStage,
+      extra:pilotExText?`<label class="meta"><input type="checkbox" required> pilot_minimum_exceptionを確認しました — ${escapeHTML(pilotExText)}</label>`:undefined}));
+    actions.push(act('pause','一時停止する'),act('cancel','中止する',{danger:true}));
+  }
+  if(v.status==='paused')actions.push(act('resume','再開する（原因解消が前提）'),act('cancel','中止する',{danger:true}));
+  const blockers=evaluation?(evaluation.blockers.length?`<ul>${evaluation.blockers.map(b=>`<li><code>${escapeHTML(b)}</code></li>`).join('')}</ul>`:'<p>阻害要因はありません。</p>'):`<p class="warning">評価不可: ${escapeHTML(policyError??'unknown')}</p>`;
+  const waveRows=waves.length?`<div class="scroll"><table><thead><tr><th>stage</th><th>wave</th><th>state</th><th>revision</th><th>soak_until</th></tr></thead><tbody>${waves.map(w=>`<tr><td>${escapeHTML(w.stage)}</td><td>${escapeHTML(w.wave_index)}</td><td>${pill(w.state==='active'?'good':w.state==='completed'?'neutral':w.state==='soaking'?'info':'warning',w.state)}</td><td>${escapeHTML(w.revision)}</td><td>${escapeHTML(w.soak_until?jst(w.soak_until):'—')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">waveはまだありません。</p>';
+  const assignRows=assigns.length?`<div class="scroll"><table><thead><tr><th>stage</th><th>status</th><th>件数</th></tr></thead><tbody>${assigns.map(a=>`<tr><td>${escapeHTML(a.assigned_stage)}</td><td>${escapeHTML(a.status)}</td><td>${escapeHTML(a.c)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">assignmentはまだありません。</p>';
+  const unRows=(unresolved.results??unresolved??[]).length?`<ul>${(unresolved.results??unresolved??[]).map(u=>`<li><code>${escapeHTML(u.phase)}</code>: ${escapeHTML(u.c)}件</li>`).join('')}</ul>`:'<p>未解決operationはありません。</p>';
+  return page('自動更新rollout詳細',`${kpis}
+<div class="grid-2">${panel('状態',facts([['rollout_id',`<code>${escapeHTML(id)}</code>`],['publication',`<code>${escapeHTML(v.publication_id)}</code>`],['stage',v.stage],['status',v.status],['revision',v.revision],['health_revision',v.health_revision],['authorization_epoch',v.authorization_epoch],['cohort_sha256',v.cohort_sha256?`<code>${escapeHTML(v.cohort_sha256.slice(0,16))}…</code>`:'未seal'],['pause理由',v.pause_reason??'—'],['policy_sha256',`<code>${escapeHTML(v.policy_sha256.slice(0,16))}…</code>`]]),{id:'state'})}${panel('昇格評価（blockers）',blockers,{id:'evaluation',description:'ROL06のread-only評価です。preview/actionと同じ判定を使います。'})}</div>
+${pilotExText?panel('pilot_minimum_exception',`<p class="warning">${escapeHTML(pilotExText)}</p>`,{id:'pilot-exception'}):''}
+${panel('操作',actions.length?`${actions.join('')}<p class="meta">実行は確認ダイアログではなく、サーバー側のpreview評価とCASで保護されます。結果不明の場合は再表示して照合してください。</p>`:'<p>この状態で実行できる操作はありません。</p>',{id:'actions'})}
+${panel('wave',waveRows,{id:'waves'})}
+<div class="grid-2">${panel('assignment集計',assignRows,{id:'assignments'})}${panel('未解決operation',unRows,{id:'unresolved'})}</div>`,csrf,nonce,'',{env,active:'rollouts',updatedAt:jst(now)});
 }
 export function createConsole(clock=()=>Date.now(),fetcher=fetch,{observer=null}={}) {
   return {async fetch(request,env) {
@@ -500,6 +606,13 @@ export function createConsole(clock=()=>Date.now(),fetcher=fetch,{observer=null}
           if((path.startsWith('/admin/v1/support/restarts/')||path.startsWith('/admin/v1/support/configurations/')||path.startsWith('/admin/v1/support/releases/'))&&raw[0]===239&&raw[1]===187&&raw[2]===191)throw new HttpError(400,'INVALID_JSON');
           const result=await supportAdminMutation(path,body,env,s,base,identity,id,now,{requestHash:await digest(raw),request});return result instanceof Response?result:response(result.status,result.data,id);
         }
+        if(path.startsWith('/admin/v3/mcs/')) {
+          if(request.headers.has('range')||raw[0]===239&&raw[1]===187&&raw[2]===191)throw new HttpError(400,'INVALID_JSON');
+          // R18: self operator向けv3 admin面。Access/MFA/CSRFは上流で済み、
+          // policyのself+operator_owner+専用grant最終判定はhandlerのcommit guardが担う。
+          const result=await autoAdminMutation(path,body,env,s,repo,identity,id,now);
+          return contractResponse(result.status,result.data);
+        }
         const result=await adminMutation(path,body,env,s,repo,identity,id,now);return response(result.status,result.data,id);
       }
       if(request.method!=='GET')throw new HttpError(400,'UNKNOWN_ROUTE');
@@ -507,7 +620,7 @@ export function createConsole(clock=()=>Date.now(),fetcher=fetch,{observer=null}
       if(diagnosticDevice){if(request.headers.has('range')||!uuid(diagnosticDevice))throw new HttpError(400,'UNKNOWN_ROUTE');return await diagnosticsPage(env,s,base,identity,diagnosticDevice,now);}
       if(path==='/provisioning')return await provisioningPage(env,s,base,identity,now);
       if(path==='/support'||path.startsWith('/support/'))return await supportPage(env,s,base,identity,path,now);
-      if(['/','/devices','/enrollments','/audit'].includes(path)||/^\/devices\/[0-9a-f-]{36}(?:\/inventory)?$/.test(path)) await repo.commit(s.tenant,id,now,'read','1=1',[],[],{admin:identity,audit:{action:'CONSOLE_VIEWED',resource:path==='/audit'?'audit':path==='/enrollments'?'enrollments':path==='/'?'overview':'devices'}});
+      if(['/','/devices','/enrollments','/audit','/rollouts'].includes(path)||/^\/devices\/[0-9a-f-]{36}(?:\/(?:inventory|telemetry))?$/.test(path)||/^\/rollouts\/[0-9a-f-]{36}$/.test(path)) await repo.commit(s.tenant,id,now,'read','1=1',[],[],{admin:identity,audit:{action:'CONSOLE_VIEWED',resource:path==='/audit'?'audit':path==='/enrollments'?'enrollments':path.startsWith('/rollouts')?'rollouts':path==='/'?'overview':'devices'}});
       const csrf=await csrfToken(env,identity,now),nonce=crypto.randomUUID();
       const deviceRows=v=>DEVICE_FIELDS.filter(([k])=>k!=='device_id').map(([k])=>`<td>${k==='alias'?`<a href="/devices/${escapeHTML(v.device_id)}">${escapeHTML(v.alias)}</a>`:STATUS_TONES[k]?pill(STATUS_TONES[k][v[k]]??'neutral',show(k,v[k])):escapeHTML(show(k,v[k]))}</td>`).join('');
       const deviceTable=rows=>rows.length?`<div class="scroll"><table class="device-table"><thead><tr>${DEVICE_FIELDS.filter(([k])=>k!=='device_id').map(([,h])=>`<th>${escapeHTML(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${deviceRows(deviceView(row,now))}</tr>`).join('')}</tbody></table></div>`:'<p>端末はまだ登録されていません。登録画面でコードを発行してください。</p>';
@@ -526,7 +639,7 @@ export function createConsole(clock=()=>Date.now(),fetcher=fetch,{observer=null}
         const points=Array.from({length:14},(_,k)=>{const bucket=new Date(since+k*86400000).toISOString().slice(0,10);return {bucket:bucket.slice(5),count:activity.find(a=>a.bucket===bucket)?.count??0};});
         const views=devices.map(row=>deviceView(row,now));
         const active=views.filter(v=>v.registration==='active');
-        const attention=views.filter(v=>v.registration==='active'&&(v.communication!=='online'||!['normal','online'].includes(v.observation)&&v.observation!=='unknown'||v.clock_status!=='ok'||v.process!=='running'));
+        const attention=views.filter(needsAttention);
         const fresh=k=>active.filter(v=>v.communication===k).length;
         const support=env.SUPPORT_ENABLED==='true',diagnostics=env.DIAGNOSTICS_ENABLED==='true',provisioning=env.PROVISION_ENABLED==='true',transfer=support&&env.SUPPORT_TRANSFER_ENABLED==='true';
         // Optional tables exist only where their migration and flag are both live, so each read follows its flag.
@@ -545,30 +658,42 @@ export function createConsole(clock=()=>Date.now(),fetcher=fetch,{observer=null}
         const unresolved=opKinds.reduce((n,[,c])=>n+sum(c,GROUPS[1][2]),0),inflight=opKinds.reduce((n,[,c])=>n+sum(c,GROUPS[0][2]),0);
         const batches=diagnostics?(await repo.one(s.tenant,'SELECT count(*) AS n FROM diagnostic_batches WHERE tenant_id=? AND installation_id=? AND environment=? AND accepted_at>=?',[s.installation,s.environment,now-604800000]))?.n??0:0;
         const provisions=provisioning?(await repo.one(s.tenant,"SELECT count(*) AS n FROM provision_heads WHERE tenant_id=? AND installation_id=? AND environment=? AND state='active'",[s.installation,s.environment]))?.n??0:0;
-        const reasons=v=>[v.communication!=='online'&&`通信 ${LABELS[v.communication]??v.communication}`,v.process!=='running'&&`プロセス ${LABELS[v.process]??v.process??'未取得'}`,v.clock_status!=='ok'&&`時計 ${LABELS[v.clock_status]??v.clock_status??'未取得'}`,!['normal','online','unknown'].includes(v.observation)&&`観測 ${LABELS[v.observation]??v.observation}`].filter(Boolean);
-        const todo=[...attention.map(v=>{const r=reasons(v);return {tone:v.communication==='offline'||v.process==='stopped'?'critical':'warning',status:r[0],title:v.alias,detail:r.slice(1).join(' / '),href:`/devices/${v.device_id}`,action:'端末詳細を確認'};}),
+        // mcs_rollouts/mcs_auto_operations are global auto-update tables; they exist only where the auto migrations ran, so the read follows the flag and the table check (same pattern as rollout.js health). These tables are not tenant-scoped, so read them through repo.db like rollout.js does.
+        const rolloutReady=env.MCS_ROLLOUT_ENABLED==='true'&&Boolean(await repo.db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='mcs_rollouts'").first());
+        const rolloutStats=rolloutReady?{statuses:(await repo.db.prepare('SELECT status,COUNT(*) AS n FROM mcs_rollouts GROUP BY status').all())?.results??[],
+          unresolved:(await repo.db.prepare("SELECT COUNT(*) AS n FROM mcs_auto_operations WHERE phase IN ('signing_reserved','grant_issued','started','reported','unknown')").first())?.n??0}:null;
+        const rolloutCount=status=>rolloutStats?rolloutStats.statuses.find(r=>r.status===status)?.n??0:0;
+        const todo=[...attention.map(v=>{const r=attentionReasons(v);return {tone:v.communication==='offline'||v.process==='stopped'?'critical':'warning',status:r[0],title:v.alias,detail:r.slice(1).join(' / '),href:`/devices/${v.device_id}`,action:'端末詳細を確認'};}),
           ...pending.map(e=>({tone:'warning',status:'承認待ち',title:e.alias,detail:`登録コード発行 ${jst(e.issued_at)}`,href:'/enrollments',action:'登録画面で照合'})),
           ...(unresolved?[{tone:'critical',status:'結果不明・失敗',title:`支援操作 ${unresolved} 件`,detail:'無条件の再実行はせず、案件の履歴とreceiptを照合してください。',href:'/support',action:'サポート案件を開く'}]:[]),
           ...(!limits?[{tone:'critical',status:'受付停止',title:'受付上限が未設定',detail:'上限を設定するまで端末からの受付は停止しています。'}]:[])];
+        if(rolloutStats){
+          const waiting=rolloutCount('awaiting_approval')+rolloutCount('paused')+rolloutCount('cancelling');
+          if(waiting)todo.push({tone:'warning',status:'段階配信',title:`rollout ${waiting}件が承認待ち・停止・中止処理中`,detail:'stage評価の確認と、再開・中止の判断が必要です。',href:'/rollouts',action:'段階配信を確認'});
+          if(rolloutStats.unresolved)todo.push({tone:'critical',status:'結果不明',title:`更新operation ${rolloutStats.unresolved}件が未解決`,detail:'grant・適用・報告の照合が残っています。無条件の再実行はしません。',href:'/rollouts',action:'段階配信を確認'});
+        }
         const kpis=[{label:'有効な端末',value:active.length,unit:'台',hint:'上限1台',tone:active.length?'good':'neutral',href:'/devices'},{label:'要確認の端末',value:attention.length,unit:'台',tone:attention.length?'warning':'good',href:'/devices'},{label:'登録待ち',value:pending.length,unit:'件',tone:pending.length?'warning':'good',href:'/enrollments'},{label:'本日の受付',value:limits?used('fleet',day):'—',unit:limits?`/ ${limits.fleet_day} 件`:'',hint:`UTC ${day}`,tone:limits?'info':'critical'}];
         if(support)kpis.push({label:'開いている案件',value:cases.open??0,unit:'件',tone:'info',href:'/support'},{label:'支援操作（進行中）',value:inflight,unit:'件',tone:inflight?'warning':'good',href:'/support'},{label:'支援操作（結果不明・失敗）',value:unresolved,unit:'件',tone:unresolved?'critical':'good',href:'/support'});
         if(diagnostics)kpis.push({label:'診断バッチ受領（7日）',value:batches,unit:'件',tone:'info'});
         if(provisioning)kpis.push({label:'有効な初回設定',value:provisions,unit:'件',tone:'info',href:'/provisioning'});
+        if(rolloutStats){const live=rolloutCount('active')+rolloutCount('awaiting_approval');kpis.push({label:'自動更新rollout',value:live,unit:'件',hint:rolloutStats.unresolved?`未解決operation ${rolloutStats.unresolved}件`:'進行中の配信',tone:rolloutStats.unresolved?'warning':'info',href:'/rollouts'});}
         const supportPanels=support?panel('支援操作の状態',`${opKinds.map(([name,c])=>statusBar({key:'ops',title:name,unit:'件',segments:GROUPS.map(([g,t,states])=>({label:g,tone:t,value:sum(c,states)})),empty:`${name}の操作はありません。`})).join('')}`,{id:'support-ops',description:'中央の記録上の状態です。完了は端末での適用・復帰の実証ではありません。'})
           +panel('案件と資料転送',`${statusBar({key:'cases',title:'サポート案件',unit:'件',segments:[['open','開いている','info'],['closed','終了','good'],['expired','期限切れ','neutral'],['canceled','取消','neutral']].map(([k,l,t])=>({label:l,tone:t,value:cases[k]??0})),empty:'案件はありません。'})}${!transfer?'':statusBar({key:'transfers',title:'R4c-1 資料転送',unit:'件',segments:[['受信・検証中','warning',['prepared','receiving','staged','validated','reconciling']],['閲覧可能','good',['available']],['取消・期限切れで閲覧不可','neutral',['closed']],['削除済み','neutral',['deleted']]].map(([l,t,states])=>({label:l,tone:t,value:sum(transfers,states)})),empty:'転送はありません。'})}<p><a href="/support">サポート案件を開く</a></p>`,{id:'support-cases'}):'';
+        const rolloutPanel=rolloutStats?panel('自動更新の段階配信',`${statusBar({key:'rollouts',title:'rolloutの状態',unit:'件',segments:[['draft','下書き','info'],['active','配信中','good'],['awaiting_approval','承認待ち','warning'],['paused','一時停止','warning'],['cancelling','中止処理中','critical'],['cancelled','中止済み','neutral'],['completed','完了','neutral']].map(([k,l,t])=>({label:l,tone:t,value:rolloutCount(k)})),empty:'rolloutはまだありません。'})}${rolloutStats.unresolved?`<p class="warning">未解決の更新operationが ${rolloutStats.unresolved} 件あります。個別の照合が必要です。</p>`:''}<p><a href="/rollouts">段階配信の管理を開く</a></p>`,{id:'rollouts',description:'中央の記録上の状態です。端末での適用完了を意味しません。'}):'';
         return page('概要',`<p class="meta">表示時刻はすべて日本時間（JST）です。最終更新: ${escapeHTML(jst(now))}。通信・観測・プロセスは別々の証拠で、running は安全性の保証ではありません。</p>
 ${kpiRow(kpis)}
 <div class="grid-2">${panel('要確認',attentionList(todo),{id:'attention',description:'人の確認が必要な項目と、次に開く画面です。'})}${panel('通信の鮮度',statusBar({key:'freshness',title:'有効な端末の通信状態',segments:[['online','オンライン（15分以内）','good'],['stale','遅延（15分〜24時間）','warning'],['offline','オフライン（24時間超）','critical'],['never_seen','未接続','neutral']].map(([k,l,t])=>({label:l,tone:t,value:fresh(k)})),empty:'有効な端末はありません。'}),{id:'freshness',description:'最終接続はサーバー時刻です。端末の主張する観測時刻とは別です。'})}</div>
 <div class="grid-2">${panel('受付量と上限',limits?`${meter({label:`本日（UTC ${day}）の受付`,used:used('fleet',day),limit:limits.fleet_day})}${meter({label:`今月（UTC ${month}）の受付`,used:used('fleet',month),limit:limits.fleet_month})}${facts([['端末ごとの1日上限',`${limits.device_day} 件`]])}<p class="meta">未認証の失敗（401）はこの集計に含まれません。費用の上限ではありません。</p>`:'<p class="warning">上限が未設定のため、受付は停止しています。</p>',{id:'quota'})}${panel('監査の推移',activityChart({key:'audit',title:'監査イベント数（直近14日）',points}),{id:'activity',description:'サーバー時刻のUTC日で集計します。'})}</div>
 ${supportPanels}
-<div class="grid-2">${panel('システムの状態',facts([['段階','R1: 自社Mac 1台の状態監視（版・プロセス状態の受信と、この管理画面）'],['環境',s.environment],['有効な端末',`${active.length} 台（上限1台）`],['要確認の端末',attention.length?attention.map(v=>v.alias).join('、'):'なし'],['実機受入・顧客有効化','未完了。PR-06 の自社検証中（FileVault・専用ユーザーなしの逸脱を記録済み）'],['R1 に含まない機能','命令の取得、再起動・更新、SSH、画面共有、AI、WAF への書込、脆弱性照合（R2の取得・照合は別の明示許可で有効化）']]),{id:'system'})}${panel('有効な機能',featureFlags([{label:'サポート案件・支援操作',on:support},{label:'固定診断イベント',on:diagnostics},{label:'Web認証・権限の観測',on:env.WEB_ENABLED==='true'},{label:'脆弱性の通知',on:env.NOTIFICATIONS_ENABLED==='true'}]),{id:'features',description:'無効が安全側の既定です。有効化は別の明示許可で行います。'})}</div>
+${rolloutPanel}
+<div class="grid-2">${panel('システムの状態',facts([['段階','R1: 自社Mac 1台の状態監視（版・プロセス状態の受信と、この管理画面）'],['環境',s.environment],['有効な端末',`${active.length} 台（上限1台）`],['要確認の端末',attention.length?attention.map(v=>v.alias).join('、'):'なし'],['実機受入・顧客有効化','未完了。PR-06 の自社検証中（FileVault・専用ユーザーなしの逸脱を記録済み）'],['R1 に含まない機能','命令の取得、再起動・更新、SSH、画面共有、AI、WAF への書込、脆弱性照合（R2の取得・照合は別の明示許可で有効化）']]),{id:'system'})}${panel('有効な機能',featureFlags([{label:'サポート案件・支援操作',on:support},{label:'固定診断イベント',on:diagnostics},{label:'Web認証・権限の観測',on:env.WEB_ENABLED==='true'},{label:'端末テレメトリ',on:env.TELEMETRY_ENABLED==='true'},{label:'自動更新の段階配信',on:env.MCS_ROLLOUT_ENABLED==='true'},{label:'脆弱性の通知',on:env.NOTIFICATIONS_ENABLED==='true'}]),{id:'features',description:'無効が安全側の既定です。有効化は別の明示許可で行います。'})}</div>
 ${panel('端末',`${deviceTable(devices)}<p><a href="/devices">端末一覧へ</a></p>`,{id:'devices'})}
 ${panel('登録待ち',pending.length?`<ul>${pending.map(e=>`<li>${escapeHTML(e.alias)}: ${escapeHTML(label(e.state))}（発行 ${escapeHTML(jst(e.issued_at))}）</li>`).join('')}</ul><p><a href="/enrollments">登録画面で承認・拒否する</a></p>`:'<p>登録待ちはありません。</p>',{id:'pending'})}
 ${panel('最近の監査（10件）',`${table({caption:'最近の監査（10件）',columns:[{label:'時刻'},{label:'操作'},{label:'対象'},{label:'結果'}],rows:audits.map(r=>[jst(r.created_at),r.action,r.resource_id,r.result]),empty:'監査の記録はありません。'})}<p><a href="/audit">監査をすべて見る</a></p>`,{id:'audit'})}`,csrf,nonce,'',{env,active:'overview',updatedAt:jst(now)});
       }
       if(path==='/devices') {
         const rows=await repo.rows(s.tenant,'SELECT * FROM devices WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100');
-        return page('端末一覧',`<p>表示時刻は日本時間（JST）です。通信・プロセス・観測時刻は別の証拠です。running は安全性の保証ではありません。</p>${deviceTable(rows)}`,csrf,nonce,'',{env,active:'devices'});
+        return page('端末一覧',`<p>表示時刻は日本時間（JST）です。通信・プロセス・観測時刻は別の証拠です。running は安全性の保証ではありません。</p>${deviceTable(rows)}`,csrf,nonce,'',{env,active:'devices',updatedAt:jst(now)});
       }
       if(/^\/devices\/[0-9a-f-]{36}\/inventory$/.test(path)) {
         const device=path.split('/')[2];if(!uuid(device)||!await repo.device(s.tenant,device))throw new HttpError(403,'SCOPE_DENIED');
@@ -579,21 +704,28 @@ ${panel('最近の監査（10件）',`${table({caption:'最近の監査（10件�
 <h2>構成の取得</h2>${snap?`<dl><dt>状態</dt><dd>${escapeHTML(snap.health)} / complete: ${snap.complete}</dd><dt>取得時刻</dt><dd>${escapeHTML(jst(snap.fetched_at))}</dd><dt>実行環境</dt><dd>${escapeHTML(snap.runtime.mode)} / Python ${escapeHTML(snap.runtime.python_version)}</dd><dt>構成hash</dt><dd><code>${escapeHTML(snap.hash)}</code></dd><dt>採取元の版</dt><dd>${escapeHTML(snap.source_revision)}</dd></dl><div class="scroll"><table><tr><th>package</th><th>導入版</th></tr>${snap.packages.map(p=>`<tr>${cells([p.name,p.version])}</tr>`).join('')}</table></div><h3>固定版との不一致</h3>${snap.lock_discrepancies.length?`<ul>${snap.lock_discrepancies.map(p=>`<li>${escapeHTML(p.name)}: ${escapeHTML(p.kind)}（導入 ${escapeHTML(p.installed_version)} / 固定 ${escapeHTML(p.locked_version)}）</li>`).join('')}</ul>`:'<p>報告された不一致はありません。lock照合の完全性: '+snap.lock_complete+'</p>'}`:'<p>構成は未取得です。</p>'}
 <h2>情報源</h2>${v.sources.length?`<ul>${v.sources.map(r=>`<li>${escapeHTML(r.source)}: ${escapeHTML(r.health)} / 取得 ${escapeHTML(jst(r.fetched_at))} / 版 ${escapeHTML(r.source_revision)}</li>`).join('')}</ul>`:'<p>未照合です。</p>'}
 <h2>検出結果</h2>${v.findings.length?`<div class="scroll"><table><tr><th>出典ID</th><th>CVE</th><th>対象</th><th>照合した版</th><th>構成</th><th>版の一致</th><th>到達性</th><th>情報の状態</th><th>実悪用情報</th><th>解決状態</th></tr>${v.findings.map(f=>`<tr>${cells([f.source_id,cveAliases(f),f.package?.name??'不明',f.version??'不明',f.applies_to_current_inventory?'現在の構成':'過去構成（再照合待ち）',f.version_match,f.exposure,f.intel_health,kevStatus(f),f.resolution])}</tr>`).join('')}</table></div>`:'<p>検出結果はありません。未取得・部分取得の場合もあるため、安全性の保証ではありません。</p>'}
-<h2>公開パッケージの取得許可</h2><p>公開されていると確認した名前を指定してください。Mac側でも別に同意した項目だけが送信されます。患者情報や非公開パッケージ名は入力しないでください。</p><form data-api="/admin/v1/inventory/policy" data-inventory="true">${hidden('device_id',device)}${hidden('consent_revision',INVENTORY_CONSENT)}<label>公開PyPIパッケージ名（半角カンマ区切り） <input name="public_packages" required value="${escapeHTML(policy?JSON.parse(policy.public_packages).join(','):'')}"></label><label>取得許可 <select name="enabled"><option value="false"${!policy?.enabled?' selected':''}>停止</option><option value="true"${policy?.enabled?' selected':''}>許可</option></select></label><button type="submit">取得範囲を確認して保存</button></form>`,csrf,nonce,'',{env,active:'devices'});
+<h2>公開パッケージの取得許可</h2><p>公開されていると確認した名前を指定してください。Mac側でも別に同意した項目だけが送信されます。患者情報や非公開パッケージ名は入力しないでください。</p><form data-api="/admin/v1/inventory/policy" data-inventory="true">${hidden('device_id',device)}${hidden('consent_revision',INVENTORY_CONSENT)}<label>公開PyPIパッケージ名（半角カンマ区切り） <input name="public_packages" required value="${escapeHTML(policy?JSON.parse(policy.public_packages).join(','):'')}"></label><label>取得許可 <select name="enabled"><option value="false"${!policy?.enabled?' selected':''}>停止</option><option value="true"${policy?.enabled?' selected':''}>許可</option></select></label><button type="submit">取得範囲を確認して保存</button></form>`,csrf,nonce,'',{env,active:'devices',updatedAt:jst(now)});
+      }
+      if(/^\/devices\/[0-9a-f-]{36}\/telemetry$/.test(path)) {
+        const device=path.split('/')[2];if(!uuid(device)||!await repo.device(s.tenant,device))throw new HttpError(403,'SCOPE_DENIED');
+        const v=await telemetryView(s,repo,device);
+        return page('端末テレメトリ',telemetryContent(device,v,now,'/devices/'+device),csrf,nonce,'',{env,active:'devices',updatedAt:jst(now)});
       }
       if(path.startsWith('/devices/')) {
         const device=path.slice(9);if(!uuid(device))throw new HttpError(400,'INVALID_FIELDS');
         const row=await repo.device(s.tenant,device);if(!row)throw new HttpError(403,'SCOPE_DENIED');const v=deviceView(row,now);
         const details=DEVICE_FIELDS.map(([k,h])=>`<dt>${escapeHTML(h)}</dt><dd>${escapeHTML(show(k,v[k]))}</dd>`).join('');
-        return page('端末詳細',`<p class="warning">停止後の再開は新規登録です。失効はこの端末の全鍵を無効にします。業務データは削除しません。</p><dl>${details}</dl><p><a href="/devices/${escapeHTML(device)}/inventory">構成と脆弱性を見る</a></p>${env.DIAGNOSTICS_ENABLED==='true'?`<p><a href="/devices/${escapeHTML(device)}/diagnostics">固定診断イベントを見る</a></p>`:''}${['suspend','revoke'].map(action=>form('/admin/v1/devices/'+action,hidden('device_id',device)+`<label>対象IDを入力して確認 <input name="confirm_device_id" required autocomplete="off"></label>`,action==='revoke'?'この端末を失効する':'この端末の接続を停止する')).join('')}`,csrf,nonce,'',{env,active:'devices'});
+        return page('端末詳細',`<p class="warning">停止後の再開は新規登録です。失効はこの端末の全鍵を無効にします。業務データは削除しません。</p><dl>${details}</dl><p><a href="/devices/${escapeHTML(device)}/inventory">構成と脆弱性を見る</a></p>${env.DIAGNOSTICS_ENABLED==='true'?`<p><a href="/devices/${escapeHTML(device)}/diagnostics">固定診断イベントを見る</a></p>`:''}${env.TELEMETRY_ENABLED==='true'?`<p><a href="/devices/${escapeHTML(device)}/telemetry">端末テレメトリを見る</a></p>`:''}${['suspend','revoke'].map(action=>form('/admin/v1/devices/'+action,hidden('device_id',device)+`<label>対象IDを入力して確認 <input name="confirm_device_id" required autocomplete="off"></label>`,action==='revoke'?'この端末を失効する':'この端末の接続を停止する',action==='revoke')).join('')}`,csrf,nonce,'',{env,active:'devices',updatedAt:jst(now)});
       }
       if(path==='/enrollments') {
-        const rows=await repo.rows(s.tenant,"SELECT enrollment_id,alias,state,fingerprint FROM enrollments WHERE tenant_id=? AND state IN ('issued','claimed','admin_approved') ORDER BY issued_at DESC LIMIT 20");
-        return page('端末登録',`<p>自社検証環境: ${escapeHTML(s.environment)}。送信対象は版とプロセス状態のみ。患者情報を含まない別名を付けてください。</p>${form('/admin/v1/enrollments','<label>管理用の別名 <input name="alias" maxlength="40" required autocomplete="off"></label>','登録コードを発行する')}<h2>承認待ち</h2>${rows.map(row=>`<article><h3>${escapeHTML(row.alias)}</h3><p>状態: ${escapeHTML(label(row.state))} / ID: <code>${escapeHTML(row.enrollment_id)}</code></p>${row.fingerprint?`<p>Macと照合するfingerprint: <code>${row.fingerprint.slice(0,16)}</code></p><p>環境・別名・送信範囲もMacの表示と一致することを確認してください。</p>${form('/admin/v1/enrollments/approve',hidden('enrollment_id',row.enrollment_id)+'<label>Macのfingerprintを入力 <input name="fingerprint" pattern="[0-9a-f]{16}" minlength="16" maxlength="16" required autocomplete="off"></label>','一致を確認して管理者承認する')}${form('/admin/v1/enrollments/reject',hidden('enrollment_id',row.enrollment_id),'この登録を拒否する')}`:'<p>Macからのclaimを待っています。</p>'}</article>`).join('')||'<p>承認待ちはありません。</p>'}`,csrf,nonce,'',{env,active:'enrollments'});
+        const rows=await repo.rows(s.tenant,"SELECT enrollment_id,alias,state,fingerprint,device_id FROM enrollments WHERE tenant_id=? AND state IN ('issued','claimed','admin_approved') ORDER BY issued_at DESC LIMIT 20");
+        return page('端末登録',`<p>自社検証環境: ${escapeHTML(s.environment)}。送信対象は版とプロセス状態のみ。患者情報を含まない別名を付けてください。</p><ol><li>登録コードを発行し、Macの mcs connect へ入力します。</li><li>Macがclaimするとfingerprintが記録されます。</li><li>環境・別名・送信範囲・fingerprintをMacの表示と照合して承認します。拒否は紐付く端末の登録と全credentialを失効します。</li></ol>${form('/admin/v1/enrollments','<label>管理用の別名 <input name="alias" maxlength="40" required autocomplete="off"></label>','登録コードを発行する')}<h2>承認待ち</h2>${rows.map(row=>`<article><h3>${escapeHTML(row.alias)}</h3><p>状態: ${escapeHTML(label(row.state))} / ID: <code>${escapeHTML(row.enrollment_id)}</code></p>${row.device_id?`<p>紐付く端末: <code>${escapeHTML(row.device_id)}</code></p>`:''}${row.fingerprint?`<p>Macと照合するfingerprint: <code>${row.fingerprint.slice(0,16)}</code></p><p>環境・別名・送信範囲もMacの表示と一致することを確認してください。</p>${form('/admin/v1/enrollments/approve',hidden('enrollment_id',row.enrollment_id)+'<label>Macのfingerprintを入力 <input name="fingerprint" pattern="[0-9a-f]{16}" minlength="16" maxlength="16" required autocomplete="off"></label>','一致を確認して管理者承認する')}${form('/admin/v1/enrollments/reject',hidden('enrollment_id',row.enrollment_id),'この登録を拒否する',true)}`:'<p>Macからのclaimを待っています。</p>'}</article>`).join('')||'<p>承認待ちはありません。</p>'}`,csrf,nonce,'',{env,active:'enrollments',updatedAt:jst(now)});
       }
+      if(path==='/rollouts')return await rolloutPage(env,s,repo,identity,null,now,csrf,nonce);
+      if(/^\/rollouts\/[0-9a-f-]{36}$/.test(path))return await rolloutPage(env,s,repo,identity,path.slice(10),now,csrf,nonce);
       if(path==='/audit') {
         const rows=await repo.rows(s.tenant,'SELECT action,resource_id,result,created_at FROM audit_events WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100');
-        return page('監査',`<p>最新100件。サーバー時刻を日本時間（JST）で表示し、操作は固定コードです。</p><div class="scroll"><table><thead><tr><th>時刻</th><th>操作</th><th>対象</th><th>結果</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${escapeHTML(jst(r.created_at))}</td><td>${escapeHTML(r.action)}</td><td>${escapeHTML(r.resource_id)}</td><td>${escapeHTML(r.result)}</td></tr>`).join('')}</tbody></table></div>`,csrf,nonce,'',{env,active:'audit'});
+        return page('監査',`<p>最新100件。サーバー時刻を日本時間（JST）で表示し、操作は固定コードです。</p><div class="scroll"><table><thead><tr><th>時刻</th><th>操作</th><th>対象</th><th>結果</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${escapeHTML(jst(r.created_at))}</td><td>${escapeHTML(r.action)}</td><td>${escapeHTML(r.resource_id)}</td><td>${escapeHTML(r.result)}</td></tr>`).join('')}</tbody></table></div>`,csrf,nonce,'',{env,active:'audit',updatedAt:jst(now)});
       }
       throw new HttpError(400,'UNKNOWN_ROUTE');
     } catch(e){

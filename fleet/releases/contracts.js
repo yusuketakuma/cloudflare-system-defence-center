@@ -62,6 +62,8 @@ const times=(v,max)=>{check(integer(v.issued_at)&&integer(v.not_before)&&integer
 const window=(v,now,skew,allowExpired=false)=>{if(now===undefined)return;check(integer(now)&&v.not_before<=now+skew&&(allowExpired||now<v.expires_at));};
 // Semantic validators that judge freshness never accept an omitted clock.
 const current=now=>check(integer(now));
+// Options objects are caller-owned too: null or a non-object is an invalid contract input, never a TypeError.
+const opts=v=>{check(v===undefined||(v!==null&&typeof v==='object'&&!Array.isArray(v)));return v??{};};
 
 function policy(v) {
   fields(v,POLICY);
@@ -78,8 +80,8 @@ function recovery(v,trust) {
 }
 
 /** One adopted root/keyring/revocation/epoch/policy unit. Fingerprints, roles across versions and signature thresholds are checked by the signature module. */
-export function validateReleaseTrust(value,{now,allowExpired=false}={}) {
-  check(typeof allowExpired==='boolean');const v=input(value);
+export function validateReleaseTrust(value,options) {
+  const{now,allowExpired=false}=opts(options);check(typeof allowExpired==='boolean');const v=input(value);
   fields(v,['schema_version',...RELEASE_EXPECTED_FIELDS,'root_version','previous_trust_digest','root_keys','root_threshold','release_keys','revoked_release_kids','retired_root_kids','metadata_epoch','issued_at','not_before','expires_at','policy','recovery']);
   check(v.schema_version===RELEASE_VERSIONS.trust);scope(v);
   check(positive(v.root_version)&&(v.root_version===1?v.previous_trust_digest===null:hex(v.previous_trust_digest))&&v.root_threshold===RELEASE_LIMITS.root_threshold&&positive(v.metadata_epoch));
@@ -109,9 +111,14 @@ function core(v,expected,p) {
   fields(v.apply,['quiesce_required','restart_required']);check(bool(v.apply.quiesce_required)&&bool(v.apply.restart_required));
   fields(v.recovery,['code_rollback','db_recovery']);check(['previous_release','not_supported'].includes(v.recovery.code_rollback)&&v.recovery.db_recovery==='separate_approval');
 }
+/** Standalone Core shape/scope/artifact-bound check for v3 publication finalize. Trust freshness/signature stay with the attestation path. */
+export function validateReleaseCore(value,options) {
+  const{expected,policy:p}=opts(options);check(expected&&p);const v=input(value);
+  core(v,expected,p);return v;
+}
 /** Freshness wrapper around one immutable Core. release_id must equal the Core hash, so a tag or name can never identify a release. */
-export async function validateReleaseAttestation(value,{now,trust}={}) {
-  current(now);const t=validateReleaseTrust(trust,{now}),v=input(value),p=t.policy;
+export async function validateReleaseAttestation(value,options) {
+  const{now,trust}=opts(options);current(now);const t=validateReleaseTrust(trust,{now}),v=input(value),p=t.policy;
   fields(v,['schema_version',...RELEASE_EXPECTED_FIELDS,'metadata_epoch','core','release_id','issued_at','not_before','expires_at']);
   check(v.schema_version===RELEASE_VERSIONS.attestation&&sameScope(v,t)&&v.metadata_epoch===t.metadata_epoch&&hex(v.release_id));
   times(v,p.max_attestation_ttl_ms);core(v.core,v,p);
@@ -142,7 +149,8 @@ export function validateReleaseState(value) {
  * raise H and emit the binding to persist. existingBinding is the caller's independently read row for this exact sequence (null if none);
  * the full history stays in storage and is never truncated here. Persistence and CAS belong to the next stage.
  */
-export async function observeRelease(state,attestation,{trust,existingBinding,now}={}) {
+export async function observeRelease(state,attestation,options) {
+  const{trust,existingBinding,now}=opts(options);
   // Every caller-owned value is copied before the first await, so later mutation cannot change what is judged.
   current(now);check(existingBinding!==undefined);
   const s=validateReleaseState(state),t=validateReleaseTrust(trust,{now}),binding=existingBinding===null?null:input(existingBinding),pending=validateReleaseAttestation(attestation,{now,trust:t});
@@ -156,7 +164,7 @@ export async function observeRelease(state,attestation,{trust,existingBinding,no
 }
 /** Exception modes come from durable H and F, never from a manifest. */
 export function deriveReleaseModes(targetSeq,state) {
-  check(positive(targetSeq));const modes=[];
+  check(positive(targetSeq)&&state!==null&&typeof state==='object'&&!Array.isArray(state));const modes=[];
   if(state.highest_seen&&targetSeq<state.highest_seen.code_seq)modes.push('select_below_seen');
   if(state.highest_installed&&targetSeq<state.highest_installed.code_seq)modes.push('code_rollback');
   return modes;
@@ -165,8 +173,8 @@ export function deriveReleaseModes(targetSeq,state) {
 const PRECONDITIONS=['current_commit','hand_edited','installed_lock_sha256','free_bytes','platform','updater','installed_schema','backup_verified','backup_sha256','observed_at'];
 const PLAN=['schema_version','plan_id',...RELEASE_EXPECTED_FIELDS,'tenant','installation','device_id','realm_epoch','trust_digest','root_version','metadata_epoch',...STATE_POINTS,'release_id','manifest_digest','target_code_seq','preconditions','precondition_sha256','window','canary_stage','modes','issued_at','expires_at'];
 /** Read-only plan bound to scope, realm, Trust, H/I/F, the exact manifest and every precondition. Success never authorizes R5b approval, grant or owner effects. */
-export async function validateReleasePlan(value,{trust,attestation,state,now}={}) {
-  current(now);const t=validateReleaseTrust(trust,{now}),s=validateReleaseState(state),v=input(value),p=t.policy,pending=validateReleaseAttestation(attestation,{now,trust:t});
+export async function validateReleasePlan(value,options) {
+  const{trust,attestation,state,now}=opts(options);current(now);const t=validateReleaseTrust(trust,{now}),s=validateReleaseState(state),v=input(value),p=t.policy,pending=validateReleaseAttestation(attestation,{now,trust:t});
   const a=await pending;
   fields(v,PLAN);
   check(v.schema_version===RELEASE_VERSIONS.plan&&uuid(v.plan_id)&&sameScope(v,a)&&sameScope(s,a));
@@ -189,23 +197,27 @@ export async function validateReleasePlan(value,{trust,attestation,state,now}={}
 }
 const lessThan=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];return false;};
 /** Facts that block starting a valid plan now. A plan with blockers is still a correct read-only record; an empty list is not a start authorization. */
-export function releasePlanBlockers(plan,attestation,trust,state,{now}={}) {
-  current(now);const c=attestation.core,x=plan.preconditions,p=trust.policy,blockers=[];
-  // Unknown history holds: no initial baseline, or a target not yet durably observed as H in this epoch.
-  if(state.installed===null||state.highest_installed===null)blockers.push('BASELINE_MISSING');
-  if(state.highest_seen===null||state.highest_seen.code_seq<plan.target_code_seq)blockers.push('TARGET_NOT_OBSERVED');
-  if(state.installed&&state.installed.release_id===plan.release_id)blockers.push('ALREADY_INSTALLED');
-  if(now<plan.window.starts_at||now>=plan.window.ends_at)blockers.push('OUTSIDE_WINDOW');
-  if(now>=plan.expires_at)blockers.push('PLAN_EXPIRED');
-  if(now-x.observed_at>p.preflight_ttl_ms)blockers.push('PREFLIGHT_STALE');
-  if(x.hand_edited)blockers.push('HAND_EDITED');
-  if(!x.backup_verified)blockers.push('BACKUP_UNVERIFIED');
-  // Room for the archive plus its registered unpacked ceiling; the real footprint is the product owner's check.
-  if(x.free_bytes<c.artifact.size+trust.policy.max_unpacked_bytes)blockers.push('INSUFFICIENT_SPACE');
-  if(!c.platforms.some(p=>canonical(p)===canonical(x.platform)))blockers.push('UNSUPPORTED_PLATFORM');
-  if(lessThan(x.updater,c.minimum_updater))blockers.push('UPDATER_TOO_OLD');
-  if(!c.schema.accepts_installed.includes(x.installed_schema))blockers.push('SCHEMA_INCOMPATIBLE');
-  if(state.unresolved!==null)blockers.push('UNRESOLVED_OPERATION');
-  if(plan.modes.length)blockers.push('EXCEPTION_APPROVAL_REQUIRED');
-  return blockers;
+export function releasePlanBlockers(plan,attestation,trust,state,options) {
+  const{now}=opts(options);current(now);
+  // Blockers are defined only for records that already passed their validators; any other shape is an invalid contract input.
+  try {
+    const c=attestation.core,x=plan.preconditions,p=trust.policy,blockers=[];
+    // Unknown history holds: no initial baseline, or a target not yet durably observed as H in this epoch.
+    if(state.installed===null||state.highest_installed===null)blockers.push('BASELINE_MISSING');
+    if(state.highest_seen===null||state.highest_seen.code_seq<plan.target_code_seq)blockers.push('TARGET_NOT_OBSERVED');
+    if(state.installed&&state.installed.release_id===plan.release_id)blockers.push('ALREADY_INSTALLED');
+    if(now<plan.window.starts_at||now>=plan.window.ends_at)blockers.push('OUTSIDE_WINDOW');
+    if(now>=plan.expires_at)blockers.push('PLAN_EXPIRED');
+    if(now-x.observed_at>p.preflight_ttl_ms)blockers.push('PREFLIGHT_STALE');
+    if(x.hand_edited)blockers.push('HAND_EDITED');
+    if(!x.backup_verified)blockers.push('BACKUP_UNVERIFIED');
+    // Room for the archive plus its registered unpacked ceiling; the real footprint is the product owner's check.
+    if(x.free_bytes<c.artifact.size+trust.policy.max_unpacked_bytes)blockers.push('INSUFFICIENT_SPACE');
+    if(!c.platforms.some(p=>canonical(p)===canonical(x.platform)))blockers.push('UNSUPPORTED_PLATFORM');
+    if(lessThan(x.updater,c.minimum_updater))blockers.push('UPDATER_TOO_OLD');
+    if(!c.schema.accepts_installed.includes(x.installed_schema))blockers.push('SCHEMA_INCOMPATIBLE');
+    if(state.unresolved!==null)blockers.push('UNRESOLVED_OPERATION');
+    if(plan.modes.length)blockers.push('EXCEPTION_APPROVAL_REQUIRED');
+    return blockers;
+  } catch(e) {if(e instanceof TypeError)fail();throw e;}
 }

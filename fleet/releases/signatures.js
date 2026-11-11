@@ -6,6 +6,8 @@ import { RELEASE_LIMITS, RELEASE_EXPECTED_FIELDS, validateReleaseTrust, validate
 const encoder=new TextEncoder(),ROOT='release-root',ATTESTATION='release-attestation';
 const fail=(code='RELEASE_SIGNATURE_INVALID',status=401)=>{throw new HttpError(status,code);};
 const check=(ok,code,status)=>{if(!ok)fail(code,status);};
+// Options objects are caller-owned too: null or a non-object is an invalid contract input, never a TypeError.
+const opts=v=>{check(v===undefined||(v!==null&&typeof v==='object'&&!Array.isArray(v)));return v??{};};
 const conflict=ok=>check(ok,'RELEASE_TRUST_CONFLICT',409);
 const hex=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
 const base64=raw=>btoa(String.fromCharCode(...raw)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
@@ -135,7 +137,8 @@ async function advance(entries,current,currentKeys,expected,now,intermediate) {
   return {value:candidate,keys:nextKeys};
 }
 /** The independent expected digest is mandatory; self-signatures are never a bootstrap trust source. */
-export async function verifyReleaseBootstrap(value,{expectedTrustHash,expected,now}={}) {
+export async function verifyReleaseBootstrap(value,options) {
+  const{expectedTrustHash,expected,now}=opts(options);
   const time=clock(now),bindings=context(expected),entries=proof(value),payload=trust(entries[0].payload,time);
   check(hex(expectedTrustHash),'RELEASE_SIGNATURE_SCOPE_DENIED');scope(payload,bindings);
   check(await hashReleaseTrust(payload)===expectedTrustHash,'RELEASE_SIGNATURE_SCOPE_DENIED');
@@ -143,7 +146,8 @@ export async function verifyReleaseBootstrap(value,{expectedTrustHash,expected,n
   check(counted.size>=2,'RELEASE_SIGNATURE_THRESHOLD_DENIED');return payload;
 }
 /** Expired intermediates are usable only inside this bounded sequence; the returned final Trust must be current. */
-export async function verifyReleaseRootChain(values,{trusted,expected,now}={}) {
+export async function verifyReleaseRootChain(values,options) {
+  const{trusted,expected,now}=opts(options);
   const time=clock(now),bindings=context(expected),initial=snapshot(trusted,RELEASE_LIMITS.payload_bytes);
   const chain=array(values,1,RELEASE_LIMITS.root_steps).map(value=>proof(value));
   let current=trust(initial,time,true);scope(current,bindings);let keys=await keyring(current);
@@ -152,7 +156,8 @@ export async function verifyReleaseRootChain(values,{trusted,expected,now}={}) {
 }
 export async function verifyReleaseRoot(value,options={}) {return verifyReleaseRootChain([value],options);}
 /** Scope, epoch and currently authorized release key are independent inputs, not discovered from this envelope. */
-export async function verifyReleaseAttestation(value,{trust:trusted,expected,now}={}) {
+export async function verifyReleaseAttestation(value,options) {
+  const{trust:trusted,expected,now}=opts(options);
   const time=clock(now),bindings=context(expected),current=snapshot(trusted,RELEASE_LIMITS.payload_bytes),entry=unpack(value,ATTESTATION);
   const authority=trust(current,time);scope(authority,bindings);scope(entry.payload,bindings);
   let payload;

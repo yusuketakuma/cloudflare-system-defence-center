@@ -249,3 +249,18 @@ test('R3 Console notice primary reads cannot retain a revoked fleet read grant',
   const html=await(await x.get('/devices/'+x.devices['tenant-a'])).text();
   assert.equal(revoked,true);assert.ok(!html.includes('SYNTHETIC_RACE_ALTERNATE'));assert.ok(!html.includes('結果不明（重ねて送信しません）'));
 });
+
+test('R3 Console overview aggregates attention and pending enrollments and gates export links by export.read',async t=>{
+  const x=await setup(t);x.grant();x.grant({kind:'installation'});
+  run(x.db,'UPDATE devices SET last_contact_at=? WHERE tenant_id=? AND device_id=?',NOW-90000001,'tenant-a',x.devices['tenant-a']);
+  run(x.db,"INSERT INTO enrollments(tenant_id,enrollment_id,installation_id,environment,alias,token_hash,issued_at,token_expires_at,state,consent_revision,realm_epoch) VALUES('tenant-a',?,'installation-a','synthetic','SYNTHETIC_PENDING_ENROLL','synthetic-token-hash',?,?,'issued','synthetic-consent',?)",crypto.randomUUID(),NOW,NOW+900000,x.env.REALM_EPOCH);
+  const html=await(await x.get('/')).text();
+  assert.ok(html.includes('要確認'));assert.ok(html.includes('SYNTHETIC_VISIBLE'));assert.ok(html.includes('端末登録 1件'));
+  assert.ok(html.includes(`href="${PREFIX}/enrollments"`));assert.ok(!html.includes(`href="${PREFIX}/export"`));
+  const devices=await(await x.get('/devices')).text();assert.ok(!devices.includes('要確認'));assert.ok(!devices.includes(`href="${PREFIX}/export"`));
+  x.grant({permission:'export.read'});
+  assert.ok((await(await x.get('/')).text()).includes(`href="${PREFIX}/export"`));
+  assert.ok((await(await x.get('/devices')).text()).includes(`href="${PREFIX}/export"`));
+  const detail=await(await x.get('/devices/'+x.devices['tenant-a'])).text();
+  assert.ok(detail.includes(`href="${PREFIX}/devices/${x.devices['tenant-a']}/export"`));
+});

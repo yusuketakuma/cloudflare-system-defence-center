@@ -31,7 +31,7 @@ h1{font-size:1.6rem;margin:0}h2{font-size:1.2rem;margin:1.5rem 0 .75rem}h3{font-
 .panel>h2:first-child{margin-top:0}
 .grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr));margin:0 0 1rem}.grid-2{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr))}
 .kpi{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:.5rem;padding:1rem}
-.kpi.tone-good{border-left-color:var(--good)}.kpi.tone-warning{border-left-color:var(--warning)}.kpi.tone-critical{border-left-color:var(--critical)}.kpi.tone-neutral{border-left-color:var(--neutral)}
+.kpi.tone-good{border-left-color:var(--good)}.kpi.tone-warning{border-left-color:var(--warning)}.kpi.tone-critical{border-left-color:var(--critical)}.kpi.tone-neutral{border-left-color:var(--neutral)}.kpi.tone-info{border-left-color:var(--brand)}
 .kpi-label{margin:0;color:var(--ink-2);font-size:.9rem}.kpi-value{margin:.25rem 0;font-size:2rem;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
 .kpi-value small{font-size:.95rem;font-weight:500;color:var(--ink-3);margin-left:.25rem}.kpi-hint{margin:0;font-size:.85rem;color:var(--ink-3)}
 .pill{display:inline-flex;align-items:center;gap:.35rem;padding:.1rem .6rem;border-radius:999px;font-size:.88rem;border:1px solid transparent;white-space:nowrap}
@@ -62,6 +62,7 @@ details.data{margin-top:.5rem;font-size:.9rem}details.data summary{cursor:pointe
 label{display:block;margin:1rem 0}input,select,textarea{font:inherit;padding:.5rem;max-width:100%;border:1px solid #9fb0c0;border-radius:.25rem;background:var(--surface);color:var(--ink)}
 button{font:inherit;min-height:44px;padding:.5rem 1rem;background:var(--brand);color:var(--brand-ink);border:0;border-radius:.25rem;cursor:pointer}
 button:hover{background:#0d3a5c}button:disabled{opacity:.6;cursor:progress}
+button.danger{background:var(--critical)}button.danger:hover{background:#96271d}
 a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible,.mark:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}.provision-bundle{width:100%}code{overflow-wrap:anywhere}
 .warning{border-left:4px solid #a45400;padding:.75rem;background:#fff7e8}
@@ -80,7 +81,7 @@ article{border-top:1px solid var(--line-2);padding-top:.5rem}
 
 const NAV=[
   ['状態監視',[['/','概要','overview'],['/devices','端末一覧','devices']]],
-  ['登録と配布',[['/enrollments','端末登録','enrollments'],['/provisioning','初回設定の配布','provisioning']]],
+  ['登録と配布',[['/enrollments','端末登録','enrollments'],['/provisioning','初回設定の配布','provisioning','provision'],['/rollouts','段階配信','rollouts','rollout']]],
   ['支援',[['/support','サポート案件','support','support'],['/web/observations','Web認証・権限の観測','web','web']]],
   ['記録',[['/audit','監査','audit']]],
 ];
@@ -98,7 +99,7 @@ export function shell({title,content,csrf,nonce,prefix='',active='',flags={},scr
   return `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="csrf" content="${attr(csrf)}"><title>${escapeHTML(title)} | CSDC</title>
 <style nonce="${attr(nonce)}">${STYLES}</style>
 <a class="skip" href="#main">本文へ移動</a><div class="app"><header class="side"><strong class="brand">CSDC · ${escapeHTML(scope)}</strong><span class="scope">${prefix?'顧客スコープ':'自社スコープ'}</span>${navigation(prefix,active,flags)}</header>
-<main id="main"><div class="page-head"><h1>${escapeHTML(title)}</h1>${updatedAt?`<p class="meta">最終更新（JST）: ${escapeHTML(updatedAt)}</p>`:''}</div>${content}<p id="result" role="status" aria-live="polite"></p></main></div>${hatchDefs()}<script nonce="${attr(nonce)}">${script}</script></html>`;
+<main id="main"><div class="page-head"><h1>${escapeHTML(title)}</h1>${updatedAt?`<p class="meta">最終更新（JST）: ${escapeHTML(updatedAt)}</p>`:''}</div>${content}<p id="result" role="status" aria-live="polite"></p><noscript><p class="warning">この画面のフォーム操作にはJavaScriptが必要です。閲覧はできますが、保存・承認・発行は実行できません。</p></noscript></main></div>${hatchDefs()}<script nonce="${attr(nonce)}">${script}</script></html>`;
 }
 
 // One shared pattern so "unknown/never seen" is never conveyed by gray alone.
