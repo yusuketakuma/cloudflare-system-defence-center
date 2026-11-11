@@ -3002,7 +3002,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/releases.js"
    ],
@@ -3010,10 +3010,11 @@
     "test/release-auto-releases.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "2c45932b2d09cadd8548bb7afc027b79ac768ccc"
    ],
-   "evidence": "csdc: node --test test/release-auto-releases.test.js",
-   "notes": "health_sequence単調・observed_at未来30s許容/後退拒否・鮮度600sを実装。future timestamp・過去sequence・同ID異bytesの個別明示試験は部分的(HEALTH_STALE/CONFLICT経路は存在)"
+   "evidence": "csdc: node --test test/release-auto-releases.test.js test/release-auto-rollout.test.js",
+   "notes": "未来observed_at(30s tolerance超)は記録されるがfresh=falseでhealthy_sinceを構成しない(既存試験599-605行: 未来時刻→null・時計追従後に再開)。過去health_sequenceはHEALTH_STALE、同sequence別bytesはHEALTH_CONFLICT(AT127試験)。同report_id異bytesはhealthがsequence streamのためreport_idはack相関のみでdedupe対象外(Outcome側はreport dedupe済み)。MCS側のtimestamp生成・再送実装はcross-repo依存。"
   },
   {
    "id": "AT131",
@@ -3029,7 +3030,7 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/releases.js"
    ],
@@ -3037,10 +3038,11 @@
     "test/release-auto-releases.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "2c45932b2d09cadd8548bb7afc027b79ac768ccc"
    ],
-   "evidence": "csdc: node --test test/release-auto-releases.test.js",
-   "notes": "healthはscope/device/realm_epoch/op/grant_id/target/generation/rolloutを束縛検査しBINDING_MISMATCH/SCOPE_DENIEDで拒否。別device/op/target/profile報告の個別拒否試験はbinding違反試験で部分的にカバー"
+   "evidence": "csdc: node --test test/release-auto-releases.test.js test/release-auto-rollout.test.js",
+   "notes": "healthReleaseはscope.device_id認証一致・operation存在/phase・grant_id/target.release_id/runtime_generation/rollout_idを束縛検査。AT131試験で別device→403・別op→409・別target/rollout/grant_id→BINDING_MISMATCHを明示検証しhead不変を確認(2c45932)。HealthObservation schemaにprofile項目はなくprofile bindingは対象外。MCS側報告生成はcross-repo依存。"
   },
   {
    "id": "AT132",
@@ -3083,20 +3085,21 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/rollout.js",
     "fleet/releases/auto/releases.js"
    ],
    "tests": [
-    "test/release-auto-rollout.test.js",
-    "test/release-auto-releases.test.js"
+    "test/release-auto-releases.test.js",
+    "test/release-auto-rollout.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "2c45932b2d09cadd8548bb7afc027b79ac768ccc"
    ],
-   "evidence": "csdc: node --test test/release-auto-rollout.test.js ; csdc: node --test test/release-auto-releases.test.js",
-   "notes": "OFFLINE_BEFORE_GRANT reason codeとassignment start_by(assignment_wait_ms既定7日)を実装し期限超過の未STARTはexclude_unstarted対象。grant前offline期限切れと発行後offline継続の比較試験なし"
+   "evidence": "csdc: node --test test/release-auto-releases.test.js test/release-auto-rollout.test.js",
+   "notes": "grant前offline期限切れ: assignment start_by超過の未STARTはexclude_unstarted+OFFLINE_BEFORE_GRANTでdeferred_no_grant化・理由receipt記録・in_progressはASSIGNMENT_NOT_UNSTARTED拒否(既存試験487-510行)。発行後offline: AT107試験でgrant期限切れ後もoperationはdurable未解決・slot保持・timer解放なし・復帰後result受理を確認(37c70fd)。unknown昇格停止のstage評価影響はrollout試験でカバー。真のoffline期間・MCS側timerはcross-repo依存。"
   },
   {
    "id": "AT134",
