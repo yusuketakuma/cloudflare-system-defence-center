@@ -483,26 +483,37 @@ export async function stageEvaluation(repo, rollout, policy, now) {
 // assignment_idは(rollout,tenant,installation,device,profile)から導出し再起動でも同一。
 async function issueStageAssignments(repo, rollout, policy, stage, now) {
   const plan = await planStageTargets(repo, rollout.rollout_id, stage);
-  if (plan.devices.length === 0) return { issued: 0, waves: 0 };
+  if (plan.devices.length === 0) return { issued: 0, waves: 0, writes: [] };
+  // planは累積対象を返すため、既割当deviceを除く。assignment_idはstageを含まず
+  // 最初の割当stageを保持する契約(08章)で、再INSERTはNOT EXISTSで捨てられるが
+  // wave memberとdevice_assigned counterへ既割当分が混入するのを防ぐ。
+  const existing = new Set(rowsOf(await repo.db.prepare(
+    'SELECT assignment_id FROM mcs_rollout_assignments WHERE rollout_id=?').bind(rollout.rollout_id).all())
+    .map(r => r.assignment_id));
+  const fresh = [];
+  for (const d of plan.devices) {
+    const id = await derivedUuid('rollout-assignment', {
+      rollout_id: rollout.rollout_id, tenant_id: d.tenant_id, installation_id: d.installation_id,
+      device_id: d.device_id, profile_sha256: d.profile_sha256 });
+    if (!existing.has(id)) fresh.push({ ...d, assignment_id: id });
+  }
+  if (fresh.length === 0) return { issued: 0, waves: 0, writes: [] };
   const startBy = now + (policy.assignment_wait_ms ?? 604800000);
   const targetRelease = rollout.target_release_id;
   const deviceRows = [];
   const waveMembers = new Map();
-  for (const d of plan.devices) {
-    const assignmentId = await derivedUuid('rollout-assignment', {
-      rollout_id: rollout.rollout_id, tenant_id: d.tenant_id, installation_id: d.installation_id,
-      device_id: d.device_id, profile_sha256: d.profile_sha256 });
+  for (const d of fresh) {
     deviceRows.push([`INSERT INTO mcs_rollout_assignments(assignment_id,rollout_id,tenant_id,installation_id,device_id,
       product,trust_domain,environment,stream_id,target_release_id,profile_sha256,assigned_stage,wave_index,
       cohort_sha256,rollout_policy_sha256,allocation_epoch,assigned_at,start_by,status)
       SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'assigned' WHERE $COMMIT
       AND NOT EXISTS(SELECT 1 FROM mcs_rollout_assignments WHERE assignment_id=?)`,
-      [assignmentId, rollout.rollout_id, d.tenant_id, d.installation_id, d.device_id,
+      [d.assignment_id, rollout.rollout_id, d.tenant_id, d.installation_id, d.device_id,
         'hermes-mcs', rollout.trust_domain, rollout.environment, rollout.stream_id, targetRelease,
         d.profile_sha256, stage, d.wave_index, rollout.cohort_sha256, rollout.rollout_policy_sha256,
-        rollout.allocation_epoch, now, startBy, assignmentId]]);
+        rollout.allocation_epoch, now, startBy, d.assignment_id]]);
     const w = waveMembers.get(d.wave_index) ?? [];
-    w.push(assignmentId); waveMembers.set(d.wave_index, w);
+    w.push(d.assignment_id); waveMembers.set(d.wave_index, w);
   }
   const waveRows = [];
   const firstWave = Math.min(...waveMembers.keys());

@@ -360,6 +360,43 @@ test('advance: active→awaiting_approval→次stage active+assignment発行', a
   assert.ok(waves.length >= 1);
 });
 
+// 08章: 新規対象0件のstageはNO_NEW_TARGETSを記録して人が進められる。
+// N=2,p=1ではpct10/pct50の累積capがpilot集合と一致し新規対象0件になる。
+// 既割当deviceを再発行せずdevice_assigned counterも二重計上しない。
+test('advance: 新規対象0件stageはassignmentを発行せずcounterを増やさない', async t => {
+  const x = await sealedRollout(t); // TENANT_A(pilot,1台)+tenant-b(1台) → N=2,p=1
+  const act = async (action, over = {}) => {
+    const pv = await previewRollout(previewReq(ROLLOUT_ID, action), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+    return rolloutAction(actionReq(action, rolloutRowOf(x), { preview_sha256: pv.evaluation_sha256, ...over }),
+      { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  };
+  await act('activate_self');
+  await act('advance');                       // self→awaiting_approval
+  await act('advance', { target_stage: 'pilot' }); // →pilot active(1 assignment)
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_rollout_assignments').get().c, 1);
+  await act('advance');                       // pilot→awaiting_approval
+  // pct10: cap=max(1,ceil(2/10))=1 → pilotのみ=既割当 → 新規0件
+  const aPct10 = await act('advance', { reason_code: 'NO_NEW_TARGETS' });
+  assert.equal(aPct10.stage, 'pct10'); assert.equal(aPct10.status, 'active');
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_rollout_assignments').get().c, 1);
+  assert.equal(aPct10.counters.device_assigned, 1); // 二重計上なし
+  assert.equal(x.db.sqlite.prepare(
+    `SELECT reason FROM mcs_rollout_actions WHERE rollout_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1`).get(ROLLOUT_ID).reason,
+    'NO_NEW_TARGETS');
+  assert.equal(x.db.sqlite.prepare(`SELECT COUNT(*) c FROM mcs_rollout_waves WHERE stage='pct10'`).get().c, 0);
+  await act('advance');                       // pct10→awaiting_approval
+  const aPct50 = await act('advance', { reason_code: 'NO_NEW_TARGETS' }); // pct50も新規0件
+  assert.equal(aPct50.stage, 'pct50');
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_rollout_assignments').get().c, 1);
+  await act('advance');                       // pct50→awaiting_approval
+  const aGen = await act('advance');          // →general: tenant-bの1台が新規割当
+  assert.equal(aGen.stage, 'general');
+  const assigns = x.db.sqlite.prepare('SELECT tenant_id,assigned_stage FROM mcs_rollout_assignments ORDER BY assigned_stage').all();
+  assert.equal(assigns.length, 2);
+  assert.deepEqual(assigns.map(a => a.assigned_stage).sort(), ['general', 'pilot']);
+  assert.equal(aGen.counters.device_assigned, 2);
+});
+
 test('pause/resume: epoch増分・pre_pause_status復帰・cancel終端', async t => {
   const x = await sealedRollout(t);
   const r0 = rolloutRowOf(x);
