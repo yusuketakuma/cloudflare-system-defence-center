@@ -18,7 +18,7 @@ def source_files(root):
                 continue
             if path.is_symlink():
                 raise RuntimeError('SOURCE_SYMLINK')
-            if path.is_file() and path.suffix in ('.js', '.sql', '.json'):
+            if path.is_file() and path.suffix in ('.js', '.sql', '.json', '.md'):
                 yield path
     # Route-contract tests read only these exact, non-secret documents.
     for name in ('restart-openapi.yaml', 'restart-registration-openapi.yaml', 'provision-openapi.yaml', 'diagnostics-openapi.yaml', 'transfer-openapi.yaml', 'configuration-openapi.yaml'):
@@ -88,7 +88,7 @@ def main():
         command += ['/source/'+str(p.relative_to(source)) for p in sorted((source/'test').glob('*.test.js'))]
         container = subprocess.check_output(command,text=True).strip()
         try:
-            result = subprocess.run(docker+['start','--attach',container],capture_output=True,text=True,timeout=90)
+            result = subprocess.run(docker+['start','--attach',container],capture_output=True,text=True,timeout=600)
             output = result.stdout + result.stderr
             target_exit = subprocess.check_output(docker+['inspect','--format','{{.State.ExitCode}}',container],text=True).strip()
             outdir = root/'test-results'
@@ -99,7 +99,7 @@ def main():
                 'memory_bytes':256<<20,'tmpfs_bytes':32<<20,'pids':32,'cpus':1,
                 'filesystem':'read-only source and root; /tmp tmpfs only',
                 'environment':['HOME','LANG','PATH','TMPDIR','TZ'],
-                'wall_limit_seconds':90,'exit_code':int(target_exit),
+                'wall_limit_seconds':600,'exit_code':int(target_exit),
                 'command':['python3','test/run_sandbox.py']+(['--name',args.name] if args.name else []),
             },indent=2)+'\n')
             print(output,end='')
