@@ -879,14 +879,13 @@
    ],
    "required_execution": "product_contract_or_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
-    "fleet/releases/auto/consent.js",
-    "fleet/releases/auto/broker.js",
-    "fleet/console.js",
-    "fleet/migrations/0022_mcs_auto_enrollment_profile.sql"
+    "fleet/releases/auto/releases.js",
+    "fleet/releases/auto/broker.js"
    ],
    "tests": [
+    "test/release-auto-broker-e2e.test.js",
     "test/release-auto-consent.test.js"
    ],
    "commits": [
@@ -896,10 +895,11 @@
     "9d9333b",
     "70a5102",
     "6713e4f",
-    "dd538ff1ada20c371fe1da89b48ad5b362ca083d"
+    "dd538ff1ada20c371fe1da89b48ad5b362ca083d",
+    "3fb70b500916ce3cb52bac2294984a6a3f2f83c2"
    ],
-   "evidence": "node --test test/release-auto-consent.test.js",
-   "notes": "device routeがenrollment/credential由来scopeと照合。別tenant/device/realm正署名の網羅拒否は未完"
+   "evidence": "csdc: node --test test/release-auto-broker-e2e.test.js",
+   "notes": "正しいdevice credential署名でscope各項目を不一致にしたrequestの拒否をselect/start両経路で網羅試験(3fb70b5)。tenant/device/installation/realm/environmentはscopeMatches+realmBoundで403 SCOPE_DENIED、stream_id/profile_sha256はenrollment/assignment照合でcandidate非発行のfail-closed応答(select=署名none-offer、start=404/409)。全拒否ケースでmcs_auto_operations行が増えずSTARTなしを確認。metadata/status/result/health/cancelの他routeは同一guard構造先頭配置で個別網羅は未実施。"
   },
   {
    "id": "AT041",
