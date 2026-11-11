@@ -118,12 +118,34 @@ async function compatibilityFor(repo, pub, release, profile, productScope, signi
   return null;
 }
 
+// tenant_canary_soak_ms: 同tenant・同profileのcanary(device_rank最小のassignment)が
+// verifiedかつ連続healthy_since+soak経過するまで、非canary assignmentのselect/startを
+// 開かない(08_STAGED_ROLLOUT: 残端末へ60分観測前に広げない)。canary自身・soak未設定は通す。
+async function canarySoakReady(repo, assignment, soakMs, now) {
+  if (!soakMs) return true;
+  const canary = await repo.db.prepare(
+    `SELECT a.assignment_id,a.tenant_id,a.device_id,a.status,a.current_operation_id
+       FROM mcs_rollout_assignments a
+       JOIN mcs_rollout_devices d ON d.rollout_id=a.rollout_id AND d.tenant_id=a.tenant_id
+         AND d.installation_id=a.installation_id AND d.device_id=a.device_id
+      WHERE a.rollout_id=? AND a.tenant_id=? AND a.profile_sha256=? AND a.assigned_stage=?
+      ORDER BY d.device_rank LIMIT 1`)
+    .bind(assignment.rollout_id, assignment.tenant_id, assignment.profile_sha256, assignment.assigned_stage).first();
+  if (!canary || canary.assignment_id === assignment.assignment_id) return true;
+  if (canary.status !== 'completed' || !canary.current_operation_id) return false;
+  const head = await repo.db.prepare(
+    'SELECT healthy_since FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=?')
+    .bind(canary.tenant_id, canary.device_id, canary.current_operation_id).first();
+  return head !== null && head.healthy_since !== null && head.healthy_since + soakMs <= now;
+}
+
 async function candidateOffer(repo, s, auth, request, rollout, signing, now) {
   const productScope = { product: 'hermes-mcs', environment: rollout.environment, trust_domain: rollout.trust_domain, stream_id: rollout.stream_id };
   const profileSha = request.profile.profile_sha256;
   const deny = reason => ({ status: 'none', reason, selected: null, rollout_epoch: rollout.authorization_epoch });
   if (!STAGE_ORDER.includes(rollout.current_stage)) return deny('COHORT_WAIT');
-  try { await activePolicy(repo, rollout, now); }
+  let policy = null;
+  try { policy = (await activePolicy(repo, rollout, now)).policy; }
   catch (error) { if (error instanceof HttpError) return deny('POLICY_HOLD'); throw error; }
   const assignment = await repo.db.prepare(
     `SELECT * FROM mcs_rollout_assignments WHERE rollout_id=? AND tenant_id=? AND installation_id=? AND device_id=? AND profile_sha256=?`)
@@ -135,6 +157,7 @@ async function candidateOffer(repo, s, auth, request, rollout, signing, now) {
     'SELECT state FROM mcs_rollout_waves WHERE rollout_id=? AND stage=? AND wave_index=?')
     .bind(rollout.rollout_id, assignment.assigned_stage, assignment.wave_index).first();
   if (!wave || wave.state !== 'active') return deny('COHORT_WAIT');
+  if (!await canarySoakReady(repo, assignment, policy?.tenant_canary_soak_ms, now)) return deny('COHORT_WAIT');
   const pub = await repo.db.prepare('SELECT * FROM mcs_auto_publications WHERE publication_id=?')
     .bind(rollout.publication_id).first();
   if (!pub || pub.phase !== 'registered'
@@ -409,6 +432,10 @@ export async function startRelease(body, { repo, s, auth, now, signing }) {
     'SELECT state FROM mcs_rollout_waves WHERE rollout_id=? AND stage=? AND wave_index=?')
     .bind(rollout.rollout_id, assignment.assigned_stage, assignment.wave_index).first();
   check(wave && wave.state === 'active', 409, 'WAVE_INACTIVE');
+  // in_progressの同一operation replayは発行済みgrantの再配送なのでcanary gateを再適用しない。
+  if (assignment.status === 'assigned') {
+    check(await canarySoakReady(repo, assignment, policy.tenant_canary_soak_ms, now), 409, 'CANARY_SOAK');
+  }
 
   // grant時刻: issued<=not_before<expires、TTL<=30秒、window/consent/enrollment期限以内(SEM18)。
   check(request.window.starts_at <= now && now < request.window.ends_at, 409, 'WINDOW_CLOSED');

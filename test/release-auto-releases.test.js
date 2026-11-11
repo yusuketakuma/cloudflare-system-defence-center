@@ -688,3 +688,38 @@ test('reconcile: grant_issuedとTTL内のsigning_reservedは対象外', async t 
   const op = f.x.db.sqlite.prepare('SELECT phase,slot_held FROM mcs_auto_operations WHERE operation_id=?').get(req.operation_id);
   assert.equal(op.phase, 'grant_issued'); assert.equal(op.slot_held, 1);
 });
+
+test('select: tenant_canary_soak未経過の非canaryはCOHORT_WAIT、canary verified+soak後はcandidate', async t => {
+  const DEVICE2 = uuid(), ASG2 = uuid(), OP2 = uuid();
+  const { x, sign, consentId, releaseId } = await fullFixture(t, {
+    rollout: { stage: 'pilot' }, assignment: { stage: 'pilot' } });
+  seedWave(x, { stage: 'pilot' });
+  const devRow = (device, rank) => x.db.sqlite.prepare(`INSERT INTO mcs_rollout_devices(rollout_id,tenant_id,installation_id,device_id,
+    product,trust_domain,environment,stream_id,realm_epoch,scope,profile_sha256,consent_sha256,qualification_sha256,device_rank,eligibility_sha256)
+    VALUES(?,?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,?,?)`)
+    .run(ROLLOUT_ID, TENANT, INSTALL, device, TD, ENV_NAME, STREAM, REALM, JSON.stringify(SCOPE),
+      PROFILE.profile_sha256, H3, H3, rank, H3);
+  devRow(DEVICE2, 1); devRow(DEVICE, 2); // DEVICE2がcanary(device_rank最小)
+  x.db.sqlite.prepare(`INSERT INTO mcs_rollout_assignments(assignment_id,rollout_id,tenant_id,installation_id,device_id,
+    product,trust_domain,environment,stream_id,target_release_id,profile_sha256,assigned_stage,wave_index,cohort_sha256,
+    rollout_policy_sha256,allocation_epoch,assigned_at,start_by,status,current_operation_id)
+    VALUES(?,?,?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(ASG2, ROLLOUT_ID, TENANT, INSTALL, DEVICE2, TD, ENV_NAME, STREAM, releaseId, PROFILE.profile_sha256,
+      'pilot', 1, H3, x.policySha, 1, NOW, null, 'assigned', null);
+  // canary未完了 → 非canaryのDEVICEはCOHORT_WAIT
+  const env1 = await selectRelease(selectReq({ consentId }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  const offer1 = await offerOf(env1, sign);
+  assert.equal(offer1.status, 'none'); assert.equal(offer1.reason, 'COHORT_WAIT');
+  // canaryをverified+healthy_since soak済みへ
+  x.db.sqlite.prepare(`UPDATE mcs_rollout_assignments SET status='completed',current_operation_id=? WHERE assignment_id=?`).run(OP2, ASG2);
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_operations(tenant_id,device_id,operation_id,product,trust_domain,environment,stream_id,
+    installation_id,realm_epoch,rollout_id,target_release_id,request_hash,phase,slot_held,execution_revision,revision,created_at,updated_at)
+    VALUES(?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,'verified',0,1,1,?,?)`)
+    .run(TENANT, DEVICE2, OP2, TD, ENV_NAME, STREAM, INSTALL, REALM, ROLLOUT_ID, 'a'.repeat(64), 'b'.repeat(64), NOW - 4000000, NOW - 4000000);
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_health_heads(tenant_id,device_id,operation_id,latest_sequence,observation_sha256,boot_id,runtime_generation,observed_at,received_at,healthy_since,status,revision)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,1)`)
+    .run(TENANT, DEVICE2, OP2, 1, 'c'.repeat(64), 'boot', 1, NOW - 1000, NOW - 1000, NOW - 3700000, 'healthy');
+  const env2 = await selectRelease(selectReq({ consentId }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
+  const offer2 = await offerOf(env2, sign);
+  assert.equal(offer2.status, 'candidate'); assert.equal(offer2.reason, 'ELIGIBLE');
+});
