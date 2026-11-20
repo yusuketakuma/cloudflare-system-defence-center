@@ -381,6 +381,15 @@ export async function startRelease(body, { repo, s, auth, now, signing }) {
      AND product='hermes-mcs' AND trust_domain=? AND environment=? AND stream_id=?`)
     .bind(request.publication_id, enrollment.trust_domain, scope.environment, scope.stream_id).first();
   check(pub, 404, 'RELEASE_NOT_FOUND');
+  // SEM08/AT019: suspended中はgrant禁止。fresh経路のみ照合し、発行済み応答の
+  // 再配送(replayStart)は開放のまま。record欠落・破損もfail-closedで拒否する
+  // (select経路releases.jsのdenyと同じPOLICY_HOLDコード)。
+  const pubRecordRow = await repo.db.prepare(
+    'SELECT record_raw FROM mcs_auto_publication_records WHERE publication_id=?').bind(pub.publication_id).first();
+  let pubSuspended = true;
+  try { pubSuspended = !pubRecordRow || JSON.parse(pubRecordRow.record_raw).suspended === true; }
+  catch { /* fail-closed */ }
+  check(!pubSuspended, 409, 'POLICY_HOLD');
   const core = await assetJson(repo, pub.publication_id, 'release-core.json');
   const release = await releaseRef(core, pub);
   const attestation = attestationPayload(await assetJson(repo, pub.publication_id, 'release-attestation.initial.json'));

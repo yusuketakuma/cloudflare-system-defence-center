@@ -268,15 +268,8 @@ test('AT146: 別realm/installationのenrollment copyはselectでfail-closed', as
   assert.equal((await offerOf(env, sign)).status, 'candidate');
 });
 
-// AT019/SEM08: operator suspendでPublicationRecord.suspended=trueになると
-// selectは既存POLICY_HOLD経路でcandidateを発行せず、resumeで復帰する。
-// broker面(autoAdminMutation)のroute/flag/realm guardを通した実経路で確認する。
-test('AT019: suspend中のpublicationはselectをPOLICY_HOLDで拒否しresumeで復帰', async t => {
-  const { x, sign, consentId } = await fullFixture(t);
-  const offer = () => selectRelease(selectReq({ consentId, requestId: uuid() }),
-    { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }).then(e => offerOf(e, sign));
-  assert.equal((await offer()).status, 'candidate');
-  // self operator_owner + release.rollout.manage grant(policyPermitted系)をseed
+// self operator_owner + release.rollout.manage grant(policyPermitted系)のseed。
+function seedRolloutManageGrant(x) {
   x.db.sqlite.prepare(`INSERT INTO tenant_contracts(tenant_id,state,consent_revision,consent_scope,consented_at,consent_expires_at,
     administrator_ref,maintenance_ref,notification_ref,incident_ref,stop_ref,return_delete_ref,backup_ref,monthly_cost_limit_minor,created_at,updated_at)
     VALUES('self','active','synthetic-consent','versions-only',?,?, 'synthetic-admin','synthetic-window','synthetic-notify','synthetic-incident','synthetic-stop','synthetic-return','synthetic-backup',0,?,?)`)
@@ -286,20 +279,52 @@ test('AT019: suspend中のpublicationはselectをPOLICY_HOLDで拒否しresume�
     VALUES('self',?,'https://synthetic.cloudflareaccess.com','synthetic-owner','self','synthetic','installation',NULL,
     'release.rollout.manage',1,?,?,?,NULL,?)`)
     .run(crypto.randomUUID(), REALM, NOW - 1, NOW + 86400000, NOW);
-  const adminEnv = { ...x.env, REALM_EPOCH: REALM, MCS_AUTO_ENABLED: 'true', MCS_PUBLICATION_ENABLED: 'true',
-    SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true' };
-  const admin = { issuer: 'https://synthetic.cloudflareaccess.com', subject: 'synthetic-owner',
-    expiresAt: NOW + 3600000, csrfExpiresAt: NOW + 3600000 };
-  const act = (action, actionId) => autoAdminMutation(`/admin/v3/mcs/publications/${PUB_ID}/${action}`,
-    { action_id: actionId }, adminEnv, S, x.repo, admin, uuid(), NOW);
-  const suspended = await act('suspend', 'at019-suspend-1');
+}
+const adminEnvFor = x => ({ ...x.env, REALM_EPOCH: REALM, MCS_AUTO_ENABLED: 'true', MCS_PUBLICATION_ENABLED: 'true',
+  SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true' });
+const adminIdentity = () => ({ issuer: 'https://synthetic.cloudflareaccess.com', subject: 'synthetic-owner',
+  expiresAt: NOW + 3600000, csrfExpiresAt: NOW + 3600000 });
+const pubAction = (x, action, actionId) => autoAdminMutation(`/admin/v3/mcs/publications/${PUB_ID}/${action}`,
+  { action_id: actionId }, adminEnvFor(x), S, x.repo, adminIdentity(), uuid(), NOW);
+
+// AT019/SEM08: operator suspendでPublicationRecord.suspended=trueになると
+// selectは既存POLICY_HOLD経路でcandidateを発行せず、resumeで復帰する。
+// broker面(autoAdminMutation)のroute/flag/realm guardを通した実経路で確認する。
+test('AT019: suspend中のpublicationはselectをPOLICY_HOLDで拒否しresumeで復帰', async t => {
+  const { x, sign, consentId } = await fullFixture(t);
+  const offer = () => selectRelease(selectReq({ consentId, requestId: uuid() }),
+    { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }).then(e => offerOf(e, sign));
+  assert.equal((await offer()).status, 'candidate');
+  seedRolloutManageGrant(x);
+  const suspended = await pubAction(x, 'suspend', 'at019-suspend-1');
   assert.equal(suspended.status, 200);
   assert.equal(suspended.data.suspended, true); assert.equal(suspended.data.suspend_epoch, 1);
   const denied = await offer();
   assert.equal(denied.status, 'none'); assert.equal(denied.reason, 'POLICY_HOLD'); assert.equal(denied.selected, null);
-  const resumed = await act('resume', 'at019-resume-1');
+  const resumed = await pubAction(x, 'resume', 'at019-resume-1');
   assert.equal(resumed.data.suspended, false); assert.equal(resumed.data.suspend_epoch, 1);
   assert.equal((await offer()).status, 'candidate');
+});
+
+// AT019/SEM08: suspended中はgrant禁止。startのfresh経路は409 POLICY_HOLDで拒否し、
+// resumeで受理へ戻る。suspend中のin_progress再start(別operation_id)も同じく拒否。
+// replayStart(発行済み応答の再配送)は開放のまま。
+test('AT019: suspend中のstartは409 POLICY_HOLD、resumeで受理、in_progress再startも拒否', async t => {
+  const f = await startFixture(t);
+  const start = req => startRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  // offer発行(select candidate)を先に確認してからsuspendする
+  const offerEnv = await selectRelease(selectReq({ consentId: f.consentId, requestId: uuid() }),
+    { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  assert.equal((await offerOf(offerEnv, f.sign)).status, 'candidate');
+  seedRolloutManageGrant(f.x);
+  await pubAction(f.x, 'suspend', 'at019-start-suspend');
+  await assert.rejects(start(f.startReq()), e => e.status === 409 && e.code === 'POLICY_HOLD');
+  await pubAction(f.x, 'resume', 'at019-start-resume');
+  const grant = await grantOf(await start(f.startReq()), f.sign);
+  assert.equal(grant.schema_version, 'mcs.start-grant.v3');
+  // 1件目grant未解決(grant_issued)のまま再suspend→別operation_idの再startも拒否
+  await pubAction(f.x, 'suspend', 'at019-start-suspend-2');
+  await assert.rejects(start(f.startReq()), e => e.status === 409 && e.code === 'POLICY_HOLD');
 });
 
 async function offerOf(envelope, sign) {
