@@ -166,8 +166,8 @@ export async function admitOperation(body,env,s,repo,auth,id) {
   const row=await lookup(repo,s,body.operation_id,auth.device),intent=JSON.parse(row.intent),guard=deviceOperationGuard(env,s,row,auth);
   check(row.payload_hash===body.payload_hash&&intent.local_consent_epoch===body.local_consent_epoch,409,'SUPPORT_ID_CONFLICT');
   const prior=await replay(repo,s,auth,body.admission_id,'admit',row.case_id),data=prior?JSON.parse(prior.response):{schema_version:'sdc.support.v1',operation_id:row.operation_id,receipt_id:body.receipt_id,state:'locally_admitted'};
-  const quota=boundedRequests(s,auth,row.case_id),auto=await autoUnresolvedSlot(repo,s,auth.device);
-  return recordedCommit(repo,s,auth,id,'admitted',{sql:`(${guard.sql}) AND EXISTS(SELECT 1 FROM support_operations WHERE tenant_id=? AND operation_id=? AND expires_at>$NOW AND ${prior?'receipt_id=? AND admission_id=?':"state='queued' AND receipt_id IS NULL"})${prior?'':` AND (${quota.sql})`} AND (${auto.sql})`,args:[...guard.args,s.tenant,row.operation_id,...(prior?[body.receipt_id,body.admission_id]:quota.args),...auto.args],replay:guard},prior?[]:[
+  const quota=boundedRequests(s,auth,row.case_id),auto=prior?{sql:'1=1',args:[]}:await autoUnresolvedSlot(repo,s,auth.device);
+  return recordedCommit(repo,s,auth,id,'admitted',{sql:`(${guard.sql}) AND EXISTS(SELECT 1 FROM support_operations WHERE tenant_id=? AND operation_id=? AND expires_at>$NOW AND ${prior?'receipt_id=? AND admission_id=?':"state='queued' AND receipt_id IS NULL"})${prior?'':` AND (${quota.sql}) AND (${auto.sql})`}`,args:[...guard.args,s.tenant,row.operation_id,...(prior?[body.receipt_id,body.admission_id]:[...quota.args,...auto.args])],replay:guard},prior?[]:[
     [`UPDATE support_operations SET state='locally_admitted',receipt_id=?,admission_id=?,owner_generation=?,updated_at=$TIME WHERE tenant_id=? AND operation_id=? AND $COMMIT`,[body.receipt_id,body.admission_id,body.owner_generation,s.tenant,row.operation_id]],
     saveRequest(s,auth,body.admission_id,'admit',row.case_id,row.operation_id,data),
   ],body.admission_id,row.case_id,data);
