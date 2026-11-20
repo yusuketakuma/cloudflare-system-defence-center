@@ -40,11 +40,12 @@ export function createGithubVerifier({ token, repository }, { fetcher = fetch, n
   };
   return async ({ pub, verification }) => {
     const release = await apiGet(`/releases/${verification.github_release_id}`);
-    // Release同一性: id/tag/draft状態を照合。target_commitishはtag解決済みcommitと
+    // Release同一性: id/tag/draft/immutable/prerelease状態を照合。target_commitishはtag解決済みcommitと
     // 一致しない場合があるため照合しない(tag→commitは下のgit ref peelで別途照合)。
+    // immutableは契約必須属性(不在・falseはfail-closed拒否)、prerelease=trueは配布対象外(AT002)。
     check(release && release.id === verification.github_release_id
       && release.tag_name === pub.tag && release.draft === false
-      && release.immutable === true
+      && release.immutable === true && release.prerelease !== true
       && typeof release.target_commitish === 'string', 422, 'GITHUB_RELEASE_MISMATCH');
     const observed = Array.isArray(release.assets) ? release.assets : null;
     check(observed !== null && observed.length <= 64, 422, 'GITHUB_RELEASE_MISMATCH');

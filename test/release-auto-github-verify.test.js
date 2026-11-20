@@ -13,7 +13,8 @@ const assets = [
 const verification = { github_release_id: 777, assets };
 
 function ghRelease(over = {}) {
-  return { id: 777, tag_name: 'v3.1.0', draft: false, immutable: true, target_commitish: COMMIT,
+  return { id: 777, tag_name: 'v3.1.0', draft: false, immutable: true, prerelease: false,
+    target_commitish: COMMIT,
     assets: [
       { id: 11, name: 'release-core.json', size: 100, digest: 'sha256:' + '1'.repeat(64) },
       { id: 12, name: 'hermes-mcs.bundle', size: 5000, digest: 'sha256:' + '2'.repeat(64) },
@@ -66,6 +67,23 @@ test('github-verify: tag/draft/id/asset不一致・API障害を拒否', async ()
   await assert.rejects(verify(async () => { throw new Error('net'); })({ pub, verification }), e => e.status === 503);
   const redirected = async () => new Response(null, { status: 302, headers: { location: 'https://evil.invalid' } });
   await assert.rejects(verify(redirected)({ pub, verification }), e => e.status === 503);
+});
+
+// AT025/AT002: GitHub releaseのimmutable/prerelease属性をregister照合で検査する
+test('github-verify: immutable!=true・prerelease==trueのreleaseを拒否', async () => {
+  for (const [name, over] of [
+    ['immutable欠落', { immutable: undefined }],
+    ['immutable false', { immutable: false }],
+    ['immutable非bool', { immutable: 'true' }],
+    ['prerelease true', { prerelease: true }],
+  ]) {
+    await assert.rejects(verify(routed({ release: ghRelease(over) }))({ pub, verification }),
+      e => e.status === 422 && e.code === 'GITHUB_RELEASE_MISMATCH', name);
+  }
+  // prerelease=false/欠落は受理(拒否対象は==trueのみ)、immutable=true必須は既定fixtureで担保
+  const noPrerelease = ghRelease(); delete noPrerelease.prerelease;
+  const out = await verify(routed({ release: noPrerelease }))({ pub, verification });
+  assert.equal(out.facts.github_release_id, 777);
 });
 
 // AT004相当: annotated tag多段peel・軽量tag・異常形状の拒否
