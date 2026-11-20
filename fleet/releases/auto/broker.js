@@ -4,6 +4,7 @@ import { credentialRealmGuard, resolveDeviceScope, tenantRealmGuard } from '../.
 import { AutoRepository } from './repository.js';
 import { issueConsentPreview, confirmConsent, revokeConsent, proposeEnrollment } from './consent.js';
 import { previewPolicy, actionPolicy } from './admin.js';
+import { publicationAdminAction } from './publication.js';
 import { createRollout, readRollouts, previewRollout, rolloutAction } from './rollout.js';
 import { registerAcceptance } from './acceptance.js';
 import { selectRelease, metadataRelease, startRelease, statusRelease, cancelPrestart, resultRelease, healthRelease, artifactRelease } from './releases.js';
@@ -162,6 +163,11 @@ const ADMIN_ROUTES = {
   '/admin/v3/mcs/acceptances/register': registerAcceptance,
 };
 
+// SEM08/AT019: publicationのoperator suspend/resume。publication_idはpath引数で、
+// wire契約未定義のためbodyは{action_id}のみ。flagはpublications prefixで
+// MCS_PUBLICATION_ENABLEDに自動分類される。
+const PUBLICATION_ADMIN = /^\/admin\/v3\/mcs\/publications\/([^/]+)\/(suspend|resume)$/;
+
 // CEN03: realm quarantineをauto admin commitへも一律適用する。
 // support brokerのprovisionDeviceGuard包みと同じく、guardへANDするだけでhandler個別条件は変えない。
 // tenantRealmGuardがinitialized/quarantine/realm_epochとcustomer contract条件を担う。
@@ -177,7 +183,8 @@ export async function autoAdminMutation(path, body, env, s, repo, admin, id, now
     : 'MCS_AUTO_ENABLED';
   enabled(env, { enrollment: flag === 'MCS_AUTO_ENROLLMENT_ENABLED' });
   if (env[flag] !== 'true') throw new HttpError(404, 'NOT_FOUND');
-  const handler = ADMIN_ROUTES[path];
+  const pubAdmin = PUBLICATION_ADMIN.exec(path);
+  const handler = pubAdmin ? publicationAdminAction : ADMIN_ROUTES[path];
   if (!handler) throw new HttpError(400, 'UNKNOWN_ROUTE');
   const auto = repo instanceof AutoRepository ? repo : new AutoRepository(env.FLEET_DB, repo.now, { tenant: s.tenant, globalLimits: true });
   const realm = tenantRealmGuard(env, s);
@@ -188,7 +195,8 @@ export async function autoAdminMutation(path, body, env, s, repo, admin, id, now
   const wrapped = Object.create(auto);
   wrapped.commit = (tenant, cid, cn, code, guard, args, writes, options) =>
     commit(tenant, cid, cn, code, `(${guard}) AND (${realm.sql})`, [...args, ...realm.args], writes, options);
-  const data = await handler(body, { repo: wrapped, s, admin, now, env });
+  const data = await handler(body, { repo: wrapped, s, admin, now, env,
+    publicationId: pubAdmin?.[1], action: pubAdmin?.[2] });
   return { status: 200, data };
 }
 

@@ -7,6 +7,7 @@ import { encryptKey, bytes } from '../fleet/crypto.js';
 import { canonical } from '../fleet/support/contracts.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
 import { selectRelease, metadataRelease, startRelease, statusRelease, cancelPrestart, resultRelease, healthRelease, reconcileOrphanedStarts } from '../fleet/releases/auto/releases.js';
+import { autoAdminMutation } from '../fleet/releases/auto/broker.js';
 import { hashAutoV3, canonicalAuto, validateAutoValue } from '../fleet/releases/auto/contracts.js';
 import { hashReleaseCore, hashReleaseManifest } from '../fleet/releases/contracts.js';
 import { signAutoPayload, verifyAutoEnvelope } from '../fleet/releases/auto/signatures.js';
@@ -47,8 +48,10 @@ function setup(t) {
   const db = fleetDatabase(); t.after(() => db.close());
   for (const m of ['0018_releases.sql', '0019_release_apply.sql',
     '0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql',
-    '0023_mcs_auto_policy_admin.sql', '0025_mcs_auto_publication_request.sql', '0026_mcs_auto_rollout_create.sql',
-    '0027_mcs_auto_publication_finalize.sql', '0028_mcs_auto_select_requests.sql', '0029_mcs_auto_rollout_actions.sql','0036_mcs_auto_rollout_scope.sql']) db.sqlite.exec(sql(m));
+    '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql', '0025_mcs_auto_publication_request.sql',
+    '0026_mcs_auto_rollout_create.sql', '0027_mcs_auto_publication_finalize.sql', '0028_mcs_auto_select_requests.sql',
+    '0029_mcs_auto_rollout_actions.sql','0036_mcs_auto_rollout_scope.sql']) db.sqlite.exec(sql(m));
+
   const env = fleetEnv(db), repo = new AutoRepository(db, () => NOW, { tenant: TENANT });
   db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES(?,?,?,'synthetic','Synthetic','active',?)")
     .run(TENANT, DEVICE, INSTALL, NOW);
@@ -263,6 +266,40 @@ test('AT146: 別realm/installationのenrollment copyはselectでfail-closed', as
   x.db.sqlite.prepare(`UPDATE mcs_auto_enrollments SET installation_id=?`).run(INSTALL);
   const env = await selectRelease(selectReq({ consentId, requestId: uuid() }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
   assert.equal((await offerOf(env, sign)).status, 'candidate');
+});
+
+// AT019/SEM08: operator suspendでPublicationRecord.suspended=trueになると
+// selectは既存POLICY_HOLD経路でcandidateを発行せず、resumeで復帰する。
+// broker面(autoAdminMutation)のroute/flag/realm guardを通した実経路で確認する。
+test('AT019: suspend中のpublicationはselectをPOLICY_HOLDで拒否しresumeで復帰', async t => {
+  const { x, sign, consentId } = await fullFixture(t);
+  const offer = () => selectRelease(selectReq({ consentId, requestId: uuid() }),
+    { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }).then(e => offerOf(e, sign));
+  assert.equal((await offer()).status, 'candidate');
+  // self operator_owner + release.rollout.manage grant(policyPermitted系)をseed
+  x.db.sqlite.prepare(`INSERT INTO tenant_contracts(tenant_id,state,consent_revision,consent_scope,consented_at,consent_expires_at,
+    administrator_ref,maintenance_ref,notification_ref,incident_ref,stop_ref,return_delete_ref,backup_ref,monthly_cost_limit_minor,created_at,updated_at)
+    VALUES('self','active','synthetic-consent','versions-only',?,?, 'synthetic-admin','synthetic-window','synthetic-notify','synthetic-incident','synthetic-stop','synthetic-return','synthetic-backup',0,?,?)`)
+    .run(NOW - 1, NOW + 86400000, NOW, NOW);
+  x.db.sqlite.prepare(`INSERT INTO admin_scope_grants(tenant_id,grant_id,issuer,subject,installation_id,environment,scope_kind,device_id,
+    permission,policy_epoch,realm_epoch,not_before,expires_at,revoked_at,created_at)
+    VALUES('self',?,'https://synthetic.cloudflareaccess.com','synthetic-owner','self','synthetic','installation',NULL,
+    'release.rollout.manage',1,?,?,?,NULL,?)`)
+    .run(crypto.randomUUID(), REALM, NOW - 1, NOW + 86400000, NOW);
+  const adminEnv = { ...x.env, REALM_EPOCH: REALM, MCS_AUTO_ENABLED: 'true', MCS_PUBLICATION_ENABLED: 'true',
+    SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true' };
+  const admin = { issuer: 'https://synthetic.cloudflareaccess.com', subject: 'synthetic-owner',
+    expiresAt: NOW + 3600000, csrfExpiresAt: NOW + 3600000 };
+  const act = (action, actionId) => autoAdminMutation(`/admin/v3/mcs/publications/${PUB_ID}/${action}`,
+    { action_id: actionId }, adminEnv, S, x.repo, admin, uuid(), NOW);
+  const suspended = await act('suspend', 'at019-suspend-1');
+  assert.equal(suspended.status, 200);
+  assert.equal(suspended.data.suspended, true); assert.equal(suspended.data.suspend_epoch, 1);
+  const denied = await offer();
+  assert.equal(denied.status, 'none'); assert.equal(denied.reason, 'POLICY_HOLD'); assert.equal(denied.selected, null);
+  const resumed = await act('resume', 'at019-resume-1');
+  assert.equal(resumed.data.suspended, false); assert.equal(resumed.data.suspend_epoch, 1);
+  assert.equal((await offer()).status, 'candidate');
 });
 
 async function offerOf(envelope, sign) {

@@ -32,7 +32,11 @@ export function createGithubVerifier({ token, repository }, { fetcher = fetch, n
         },
       });
     } catch { throw new HttpError(503, 'GITHUB_VERIFY_UNAVAILABLE'); }
-    check(res && res.status === 200, 503, 'GITHUB_VERIFY_UNAVAILABLE');
+    // 404は対象resourceの消失を意味する確定的証拠(AT019再照合のauto-suspend判定に使う)。
+    // それ以外の非200・redirect・壊れた応答は一時障害として503へ畳む。
+    if (!res || res.status !== 200)
+      throw new HttpError(res && res.status === 404 ? 404 : 503,
+        res && res.status === 404 ? 'GITHUB_NOT_FOUND' : 'GITHUB_VERIFY_UNAVAILABLE');
     check(res.headers.get('content-type')?.includes('json') ?? false, 503, 'GITHUB_VERIFY_UNAVAILABLE');
     const text = await res.text();
     check(text.length <= MAX_BODY, 503, 'GITHUB_VERIFY_UNAVAILABLE');

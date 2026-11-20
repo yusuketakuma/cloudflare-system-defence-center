@@ -5,8 +5,8 @@ import { fleetDatabase, NOW } from './support.js';
 import { digest } from '../src/security.js';
 import { canonical } from '../fleet/support/contracts.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { finalizePublication, reservePublication, registerPublication, PUBLICATION_LEASE_MS, RESERVED_ASSETS, BUNDLE_ASSET } from '../fleet/releases/auto/publication.js';
-import { hashAutoV3 } from '../fleet/releases/auto/contracts.js';
+import { finalizePublication, reservePublication, registerPublication, publicationAdminAction, reconcilePublications, PUBLICATION_LEASE_MS, RESERVED_ASSETS, BUNDLE_ASSET } from '../fleet/releases/auto/publication.js';
+import { hashAutoV3, canonicalAuto } from '../fleet/releases/auto/contracts.js';
 import { hashReleaseCore, RELEASE_POLICY_CEILINGS } from '../fleet/releases/contracts.js';
 
 const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
@@ -368,4 +368,170 @@ test('register: 束縛違反とfail-closedを拒否', async t => {
       publication_id: pub.publication_id, expected_revision: pub.revision, fencing_token: pub.fencing_token,
       verification: { schema_version: 'mcs.github-verification.v3' } }, f.opts), e => [400, 422, 409].includes(e.status));
   }
+});
+
+// ---- AT019/SEM08: suspend/resume + 登録後GitHub再照合 ----
+const ADMIN = { issuer: 'https://synthetic.cloudflareaccess.com', subject: 'synthetic-owner',
+  expiresAt: NOW + 3600000, csrfExpiresAt: NOW + 3600000 };
+const ADMIN_ENV = { REALM_EPOCH: 'realm-1' };
+
+function seedPolicyGrant(db) {
+  db.sqlite.prepare(`INSERT INTO tenant_contracts(tenant_id,state,consent_revision,consent_scope,consented_at,consent_expires_at,
+    administrator_ref,maintenance_ref,notification_ref,incident_ref,stop_ref,return_delete_ref,backup_ref,monthly_cost_limit_minor,created_at,updated_at)
+    VALUES('self','active','synthetic-consent','versions-only',?,?, 'synthetic-admin','synthetic-window','synthetic-notify','synthetic-incident','synthetic-stop','synthetic-return','synthetic-backup',0,?,?)`)
+    .run(NOW - 1, NOW + 86400000, NOW, NOW);
+  db.sqlite.prepare(`INSERT INTO admin_scope_grants(tenant_id,grant_id,issuer,subject,installation_id,environment,scope_kind,device_id,
+    permission,policy_epoch,realm_epoch,not_before,expires_at,revoked_at,created_at)
+    VALUES('self',?,'https://synthetic.cloudflareaccess.com','synthetic-owner','self','synthetic','installation',NULL,
+    'release.rollout.manage',1,'realm-1',?,?,NULL,?)`)
+    .run(crypto.randomUUID(), NOW - 1, NOW + 86400000, NOW);
+}
+
+const recordState = (db, publicationId = null) => {
+  const id = publicationId ?? db.sqlite.prepare('SELECT publication_id FROM mcs_auto_publication_records').get().publication_id;
+  const row = db.sqlite.prepare('SELECT * FROM mcs_auto_publication_records WHERE publication_id=?').get(id);
+  return { ...JSON.parse(row.record_raw), suspend_epoch: row.suspend_epoch };
+};
+
+test('AT019: suspend/resumeのCAS遷移・action_id冪等・競合・権限拒否・監査', async t => {
+  const f = await registerFixture(t);
+  await registerPublication(f.request, f.opts);
+  seedPolicyGrant(f.x.db);
+  const pubId = f.pub.publication_id;
+  const call = (action, actionId, over = {}) => publicationAdminAction({ action_id: actionId },
+    { repo: f.x.repo, s: { tenant: 'self' }, admin: ADMIN, now: NOW, env: ADMIN_ENV,
+      publicationId: pubId, action, ...over });
+
+  // grant未整備の別subjectは403
+  await assert.rejects(call('suspend', 'act-x', { admin: { ...ADMIN, subject: 'synthetic-auditor' } }),
+    e => e.status === 403 && e.code === 'SCOPE_DENIED');
+  // suspend: suspended=true + suspend_epoch=1、監査行を残す
+  const s1 = await call('suspend', 'act-1');
+  assert.equal(s1.suspended, true); assert.equal(s1.suspend_epoch, 1); assert.equal(s1.replayed, false);
+  assert.equal(recordState(f.x.db, pubId).suspend_epoch, 1);
+  assert.equal(f.x.db.sqlite.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='MCS_AUTO_PUBLICATION_SUSPEND'").get().n, 1);
+  // 同一action_idの再送はreplay(状態も監査も増えない)
+  const s2 = await call('suspend', 'act-1');
+  assert.equal(s2.replayed, true); assert.equal(s2.suspend_epoch, 1);
+  assert.equal(f.x.db.sqlite.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='MCS_AUTO_PUBLICATION_SUSPEND'").get().n, 1);
+  // 別action_idのsuspendも既にsuspendedならreplay(epoch据置)
+  const s3 = await call('suspend', 'act-2');
+  assert.equal(s3.replayed, true); assert.equal(s3.suspend_epoch, 1);
+  // 同一action_idを別action(resume)へ流用→409
+  await assert.rejects(call('resume', 'act-1'), e => e.status === 409 && e.code === 'ACTION_CONFLICT');
+  // resume: suspended=false、suspend_epoch据置(何回目の停止かを保持)
+  const r1 = await call('resume', 'act-3');
+  assert.equal(r1.suspended, false); assert.equal(r1.suspend_epoch, 1); assert.equal(r1.replayed, false);
+  assert.equal(f.x.db.sqlite.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='MCS_AUTO_PUBLICATION_RESUME'").get().n, 1);
+  // 再suspendでepoch=2
+  const s4 = await call('suspend', 'act-4');
+  assert.equal(s4.suspend_epoch, 2);
+  // 未知publicationは404、body契約違反は400
+  await assert.rejects(call('suspend', 'act-9', { publicationId: crypto.randomUUID() }), e => e.status === 404);
+  await assert.rejects(publicationAdminAction({ action_id: 'act-9', extra: 1 },
+    { repo: f.x.repo, s: { tenant: 'self' }, admin: ADMIN, now: NOW, env: ADMIN_ENV, publicationId: pubId, action: 'suspend' }),
+    e => e.status === 400);
+});
+
+// AT019再照合用のGitHub API合成fetcher。release=nullで404、fail=trueで500。
+const ghFetcher = (f, { release, fail = false } = {}) => {
+  // release未指定=正常release、null=404消失、object=差異注入
+  const rel = release === undefined ? { id: 777001, tag_name: 'v3.1.0', draft: false, immutable: true, prerelease: false,
+    target_commitish: 'd'.repeat(40),
+    assets: f.plan.assets.map((a, i) => ({ id: 100 + i, name: a.name, size: a.size, digest: 'sha256:' + a.sha256 })) } : release;
+  return async url => {
+    const u = String(url);
+    if (u.includes('/releases/'))
+      return fail ? new Response('err', { status: 500 })
+        : rel === null ? new Response('nf', { status: 404 }) : Response.json(rel);
+    if (u.includes('/git/ref/tags/'))
+      return Response.json({ ref: 'refs/tags/v3.1.0', object: { sha: 'c'.repeat(40), type: 'tag' } });
+    if (u.includes('/git/tags/'))
+      return Response.json({ sha: 'c'.repeat(40), object: { sha: 'd'.repeat(40), type: 'commit' } });
+    throw new Error('UNEXPECTED_URL ' + u);
+  };
+};
+const reconcileEnv = db => ({ FLEET_DB: db, MCS_PUBLICATION_ENABLED: 'true', SUPPORT_ENABLED: 'true',
+  RELEASE_ENABLED: 'true', MCS_GITHUB_API_TOKEN: 'synthetic-gh-token', MCS_GITHUB_REPOSITORY: 'test-org/test-repo' });
+
+test('AT019: 再照合はGitHub差異でauto-suspend、network障害は非suspend、flag OFFはno-op', async t => {
+  // flag OFF → 走査自体をしない
+  {
+    const f = await registerFixture(t); await registerPublication(f.request, f.opts);
+    const off = { ...reconcileEnv(f.x.db), MCS_PUBLICATION_ENABLED: 'false' };
+    assert.deepEqual(await reconcilePublications(off, { fetcher: ghFetcher(f), now: NOW + 1000 }), { code: 'disabled' });
+    assert.equal(recordState(f.x.db).suspended, false);
+  }
+  // GitHub未設定 → unconfigured no-op
+  {
+    const f = await registerFixture(t); await registerPublication(f.request, f.opts);
+    const env = { ...reconcileEnv(f.x.db) }; delete env.MCS_GITHUB_API_TOKEN;
+    assert.deepEqual(await reconcilePublications(env, { fetcher: ghFetcher(f), now: NOW + 1000 }), { code: 'unconfigured' });
+  }
+  // release消失(404)→auto-suspend+reason監査、suspend_epoch進行
+  {
+    const f = await registerFixture(t); await registerPublication(f.request, f.opts);
+    const pubId = f.pub.publication_id;
+    const sum = await reconcilePublications(reconcileEnv(f.x.db), { fetcher: ghFetcher(f, { release: null }), now: NOW + 1000 });
+    assert.equal(sum.checked, 1); assert.equal(sum.suspended, 1);
+    const st = recordState(f.x.db, pubId);
+    assert.equal(st.suspended, true); assert.equal(st.suspend_epoch, 1);
+    assert.equal(f.x.db.sqlite.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='MCS_AUTO_PUBLICATION_AUTO_SUSPEND'").get().n, 1);
+    // suspended済みは次回走査の対象外
+    const again = await reconcilePublications(reconcileEnv(f.x.db), { fetcher: ghFetcher(f, { release: null }), now: NOW + 2000 });
+    assert.equal(again.checked, 0);
+  }
+  // draft化(422)→auto-suspend
+  {
+    const f = await registerFixture(t); await registerPublication(f.request, f.opts);
+    const draftAssets = f.plan.assets.map((a, i) => ({ id: 100 + i, name: a.name, size: a.size, digest: 'sha256:' + a.sha256 }));
+    const sum = await reconcilePublications(reconcileEnv(f.x.db),
+      { fetcher: ghFetcher(f, { release: { id: 777001, tag_name: 'v3.1.0', draft: true, immutable: true,
+        prerelease: false, target_commitish: 'd'.repeat(40), assets: draftAssets } }), now: NOW + 1000 });
+    assert.equal(sum.suspended, 1); assert.equal(recordState(f.x.db).suspended, true);
+  }
+  // network障害(500)→suspendせずunavailable計上、次回再試行可能
+  {
+    const f = await registerFixture(t); await registerPublication(f.request, f.opts);
+    const sum = await reconcilePublications(reconcileEnv(f.x.db), { fetcher: ghFetcher(f, { fail: true }), now: NOW + 1000 });
+    assert.equal(sum.checked, 1); assert.equal(sum.unavailable, 1); assert.equal(sum.suspended, 0);
+    assert.equal(recordState(f.x.db).suspended, false);
+    // 障害回復後は照合成功でobserved_at/proofが更新される
+    const ok = await reconcilePublications(reconcileEnv(f.x.db), { fetcher: ghFetcher(f), now: NOW + 2000 });
+    assert.equal(ok.refreshed, 1);
+    const st = recordState(f.x.db);
+    assert.equal(st.suspended, false); assert.equal(st.last_github_observed_at, NOW + 2000);
+    assert.match(st.github_release_proof_sha256, /^[0-9a-f]{64}$/);
+  }
+});
+
+test('AT019: 再照合はbounded batchで巡回し同一nowの重複走査をしない', async t => {
+  const f = await registerFixture(t); await registerPublication(f.request, f.opts);
+  // 2件目のregistered publicationを最小seedで追加(同一fixture経路の複製は高コストなため直接INSERT)
+  const src = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_publications').get();
+  const recSrc = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_publication_records').get();
+  const pub2 = crypto.randomUUID();
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,repo_id,tag,tag_oid,source_commit,
+    request_id,request_hash,publisher_policy_sha256,publisher_identity,acceptance_sha256,phase,revision,fencing_token,code_seq,
+    core_digest,target_digest,asset_set_sha256,github_release_id,lease_expires_at,created_at,updated_at,finalize_request_hash,finalize_response_raw)
+    SELECT ?,product,trust_domain,environment,stream_id,repo_id,'v9.9.9',?,?,?,?,?,?,?,'registered',revision,fencing_token,code_seq+1,
+    core_digest,target_digest,asset_set_sha256,?,lease_expires_at,created_at,updated_at,finalize_request_hash,finalize_response_raw
+    FROM mcs_auto_publications WHERE publication_id=?`)
+    .run(pub2, 'e'.repeat(40), 'f'.repeat(40), crypto.randomUUID(), H, H, H, H, 888002, src.publication_id);
+  const rec2 = { ...JSON.parse(recSrc.record_raw), publication_id: pub2, github_release_id: 888002,
+    last_github_observed_at: NOW - 5000 }; // 最古観測→先に処理される
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_publication_records(publication_id,repo_id,github_release_id,record_raw,record_sha256,registered_at,suspend_epoch)
+    VALUES(?,1,888002,?,?,?,0)`)
+    .run(pub2, canonicalAuto(rec2, { definition: 'PublicationRecord' }), await hashAutoV3('publication-record', rec2), NOW);
+  // limit=1: 最古observed_atのpub2だけ処理→404でsuspend。次回はpub1へ進む
+  const fetcher404 = async url => String(url).includes('/releases/')
+    ? new Response('nf', { status: 404 }) : ghFetcher(f)(url);
+  const sum1 = await reconcilePublications(reconcileEnv(f.x.db), { fetcher: fetcher404, now: NOW + 1000, limit: 1 });
+  assert.equal(sum1.checked, 1); assert.equal(sum1.suspended, 1);
+  assert.equal(recordState(f.x.db, pub2).suspended, true);
+  assert.equal(recordState(f.x.db, f.pub.publication_id).suspended, false);
+  // 2回目: suspended済みpub2は対象外、残りpub1が処理される(永続cursor相当:observed_at昇順)
+  const sum2 = await reconcilePublications(reconcileEnv(f.x.db), { fetcher: ghFetcher(f), now: NOW + 2000, limit: 1 });
+  assert.equal(sum2.checked, 1); assert.equal(sum2.refreshed, 1);
+  assert.equal(recordState(f.x.db, f.pub.publication_id).last_github_observed_at, NOW + 2000);
 });
