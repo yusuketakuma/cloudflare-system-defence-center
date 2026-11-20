@@ -6,8 +6,11 @@ import { transferRetentionWrites } from './support/transfer-maintenance.js';
 import { configRetentionWrites, configDestructionGuard } from './support/config-maintenance.js';
 import { applyRetentionWrites, applyDestructionGuard } from './releases/apply.js';
 import { historyRetentionWrites } from './history.js';
+import { autoRetentionWrites } from './releases/auto/releases.js';
 // 0019 may be absent on a database migrated before R5b; without its tables no apply state, slot or hold can exist.
 const applyTables=async repo=>Boolean(await repo.db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='release_apply_operations'").first());
+// 0021 may be absent on a database migrated before mcs-auto v3; without it no auto operation or health head can exist.
+const autoHealthHeads=async repo=>Boolean(await repo.db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='mcs_auto_health_heads'").first());
 
 const DAY=86400000;
 const check=(ok,status=400,code='INVALID_LIFECYCLE')=>{if(!ok)throw new HttpError(status,code);};
@@ -163,6 +166,7 @@ export async function runRetention(env,s,repo) {
     ...transferRetentionWrites(s,{mode:'expire'}),
     ...configRetentionWrites(s,{mode:env.SUPPORT_ENABLED==='true'&&env.SUPPORT_CONFIG_ENABLED==='true'?'expire':'stop'}),
     ...(await applyTables(repo)?applyRetentionWrites(s,{mode:env.SUPPORT_ENABLED==='true'&&env.RELEASE_ENABLED==='true'&&env.RELEASE_APPLY_ENABLED==='true'?'expire':'stop'}):[]),
+    ...(await autoHealthHeads(repo)?autoRetentionWrites(s,{mode:env.MCS_AUTO_ENABLED==='true'?'expire':'stop'}):[]),
     [`DELETE FROM heartbeat_transitions WHERE tenant_id=? AND received_at<$NOW-${days('heartbeat_days',30)}*${DAY} AND $COMMIT`,[s.tenant,s.tenant]],
     ...historyRetentionWrites(s.tenant,`$NOW-${days('heartbeat_days',30)}*${DAY}`),
     [`DELETE FROM device_telemetry_reports WHERE tenant_id=? AND received_at<$NOW-7*${DAY} AND $COMMIT`,[s.tenant]],
