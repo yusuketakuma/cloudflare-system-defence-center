@@ -165,9 +165,11 @@ test('R4a unknown receipt never authorizes another operation and fixed status ca
   await assert.rejects(x.mutate('operations/propose',{operation_id:crypto.randomUUID(),case_id:o.caseId,device_id:x.identity.device_id,case_epoch:1,local_consent_epoch:1,diagnostic_id:'runtime.status.v1'},x.support));
   await x.close(o.caseId);
   assert.notEqual((await x.send('operations/grant',x.grant(admitted))).status,200);
+  // 権限失効後は証拠なしの成功/失敗を受理しない(restart側と同じくunknownのみ)
   assert.equal((await x.send('operations/report',x.report(admitted,{state_revision:2,state:'succeeded',result:x.diagnostic()}))).status,403);
-  assert.equal((await x.send('operations/report',x.report(admitted,{state_revision:2,state:'succeeded'}))).status,200);
-  assert.equal(x.db.sqlite.prepare('SELECT state FROM support_operations').get().state,'succeeded');
+  assert.equal((await x.send('operations/report',x.report(admitted,{state_revision:2,state:'succeeded'}))).status,403);
+  assert.equal((await x.send('operations/report',x.report(admitted,{state_revision:2,state:'unknown'}))).status,200);
+  assert.equal(x.db.sqlite.prepare('SELECT state FROM support_operations').get().state,'unknown');
 });
 
 test('R4a old state revisions do not roll back state or freshness and duplicate reports retain receipt identity',async t=>{
@@ -227,7 +229,7 @@ test('R4a control limits are separate from heartbeat and unsupported transport i
 
 test('R4a Console uses current Access membership CSRF and scoped case views',async t=>{
   const x=await setup(t),jwt=await accessFixture(x.env),controller=createConsole(()=>x.now(),jwt.fetcher),prefix='/tenants/tenant-a/installation-a';
-  const post=async(path,body,csrf=true)=>controller.fetch(new Request('https://console.invalid'+prefix+path,{method:'POST',headers:{'content-type':'application/json',origin:'https://console.invalid','cf-access-jwt-assertion':await jwt.token({sub:x.support.subject})},body:JSON.stringify({...body,...(csrf?{csrf:await csrfToken(x.env,x.support,x.now())}:{})})}),x.env);
+  const post=async(path,body,csrf=true)=>controller.fetch(new Request('https://console.invalid'+prefix+path,{method:'POST',headers:{'content-type':'application/json',origin:'https://console.invalid','cf-access-jwt-assertion':await jwt.token({sub:x.support.subject})},body:JSON.stringify({...body,...(csrf?{csrf:await csrfToken(x.env,x.support,x.now(),'tenant-a')}:{})})}),x.env);
   const body={case_id:crypto.randomUUID(),device_id:x.identity.device_id,product:'hermes-mcs',purpose_code:'HEALTH_CHECK'};
   assert.equal((await post('/admin/v1/support/cases/open',body,false)).status,403);
   assert.equal((await post('/admin/v1/support/cases/open',body)).status,201);

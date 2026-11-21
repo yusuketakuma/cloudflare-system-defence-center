@@ -30,7 +30,7 @@ async function setup(t) {
   };
   const jwt=await accessFixture(env),controller=createConsole(()=>NOW,jwt.fetcher);
   const get=async(path='',subject='synthetic-support',headers={})=>controller.fetch(new Request('https://console.invalid'+PREFIX+path,{headers:{'cf-access-jwt-assertion':await jwt.token({sub:subject}),...headers}}),env);
-  const post=async(path,body,subject='synthetic-admin')=>controller.fetch(new Request('https://console.invalid'+PREFIX+path,{method:'POST',headers:{'content-type':'application/json',origin:'https://console.invalid','cf-access-jwt-assertion':await jwt.token({sub:subject})},body:JSON.stringify({...body,csrf:await csrfToken(env,{issuer:ISSUER,subject},NOW)})}),env);
+  const post=async(path,body,subject='synthetic-admin')=>controller.fetch(new Request('https://console.invalid'+PREFIX+path,{method:'POST',headers:{'content-type':'application/json',origin:'https://console.invalid','cf-access-jwt-assertion':await jwt.token({sub:subject})},body:JSON.stringify({...body,csrf:await csrfToken(env,{issuer:ISSUER,subject},NOW,'tenant-a')})}),env);
   const inventory=(device=devices['tenant-a'],tenant='tenant-a')=>{
     const snapshot={schema_version:'sdc.inventory.v1',runtime:{mode:'hermes',python_version:'3.14.0'},complete:true,coverage:'complete',fetched_at:NOW,source_revision:'a'.repeat(40),hash:'b'.repeat(64),packages:[{ecosystem:'PyPI',name:'synthetic-public',version:'1.0.0',public:true}],lock_discrepancies:[],lock_complete:false,excluded_counts:{},collection_failed:false};
     run(db,"INSERT INTO inventory_snapshots VALUES(?,?,?,?,1,'{}',?,?,1,'complete',?)",tenant,device,crypto.randomUUID(),snapshot.hash,NOW,NOW,JSON.stringify(snapshot));

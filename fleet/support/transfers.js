@@ -143,8 +143,9 @@ async function approve(body,env,s,repo,admin,hash,now) {
 }
 async function revoke(body,env,s,repo,admin,hash) {
   const row=await load(repo,s,body.transfer_id),authorization=transferAdminGuard(env,s,admin,{device:row.device_id,approver:true}),actor=await actorRef(admin);
-  const read=caseGuard(env,s,{caseId:row.case_id,deviceId:row.device_id,actor:admin,permission:'case.read'}),approve=caseGuard(env,s,{caseId:row.case_id,deviceId:row.device_id,actor:admin,permission:'case.approve'});
-  const g=all(authorization,{sql:`(${read.sql}) OR (${approve.sql})`,args:[...read.args,...approve.args]});
+  // ミューテーションには承認者権限を要求(configurationsのrevoke/restartのservice revokeと揃える)。
+  const approve=caseGuard(env,s,{caseId:row.case_id,deviceId:row.device_id,actor:admin,permission:'case.approve'});
+  const g=all(authorization,approve);
   const saved=await priorAction(repo,s,'revoke',body.revoke_id,hash,actor,g);if(saved)return saved;
   return savedCommit(repo,s,'revoke',body.revoke_id,row,hash,actor,g,[
     ["UPDATE support_transfers SET deny_reason=CASE WHEN deny_reason='none' THEN 'revoked' ELSE deny_reason END,content_source=NULL,revision=revision+1,updated_at=$TIME WHERE tenant_id=? AND transfer_id=? AND $COMMIT",[s.tenant,row.transfer_id]],
@@ -266,7 +267,10 @@ async function headerAuth(request,declared,env,s,repo,now) {
   return {device,key,nonce,signedAt:Number(time)*1000,bodyHash:declared.sha256,requestHash:await digest(text),epoch:row.policy_epoch,credential:row};
 }
 async function beginAttempt(env,s,repo,row,p,options) {
-  const id=crypto.randomUUID(),owner=crypto.randomUUID(),expires=Math.min(repo.now()+30000,row.expires_at,strictJSON(row.signed_request).expires_at),ordinal=row.attempts_used+1;
+  // signed_requestの期限は初回delivery窓の縛りで、'available'済み転送への冪等再送
+  // (検証目的の再PUT)には適用しない。適用すると承認後300秒経過で冪等ACKが永遠に409になる。
+  const requestExpiry=row.state==='available'?row.expires_at:strictJSON(row.signed_request).expires_at;
+  const id=crypto.randomUUID(),owner=crypto.randomUUID(),expires=Math.min(repo.now()+30000,row.expires_at,requestExpiry),ordinal=row.attempts_used+1;
   const g=all(transferCurrentGuard(env,s,row,p),revision(row),where(`EXISTS(SELECT 1 FROM support_transfers WHERE tenant_id=? AND transfer_id=? AND prepared_at IS NOT NULL AND active_attempt_id IS NULL AND attempts_used<4
     AND (put_attempt_id IS NULL OR state='available')) AND NOT EXISTS(SELECT 1 FROM support_transfer_slots WHERE tenant_id=? AND device_id=?) AND ?>${NOW}`,s.tenant,row.transfer_id,s.tenant,row.device_id,expires),...(options.base?[options.base]:[]));
   await transferCommit(repo,s,'receiving',g,[

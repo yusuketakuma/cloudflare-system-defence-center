@@ -1,6 +1,7 @@
 import { HttpError, exactFields, strictJSON, digest } from '../../src/security.js';
 import { uuid } from '../crypto.js';
-import { adminScopeGuard, tenantRealmGuard, credentialRealmGuard } from '../tenancy.js';
+import { tenantRealmGuard, credentialRealmGuard } from '../tenancy.js';
+import { configureAuthority, authorityAdminGuard } from '../authority.js';
 import { canonical, actorRef } from './contracts.js';
 import { caseGuard } from './cases.js';
 import { localConsentGuard } from './consent.js';
@@ -52,28 +53,11 @@ export async function transferPolicy(env) {
 }
 export const policyGuard=(env,p)=>where('EXISTS(SELECT 1 FROM support_transfer_authority WHERE singleton=1 AND realm_epoch=? AND policy_revision=? AND policy_hash=?)',env.REALM_EPOCH,p.policy_revision,p.hash);
 export const realmGuard=env=>where('EXISTS(SELECT 1 FROM realm_settings WHERE realm_id=1 AND initialized=1 AND quarantine=0 AND realm_epoch=?)',env.REALM_EPOCH);
-export async function configureTransferAuthority(env,repo,{approval_id,expected_policy_revision,expected_policy_hash}) {
-  const p=await transferPolicy(env);check(uuid(approval_id)&&Number.isSafeInteger(expected_policy_revision)&&expected_policy_revision>=0,400,'SUPPORT_INVALID_TRANSFER_CONTRACT');
-  check(expected_policy_revision===0?expected_policy_hash===null:typeof expected_policy_hash==='string'&&/^[0-9a-f]{64}$/.test(expected_policy_hash),400,'SUPPORT_INVALID_TRANSFER_CONTRACT');
-  const payloadHash=await digest(canonical({approval_id,expected_policy_revision,expected_policy_hash,realm_epoch:env.REALM_EPOCH,policy_revision:p.policy_revision,policy_hash:p.hash}));
-  const prior=await one(repo,'SELECT payload_hash FROM support_transfer_authority_receipts WHERE approval_id=?',[approval_id]);
-  if(prior){conflict(prior.payload_hash===payloadHash&&await permitted(repo,all(realmGuard(env),policyGuard(env,p))));return {policy_revision:p.policy_revision,policy_hash:p.hash};}
-  const initial=expected_policy_revision===0;
-  check(p.policy_revision>expected_policy_revision,409,'SUPPORT_TRANSFER_CONFLICT');
-  const g=all(realmGuard(env),initial?where('NOT EXISTS(SELECT 1 FROM support_transfer_authority)'):where('EXISTS(SELECT 1 FROM support_transfer_authority WHERE singleton=1 AND policy_revision=? AND policy_hash=?)',expected_policy_revision,expected_policy_hash),
-    where('NOT EXISTS(SELECT 1 FROM support_transfer_authority_receipts WHERE approval_id=? OR realm_epoch=? AND policy_revision=?)',approval_id,env.REALM_EPOCH,p.policy_revision));
-  await transferCommit(repo,{tenant:'self'},'authority',g,[
-    ['INSERT INTO support_transfer_authority_receipts SELECT ?,?,?,?,?, $TIME WHERE $COMMIT',[approval_id,payloadHash,env.REALM_EPOCH,p.policy_revision,p.hash]],
-    [initial?'INSERT INTO support_transfer_authority SELECT 1,?,?,?,$TIME WHERE $COMMIT':'UPDATE support_transfer_authority SET realm_epoch=?,policy_revision=?,policy_hash=?,updated_at=$TIME WHERE singleton=1 AND $COMMIT',[env.REALM_EPOCH,p.policy_revision,p.hash]],
-  ],{resource:approval_id});
-  return {policy_revision:p.policy_revision,policy_hash:p.hash};
-}
-export function transferAdminGuard(env,s,admin,{device,read=false,approver=false}={}) {
-  transferEnabled(env);check(admin&&typeof admin.issuer==='string'&&typeof admin.subject==='string');
-  if(!read)check(Number.isSafeInteger(admin.csrfExpiresAt),403,'CSRF_DENIED');
-  const grant=adminScopeGuard(env,s,admin,{device,permission:read?'support.read':'support.operate'});
-  return s.tenant==='self'||approver?all(grant,where('EXISTS(SELECT 1 FROM admin_memberships WHERE tenant_id=? AND issuer=? AND subject=? AND active=1 AND role=?)',s.tenant,admin.issuer,admin.subject,s.tenant==='self'?'operator_owner':'tenant_admin')):grant;
-}
+export const configureTransferAuthority=(env,repo,args)=>configureAuthority(env,repo,args,{
+  policy:transferPolicy,invalidCode:'SUPPORT_INVALID_TRANSFER_CONTRACT',conflictCode:'SUPPORT_TRANSFER_CONFLICT',
+  authorityTable:'support_transfer_authority',receiptsTable:'support_transfer_authority_receipts',
+  realmGuard,policyGuard,commitFn:transferCommit});
+export const transferAdminGuard=(env,s,admin,options={})=>authorityAdminGuard(env,s,admin,options,{enabled:transferEnabled,enabledAlways:true,reject:[400,'SUPPORT_INVALID_TRANSFER_CONTRACT']});
 export function transferAuth(env,s,auth) {
   auth.allowed="d.state='active' AND c.status='active' AND d.installation_id=? AND d.environment=?";
   auth.allowedArgs=[s.installation,s.environment];auth.realmGuard=credentialRealmGuard(env,s);

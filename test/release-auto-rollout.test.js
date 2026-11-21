@@ -45,7 +45,7 @@ function setup(t) {
   const db = fleetDatabase(); t.after(() => db.close());
   for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql',
     '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql', '0026_mcs_auto_rollout_create.sql',
-    '0029_mcs_auto_rollout_actions.sql']) db.sqlite.exec(sql(m));
+    '0029_mcs_auto_rollout_actions.sql','0036_mcs_auto_rollout_scope.sql']) db.sqlite.exec(sql(m));
   db.sqlite.prepare("INSERT INTO admin_memberships VALUES(?,?,'tenant-admin-1','operator_owner',1)").run(TENANT, admin.issuer);
   db.sqlite.prepare("INSERT INTO tenant_contracts(tenant_id,created_at,updated_at) VALUES('self',?,?)").run(NOW, NOW);
   db.sqlite.prepare(`INSERT INTO admin_scope_grants(tenant_id,grant_id,issuer,subject,installation_id,environment,scope_kind,device_id,permission,policy_epoch,realm_epoch,not_before,expires_at,created_at)
@@ -612,11 +612,11 @@ test('wave soak: forming→active→soaking→completedで次waveを開く', asy
   assert.equal(rolloutRowOf(x).current_stage, 'pilot');
   const waves = () => x.db.sqlite.prepare(`SELECT wave_index,state FROM mcs_rollout_waves WHERE rollout_id=? AND stage='pilot' ORDER BY wave_index`).all(ROLLOUT_ID);
   assert.deepEqual(waves().map(w => w.state), ['active', 'forming']);
-  // 未解決op無し→soaking。member未終端(assigned)ではcompletedしない
-  assert.equal(await reconcileRolloutWaves(x.repo, TENANT, NOW), 1);
-  assert.deepEqual(waves().map(w => w.state), ['soaking', 'forming']);
+  // member未終端(assigned)のwaveはsoakingへ進めない(進むとselect/startが閉じる)
   assert.equal(await reconcileRolloutWaves(x.repo, TENANT, NOW), 0);
-  assert.deepEqual(waves().map(w => w.state), ['soaking', 'forming']);
+  assert.deepEqual(waves().map(w => w.state), ['active', 'forming']);
+  assert.equal(await reconcileRolloutWaves(x.repo, TENANT, NOW), 0);
+  assert.deepEqual(waves().map(w => w.state), ['active', 'forming']);
   // wave1 memberをverified終端化+soak済みhealthyへ
   const members = x.db.sqlite.prepare(`SELECT * FROM mcs_rollout_assignments WHERE rollout_id=? AND assigned_stage='pilot' AND wave_index=1`).all(ROLLOUT_ID);
   assert.equal(members.length, 1);
@@ -629,7 +629,9 @@ test('wave soak: forming→active→soaking→completedで次waveを開く', asy
     VALUES(?,?,?,?,?,?,?,?,?,?,?,1)`)
     .run(m.tenant_id, m.device_id, opId, 1, 'c'.repeat(64), 'boot', 1, NOW - 1000, NOW - 1000, NOW - 3700000, 'healthy');
   x.db.sqlite.prepare(`UPDATE mcs_rollout_assignments SET status='completed',current_operation_id=? WHERE assignment_id=?`).run(opId, m.assignment_id);
-  // soaking→completed→次wave forming→active(1pass1遷移)
+  // member全員終端→active→soaking→completed→次wave forming→active(1pass1遷移)
+  assert.equal(await reconcileRolloutWaves(x.repo, TENANT, NOW), 1);
+  assert.deepEqual(waves().map(w => w.state), ['soaking', 'forming']);
   assert.equal(await reconcileRolloutWaves(x.repo, TENANT, NOW), 1);
   assert.deepEqual(waves().map(w => w.state), ['completed', 'forming']);
   assert.equal(await reconcileRolloutWaves(x.repo, TENANT, NOW), 1);

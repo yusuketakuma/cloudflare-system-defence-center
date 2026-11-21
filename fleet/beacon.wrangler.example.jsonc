@@ -1,0 +1,11 @@
+{
+  "name": "sdc-beacon",
+  "main": "diagnostics/beacon.js",
+  "compatibility_date": "2026-10-22",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "vars": { "BEACON_HOST": "beacon.invalid", "ENVIRONMENT": "self-test", "AUDIENCE": "sdc:self-test" }
+  // BEACON_KEY is a Worker Secret (32文字以上の共有秘密)。Never put it in this file.
+  // Add an approved dedicated FLEET_DB binding and exact route only after real-environment approval.
+}

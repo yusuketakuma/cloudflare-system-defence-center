@@ -182,8 +182,8 @@ test('R6 storage or audit failure rolls back nonce observation quota and commit 
 });
 
 test('R6 unknown producers credentials and absent keyring entries never borrow another credential',async t=>{
-  const x=await setup(t);await status(await x.send(x.event(),{producer:{producerId:crypto.randomUUID(),keyId:crypto.randomUUID(),secret:KEY}}),403);
-  x.env.WEB_KEYS_JSON='{}';await status(await x.send(),503);x.env.WEB_KEYS_JSON=JSON.stringify({[x.identity.keyId]:KEY});
+  const x=await setup(t);await status(await x.send(x.event(),{producer:{producerId:crypto.randomUUID(),keyId:crypto.randomUUID(),secret:KEY}}),401);
+  x.env.WEB_KEYS_JSON='{}';await status(await x.send(),401);x.env.WEB_KEYS_JSON=JSON.stringify({[x.identity.keyId]:KEY});
   await status(await x.send(x.event(),{producer:{...x.identity,secret:'b2'.repeat(32)}}),401);assert.equal(x.count('web_observations'),0);
 });
 

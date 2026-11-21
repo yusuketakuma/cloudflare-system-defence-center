@@ -1,6 +1,7 @@
 import { HttpError, exactFields, strictJSON, digest } from '../../src/security.js';
 import { uuid } from '../crypto.js';
-import { adminScopeGuard, tenantRealmGuard, credentialRealmGuard } from '../tenancy.js';
+import { tenantRealmGuard, credentialRealmGuard } from '../tenancy.js';
+import { configureAuthority, authorityAdminGuard } from '../authority.js';
 import { canonical, actorRef } from './contracts.js';
 import { CONFIG_PROFILES, CONFIG_PURPOSES } from './config-wire.js';
 import { caseGuard } from './cases.js';
@@ -94,28 +95,11 @@ export function configRegistration(p,b,now) {
   const matches=p.device_registrations.filter(r=>same(r,b,scopeKeys)&&r.not_before<=now&&now<r.expires_at);
   check(matches.length===1);return matches[0];
 }
-export async function configureConfigAuthority(env,repo,{approval_id,expected_policy_revision,expected_policy_hash}) {
-  const p=await configPolicy(env);check(uuid(approval_id)&&integer(expected_policy_revision),400,'SUPPORT_INVALID_CONFIG_CONTRACT');
-  check(expected_policy_revision===0?expected_policy_hash===null:hash(expected_policy_hash),400,'SUPPORT_INVALID_CONFIG_CONTRACT');
-  const payloadHash=await digest(canonical({approval_id,expected_policy_revision,expected_policy_hash,realm_epoch:env.REALM_EPOCH,policy_revision:p.policy_revision,policy_hash:p.hash}));
-  const prior=await one(repo,'SELECT payload_hash FROM support_config_authority_receipts WHERE approval_id=?',[approval_id]);
-  if(prior){conflict(prior.payload_hash===payloadHash&&await permitted(repo,all(configRealmGuard(env),configPolicyGuard(env,p))));return {policy_revision:p.policy_revision,policy_hash:p.hash};}
-  conflict(p.policy_revision>expected_policy_revision);
-  const initial=expected_policy_revision===0;
-  const g=all(configRealmGuard(env),initial?where('NOT EXISTS(SELECT 1 FROM support_config_authority)'):where('EXISTS(SELECT 1 FROM support_config_authority WHERE singleton=1 AND policy_revision=? AND policy_hash=?)',expected_policy_revision,expected_policy_hash),
-    where('NOT EXISTS(SELECT 1 FROM support_config_authority_receipts WHERE approval_id=? OR realm_epoch=? AND policy_revision=?)',approval_id,env.REALM_EPOCH,p.policy_revision));
-  await configCommit(repo,{tenant:'self'},'authority',g,[
-    ['INSERT INTO support_config_authority_receipts SELECT ?,?,?,?,?,$TIME WHERE $COMMIT',[approval_id,payloadHash,env.REALM_EPOCH,p.policy_revision,p.hash]],
-    [initial?'INSERT INTO support_config_authority SELECT 1,?,?,?,$TIME WHERE $COMMIT':'UPDATE support_config_authority SET realm_epoch=?,policy_revision=?,policy_hash=?,updated_at=$TIME WHERE singleton=1 AND $COMMIT',[env.REALM_EPOCH,p.policy_revision,p.hash]],
-  ],{resource:approval_id});
-  return {policy_revision:p.policy_revision,policy_hash:p.hash};
-}
-export function configAdminGuard(env,s,admin,{device,read=false,approver=false}={}) {
-  check(admin&&typeof admin.issuer==='string'&&typeof admin.subject==='string');
-  if(!read){configEnabled(env);check(Number.isSafeInteger(admin.csrfExpiresAt),403,'CSRF_DENIED');}
-  const grant=adminScopeGuard(env,s,admin,{device,permission:read?'support.read':'support.operate'});
-  return s.tenant==='self'||approver?all(grant,where('EXISTS(SELECT 1 FROM admin_memberships WHERE tenant_id=? AND issuer=? AND subject=? AND active=1 AND role=?)',s.tenant,admin.issuer,admin.subject,s.tenant==='self'?'operator_owner':'tenant_admin')):grant;
-}
+export const configureConfigAuthority=(env,repo,args)=>configureAuthority(env,repo,args,{
+  policy:configPolicy,invalidCode:'SUPPORT_INVALID_CONFIG_CONTRACT',conflictCode:'SUPPORT_CONFIG_CONFLICT',
+  authorityTable:'support_config_authority',receiptsTable:'support_config_authority_receipts',
+  realmGuard:configRealmGuard,policyGuard:configPolicyGuard,commitFn:configCommit});
+export const configAdminGuard=(env,s,admin,options={})=>authorityAdminGuard(env,s,admin,options,{enabled:configEnabled});
 export function configDeviceAuth(env,s,auth,{metadata=false}={}) {
   auth.allowed="d.state='active' AND c.status='active' AND d.installation_id=? AND d.environment=?";
   auth.allowedArgs=[s.installation,s.environment];

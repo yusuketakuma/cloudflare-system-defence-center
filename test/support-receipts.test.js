@@ -74,8 +74,8 @@ for(const self of [false,true])test(`R4a ${self?'self':'customer'} receipt-only 
 test('R4a receipt status is a current observation and report null never changes unknown to failure',async t=>{
   const x=await setup(t,{reported:false});let data=await x.send();
   assert.equal(data.report,null);assert.deepEqual(data.operation,{state:'unknown',state_revision:1});
-  x.db.sqlite.prepare("UPDATE support_operations SET state='grant_consumed',state_revision=0 WHERE operation_id=?").run(x.operationId);
-  data=await x.send();assert.equal(data.report,null);assert.deepEqual(data.operation,{state:'grant_consumed',state_revision:0});
+  // unknownからの逆行はDBトリガで拒否される(grant_consumedへ戻れない)
+  assert.throws(()=>x.db.sqlite.prepare("UPDATE support_operations SET state='grant_consumed',state_revision=0 WHERE operation_id=?").run(x.operationId),/SUPPORT_OPERATION_STATE/);
   x.saveReport();x.db.sqlite.prepare("UPDATE support_operations SET state='succeeded',state_revision=2 WHERE operation_id=?").run(x.operationId);
   data=await x.send();assert.equal(data.report.body_hash,REPORT_HASH);assert.equal(data.operation.state,'succeeded');
   assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) n FROM support_device_requests WHERE kind!='report'").get().n,0);
@@ -104,16 +104,19 @@ test('R4a pregrant status requires the exact saved admission rather than a plann
   for(const change of ['missing','admission_id','admission_id_mismatch','kind','operation','case','ack_operation','ack_receipt','ack_state','ack_extra','body_hash',
     'proposed','approved','queued','denied','unknown','running','succeeded','revision','installation','environment']) {
     const x=await setup(t,{pregrant:true});
-    if(change==='missing')x.db.sqlite.prepare('DELETE FROM support_device_requests').run();
-    else if(change==='admission_id')x.db.sqlite.prepare('UPDATE support_operations SET admission_id=NULL').run();
-    else if(change==='admission_id_mismatch')x.db.sqlite.prepare('UPDATE support_operations SET admission_id=?').run(crypto.randomUUID());
-    else if(change==='kind')x.db.sqlite.prepare("UPDATE support_device_requests SET kind='poll'").run();
-    else if(change==='operation')x.db.sqlite.prepare('UPDATE support_device_requests SET operation_id=?').run(crypto.randomUUID());
+    // リプレイ表・識別子列の書換はDBトリガが先に止める。書込が通った変更だけendpointで検証する。
+    const corrupt=fn=>{try{fn();return true;}catch(error){assert.match(String(error),/SUPPORT_OPERATION_(IDENTITY|STATE)|SUPPORT_REQUEST_(IMMUTABLE|RETAINED)/,change);return false;}};
+    let alive=true;
+    if(change==='missing')alive=corrupt(()=>x.db.sqlite.prepare('DELETE FROM support_device_requests').run());
+    else if(change==='admission_id')alive=corrupt(()=>x.db.sqlite.prepare('UPDATE support_operations SET admission_id=NULL').run());
+    else if(change==='admission_id_mismatch')alive=corrupt(()=>x.db.sqlite.prepare('UPDATE support_operations SET admission_id=?').run(crypto.randomUUID()));
+    else if(change==='kind')alive=corrupt(()=>x.db.sqlite.prepare("UPDATE support_device_requests SET kind='poll'").run());
+    else if(change==='operation')alive=corrupt(()=>x.db.sqlite.prepare('UPDATE support_device_requests SET operation_id=?').run(crypto.randomUUID()));
     else if(change==='case') {
       const other=crypto.randomUUID();
       x.db.sqlite.prepare(`INSERT INTO support_cases(tenant_id,case_id,installation_id,environment,device_id,product,purpose_code,state,case_epoch,policy_epoch,device_epoch,realm_epoch,created_by,creator_issuer,creator_subject,created_at,expires_at,content_expires_at)
         SELECT tenant_id,?,installation_id,environment,device_id,product,purpose_code,state,case_epoch,policy_epoch,device_epoch,realm_epoch,created_by,creator_issuer,creator_subject,created_at,expires_at,content_expires_at FROM support_cases WHERE case_id=?`).run(other,x.caseId);
-      x.db.sqlite.prepare('UPDATE support_device_requests SET case_id=?').run(other);
+      alive=corrupt(()=>x.db.sqlite.prepare('UPDATE support_device_requests SET case_id=?').run(other));
     }
     else if(change.startsWith('ack_')) {
       const ack={schema_version:'sdc.support.v1',operation_id:x.operationId,receipt_id:x.receiptId,state:'locally_admitted'};
@@ -121,14 +124,14 @@ test('R4a pregrant status requires the exact saved admission rather than a plann
       if(change==='ack_receipt')ack.receipt_id=crypto.randomUUID();
       if(change==='ack_state')ack.state='queued';
       if(change==='ack_extra')ack.extra=1;
-      x.db.sqlite.prepare('UPDATE support_device_requests SET response=?').run(canonical(ack));
+      alive=corrupt(()=>x.db.sqlite.prepare('UPDATE support_device_requests SET response=?').run(canonical(ack)));
     }
-    else if(change==='body_hash')x.db.sqlite.prepare("UPDATE support_device_requests SET body_hash='unverified'").run();
-    else if(change==='revision')x.db.sqlite.prepare('UPDATE support_operations SET state_revision=1').run();
-    else if(change==='installation')x.db.sqlite.prepare("UPDATE support_operations SET installation_id='other'").run();
-    else if(change==='environment')x.db.sqlite.prepare("UPDATE support_operations SET environment='other'").run();
-    else x.db.sqlite.prepare('UPDATE support_operations SET state=?').run(change);
-    await assert.rejects(x.send(),error=>error.status===403&&error.code==='SCOPE_DENIED',change);
+    else if(change==='body_hash')alive=corrupt(()=>x.db.sqlite.prepare("UPDATE support_device_requests SET body_hash='unverified'").run());
+    else if(change==='revision')alive=corrupt(()=>x.db.sqlite.prepare('UPDATE support_operations SET state_revision=1').run());
+    else if(change==='installation')alive=corrupt(()=>x.db.sqlite.prepare("UPDATE support_operations SET installation_id='other'").run());
+    else if(change==='environment')alive=corrupt(()=>x.db.sqlite.prepare("UPDATE support_operations SET environment='other'").run());
+    else alive=corrupt(()=>x.db.sqlite.prepare('UPDATE support_operations SET state=?').run(change));
+    if(alive)await assert.rejects(x.send(),error=>error.status===403&&error.code==='SCOPE_DENIED',change);
     assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='SUPPORT_RECEIPT_READ'").get().n,0,change);
   }
   const x=await setup(t,{pregrant:true});
@@ -144,8 +147,9 @@ test('R4a pregrant status fails closed on any impossible report row including an
 test('R4a pregrant status rechecks saved admission at commit and observes current terminal or consumed state',async t=>{
   for(const phase of ['beforeBatch','afterCommit']) {
     const x=await setup(t,{pregrant:true});
+    // リプレイ表の削除はtombstoneトリガで拒否される
     x.db[phase]=()=>x.db.sqlite.prepare('DELETE FROM support_device_requests WHERE request_id=?').run(x.admissionId);
-    await assert.rejects(x.send(),denied,phase);
+    await assert.rejects(x.send(),/SUPPORT_REQUEST_RETAINED/,phase);
   }
   for(const phase of ['beforeBatch','afterCommit'])for(const state of ['canceled','grant_consumed']) {
     const x=await setup(t,{pregrant:true});
@@ -162,9 +166,12 @@ test('R4a receipt status requires exact consumed receipt payload device and full
   for(const change of [{operation_id:crypto.randomUUID()},{receipt_id:crypto.randomUUID()},{payload_hash:'c'.repeat(64)}])await assert.rejects(x.send({...x.body,...change}),error=>error.status===403&&error.code==='SCOPE_DENIED');
   for(const change of [{extra:1},{status_id:'invalid'},{report_id:null},{schema_version:'other'},{payload_hash:HEX.toUpperCase()}])await assert.rejects(x.send({...x.body,...change}),error=>error.status===400);
   assert.equal((await x.send({...x.body,report_id:crypto.randomUUID()})).report,null);
-  x.db.sqlite.prepare('UPDATE support_operations SET grant_id=NULL WHERE operation_id=?').run(x.operationId);await assert.rejects(x.send(),denied);
-  x.db.sqlite.prepare('UPDATE support_operations SET grant_id=? WHERE operation_id=?').run(crypto.randomUUID(),x.operationId);
-  x.db.sqlite.prepare("UPDATE support_operations SET installation_id='other' WHERE operation_id=?").run(x.operationId);await assert.rejects(x.send(),denied);
+  // 消費済みgrant識別子やscope列の書換はidentityトリガで拒否される
+  for(const mutate of [
+    ()=>x.db.sqlite.prepare('UPDATE support_operations SET grant_id=NULL WHERE operation_id=?').run(x.operationId),
+    ()=>x.db.sqlite.prepare('UPDATE support_operations SET grant_id=? WHERE operation_id=?').run(crypto.randomUUID(),x.operationId),
+    ()=>x.db.sqlite.prepare("UPDATE support_operations SET installation_id='other' WHERE operation_id=?").run(x.operationId),
+  ])assert.throws(mutate,/SUPPORT_OPERATION_IDENTITY/);
 });
 
 for(const pregrant of [false,true])test(`R4a another authenticated device cannot read a ${pregrant?'pregrant':'consumed'} operation receipt`,async t=>{

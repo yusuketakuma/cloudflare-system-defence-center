@@ -29,6 +29,8 @@ export class FleetRepository {
     };
     let authorization='1=1',authArgs=[];
     if(auth){
+      // auth.allowed未設定の経路はここで明示的に止める(SQLへの'undefined'混入ではなくfail-closedの明確な障害)。
+      if(!auth.allowed)throw new HttpError(503,'AUTH_GUARD_MISSING');
       authorization=`EXISTS(SELECT 1 FROM devices d JOIN device_credentials c ON d.tenant_id=c.tenant_id AND d.device_id=c.device_id
         WHERE d.tenant_id=? AND d.device_id=? AND c.key_id=? AND d.policy_epoch=? AND c.ciphertext=? AND ${auth.allowed}
         AND (${auth.realmGuard?.sql??'1=1'}) AND (c.expires_at IS NULL OR c.expires_at>$NOW)) AND ABS($NOW-?)<=300000

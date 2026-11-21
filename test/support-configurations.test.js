@@ -363,7 +363,7 @@ test('R4c-2 runtime the existing support broker and admin mutation delegate conf
 for(const self of [false,true])test(`R4c-2 runtime ${self?'self':'customer'} Console rejects a BOM and binds the original raw bytes to the proposal ID`,async t=>{
   const x=await setup(t,{self}),jwt=await accessFixture(x.env),controller=createConsole(()=>x.now(),jwt.fetcher),prefix=self?'':'/tenants/'+x.s.tenant+'/'+x.s.installation;
   const consoleEnv={...x.env};for(const name of ['FLEET_KEK','SUPPORT_PRIVATE_KEY','SUPPORT_RESTART_PRIVATE_KEY','SUPPORT_TRANSFER_PRIVATE_KEY','SUPPORT_CONFIG_PRIVATE_KEY'])delete consoleEnv[name];
-  const token=await jwt.token({sub:x.support.subject}),csrf=await csrfToken(x.env,{issuer:x.support.issuer,subject:x.support.subject},x.now());
+  const token=await jwt.token({sub:x.support.subject}),csrf=await csrfToken(x.env,{issuer:x.support.issuer,subject:x.support.subject},x.now(),x.s.tenant);
   const post=raw=>controller.fetch(new Request('https://console.invalid'+prefix+'/admin/v1/support/configurations/operations/propose',{method:'POST',headers:{'content-type':'application/json',origin:'https://console.invalid','cf-access-jwt-assertion':token},body:raw}),consoleEnv);
   const count=()=>x.db.sqlite.prepare('SELECT COUNT(*) n FROM support_config_operations').get().n;
   const body={proposal_id:uuid(),operation_id:uuid(),case_id:x.caseId,device_id:x.identity.device_id,case_epoch:1,local_consent_epoch:1,excerpt_transfer_id:x.excerpt.transfer_id,config_profile_id:'support-poll',changes:[{key:'poll_interval_seconds',from:60,to:30}],duration_ms:1800000,csrf};

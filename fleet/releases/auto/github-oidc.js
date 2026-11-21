@@ -12,13 +12,21 @@ const encoder = new TextEncoder();
 
 function decode(value) {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('JWT');
-  return Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+  const b64 = value.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - value.length % 4) % 4);
+  return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 }
 
 const CLAIM_STRINGS = ['repository_id', 'repository_owner_id', 'workflow_ref', 'workflow_sha',
   'run_id', 'run_attempt', 'event_name', 'ref', 'environment', 'runner_environment'];
 
-async function fetchJwks(fetcher, now) {
+// fetcherをキーにするWeakMapの短期キャッシュ。kid不一致またはTTL切れの時のみ再取得する。
+// fetcher差し替え(テスト等)で自動的にエントリが分離・解放される。
+const jwksCache = new WeakMap();
+const JWKS_TTL_MS = 300000, JWKS_REFETCH_MS = 60000, JWKS_STALE_MS = 600000;
+async function fetchJwks(fetcher, now, kid, { force = false } = {}) {
+  const cached = jwksCache.get(fetcher);
+  // kid既知→キャッシュ応答。kid未知は直近取得から60秒未満なら再取得しない(fetch誘発の抑制)。
+  if (!force && cached && cached.expiry > now && ((!kid || cached.jwks.keys?.some(k => k.kid === kid)) || now - cached.lastFetch < JWKS_REFETCH_MS)) return { jwks: cached.jwks, fresh: false };
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
   try {
     const r = await fetcher(JWKS_URL, { redirect: 'manual', signal: controller.signal, headers: { accept: 'application/json' } });
@@ -33,9 +41,14 @@ async function fetchJwks(fetcher, now) {
     } finally { reader.releaseLock(); }
     const all = new Uint8Array(length); let offset = 0;
     for (const c of chunks) { all.set(c, offset); offset += c.length; }
-    return strictJSON(new TextDecoder('utf-8', { fatal: true }).decode(all));
-  } catch { throw new HttpError(503, 'PUBLISHER_OIDC_UNAVAILABLE'); }
-  finally { clearTimeout(timer); }
+    const jwks = strictJSON(new TextDecoder('utf-8', { fatal: true }).decode(all));
+    jwksCache.set(fetcher, { jwks, expiry: now + JWKS_TTL_MS, lastFetch: now });
+    return { jwks, fresh: true };
+  } catch (e) {
+    clearTimeout(timer);
+    if (cached && now - cached.lastFetch < JWKS_STALE_MS) return { jwks: cached.jwks, fresh: false };
+    throw new HttpError(503, 'PUBLISHER_OIDC_UNAVAILABLE');
+  } finally { clearTimeout(timer); }
 }
 
 function claimString(claims, name) {
@@ -91,12 +104,20 @@ export async function verifyPublisherOidc(request, env, now, { fetcher = fetch, 
     const hasJobRef = claims.job_workflow_ref !== undefined || claims.job_workflow_sha !== undefined;
     if (hasJobRef && (claimString(claims, 'job_workflow_ref') === null || claimString(claims, 'job_workflow_sha') === null))
       throw new Error('JWT');
-    const keys = await fetchJwks(fetcher, now);
-    const jwk = keys.keys?.find(k => k.kid === jwtHeader.kid && k.kty === 'RSA' && (!k.alg || k.alg === 'RS256') && (!k.use || k.use === 'sig'));
-    if (!jwk) throw new Error('JWT');
-    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
-    if (!await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, decode(parts[2]), text.encode(parts[0] + '.' + parts[1])))
-      throw new Error('JWT');
+    const fetched = await fetchJwks(fetcher, now, jwtHeader.kid);
+    const findJwk = ks => ks.keys?.find(k => k.kid === jwtHeader.kid && k.kty === 'RSA' && (!k.alg || k.alg === 'RS256') && (!k.use || k.use === 'sig'));
+    const verifyWith = async jwk => {
+      const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+      return crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, decode(parts[2]), text.encode(parts[0] + '.' + parts[1]));
+    };
+    let jwk = findJwk(fetched.jwks);
+    if (!(jwk && await verifyWith(jwk))) {
+      // 鍵更新(同kidで材料更新)のみ再取得を許す。kid不在はREFETCH間隔に委ねる。
+      if (fetched.fresh || !jwk) throw new Error('JWT');
+      const retried = await fetchJwks(fetcher, now, jwtHeader.kid, { force: true });
+      jwk = findJwk(retried.jwks);
+      if (!jwk || !await verifyWith(jwk)) throw new Error('JWT');
+    }
     // 署名検証済みclaimのworkflow_shaだけをclosure照合へ渡す。
     if (typeof resolveWorkflowDigest !== 'function') throw new HttpError(503, 'PUBLISHER_OIDC_UNAVAILABLE');
     const closure = await resolveWorkflowDigest(claims.workflow_sha);

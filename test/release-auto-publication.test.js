@@ -298,7 +298,8 @@ async function registerFixture(t) {
   const opts = { repo: f.x.repo, now: NOW,
     verifyRelease: async () => ({ observed_at: NOW, facts: { github_release_id: 777001, tag_name: 'v3.1.0',
       target_commitish: 'd'.repeat(40), assets: verification.assets.map(a => ({ asset_id: a.asset_id, name: a.name, size: a.size, sha256: a.sha256 })) } }),
-    verifierPins: { closure_sha256: VCLS, toolchain_sha256: VTOOL }, oidcRun: 111, oidcAttempt: 1 };
+    verifierPins: { closure_sha256: VCLS, toolchain_sha256: VTOOL }, oidcRun: 111, oidcAttempt: 1,
+    publisherIdentity: 'publisher-test' };
   return { ...f, pub, plan, verification, request, opts };
 }
 

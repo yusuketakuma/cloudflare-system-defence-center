@@ -35,6 +35,8 @@ export class D1 {
       this.sqlite.exec(readFileSync(new URL('../fleet/migrations/0017_support_configurations.sql', import.meta.url), 'utf8'));
       this.sqlite.exec(readFileSync(new URL('../fleet/migrations/0034_devices_active_per_installation.sql', import.meta.url), 'utf8'));
       this.sqlite.exec(readFileSync(new URL('../fleet/migrations/0035_device_telemetry.sql', import.meta.url), 'utf8'));
+      this.sqlite.exec(readFileSync(new URL('../fleet/migrations/0037_support_operations_integrity.sql', import.meta.url), 'utf8'));
+      this.sqlite.exec(readFileSync(new URL('../fleet/migrations/0038_audit_beacon.sql', import.meta.url), 'utf8'));
     }
     else {
       this.sqlite.exec(readFileSync(new URL('../migrations/0001_baseline.sql', import.meta.url), 'utf8'));
@@ -44,6 +46,8 @@ export class D1 {
   migrate() {
     this.sqlite.exec(readFileSync(new URL('../migrations/0002_safety.sql', import.meta.url), 'utf8'));
     this.sqlite.exec(readFileSync(new URL('../migrations/0003_reconciliation_proofs.sql', import.meta.url), 'utf8'));
+    this.sqlite.exec(readFileSync(new URL('../migrations/0004_outbox_evaluated.sql', import.meta.url), 'utf8'));
+    this.sqlite.exec(readFileSync(new URL('../migrations/0005_add_intent_inflight.sql', import.meta.url), 'utf8'));
   }
   prepare(sql) { return new Statement(this, sql, []); }
   async batch(statements) {

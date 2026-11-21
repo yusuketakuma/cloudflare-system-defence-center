@@ -1,6 +1,7 @@
 import { HttpError, exactFields, strictJSON, digest } from '../../src/security.js';
 import { uuid } from '../crypto.js';
 import { canonical, PURPOSE_CODES } from './contracts.js';
+import { wireHelpers } from '../wire-common.js';
 import { validateRestartPreflight } from './restart-contracts.js';
 
 export const RESTART_PURPOSES=Object.freeze(['restart-operation','restart-execution-grant','restart-consent-preview']);
@@ -31,22 +32,9 @@ const encoder=new TextEncoder(),ZERO='0'.repeat(64);
 const fail=(status=400,code='SUPPORT_INVALID_RESTART_CONTRACT')=>{throw new HttpError(status,code);};
 const check=ok=>{if(!ok)fail();};
 const conflict=ok=>{if(!ok)fail(409,'SUPPORT_RESTART_BINDING_CONFLICT');};
-const match=(v,re)=>typeof v==='string'&&re.test(v);
-const hex=v=>match(v,/^[0-9a-f]{64}$/);
-const integer=v=>Number.isSafeInteger(v)&&v>=0&&!Object.is(v,-0);
-const positive=v=>integer(v)&&v>0;
+const {match,hex,integer,positive,fields,input}=wireHelpers(fail);
 const generation=v=>match(v,/^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/);
 const same=(a,b)=>canonical(a)===canonical(b);
-const fields=(v,names)=>{try{exactFields(v,['schema_version',...names]);}catch{fail();}};
-function input(value,limit=8192) {
-  try {
-    if(typeof value==='string'||value instanceof Uint8Array) {
-      check((typeof value==='string'?encoder.encode(value).length:value.byteLength)<=limit);
-      value=strictJSON(typeof value==='string'?value:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(value));
-    }
-    const json=canonical(value);check(json.length<=limit);return strictJSON(json);
-  }catch{fail();}
-}
 function scope(v,caseRequired=true) {
   for(const key of ['tenant','installation'])check(match(v[key],/^[a-z0-9][a-z0-9_-]{0,63}$/));
   check(uuid(v.device_id)&&match(v.environment,/^[a-z0-9_-]{1,32}$/));if(caseRequired)check(uuid(v.case_id));
@@ -130,7 +118,8 @@ export function validateRestartResult(value,{now=Date.now(),checkTime=true}={}) 
   for(const key of ['start_receipt_id','handoff_receipt_id','handoff_parent_receipt_id','supervisor_launch_id','successor_launch_id'])check(v[key]===null||uuid(v[key]));
   let previous=0;
   for(const key of ['started_at','drain_completed_at','old_owner_exit_at','ready_observed_at'])if(v[key]!==null){check(integer(v[key])&&previous<=v[key]&&v[key]<=v.generated_at);previous=v[key];}
-  check(v.started_at===null||v.start_receipt_id!==null);
+  // started_atとstart_receipt_idは組で存在する(片方のみ受理しない)。
+  check((v.started_at===null)===(v.start_receipt_id===null));
   check(v.successor_runtime_generation===null||generation(v.successor_runtime_generation)&&v.successor_runtime_generation!==v.params.expected_runtime_generation);
   check((v.handoff_receipt_id===null)===(v.handoff_parent_receipt_id===null));
   if(v.handoff_receipt_id!==null)check(v.handoff_parent_receipt_id===v.start_receipt_id&&v.successor_runtime_generation!==null);

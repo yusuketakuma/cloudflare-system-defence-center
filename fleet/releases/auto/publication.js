@@ -265,7 +265,7 @@ const REGISTER_ASSETS = Object.freeze([...Object.values(RESERVED_ASSETS), BUNDLE
  * recordを返し、異なるregister要求は409。
  */
 export async function registerPublication(body, { repo, now, verifyRelease, verifierPins,
-  oidcRun, oidcAttempt }) {
+  oidcRun, oidcAttempt, publisherIdentity }) {
   const request = parsePublisherInput(body, 'PublicationRegisterRequest');
   const verification = validateAutoValue(request.verification, { definition: 'GithubVerification' });
   check(verification.publication_id === request.publication_id, 400, 'CONTRACT_INVALID');
@@ -282,6 +282,8 @@ export async function registerPublication(body, { repo, now, verifyRelease, veri
     return { ...record, replayed: true };
   }
   check(pub.phase === 'packaged', 409, 'PUBLICATION_PHASE');
+  // reserveを行ったpublisher identityのみがregisterできる(fencing_token共有を越えた束縛)。
+  check(publisherIdentity && pub.publisher_identity === publisherIdentity, 403, 'SCOPE_DENIED');
   check(pub.revision === request.expected_revision && pub.fencing_token === request.fencing_token
     && pub.lease_expires_at > now, 409, 'PUBLICATION_CAS');
   // 検証者closure/toolchainは配備pinと一致必須。未設定はfail-closed。
@@ -293,6 +295,10 @@ export async function registerPublication(body, { repo, now, verifyRelease, veri
   check(typeof oidcRun === 'number' && oidcRun === verification.publisher_run_id
     && typeof oidcAttempt === 'number' && oidcAttempt === verification.publisher_run_attempt,
     403, 'PUBLISHER_RUN_MISMATCH');
+  // BuildRequestがupstream runを宣言している場合、registerのOIDC runと一致必須。
+  const build = JSON.parse(pub.request_raw);
+  check(build.upstream_run_id === null || build.upstream_run_id === undefined ||
+    (build.upstream_run_id === oidcRun && build.upstream_run_attempt === oidcAttempt), 403, 'PUBLISHER_RUN_MISMATCH');
   check(verification.observed_at <= now + 60000 && verification.observed_at >= now - PUBLICATION_LEASE_MS,
     422, 'VERIFICATION_STALE');
   // sourceは署名済みacceptanceのSourceRefと完全一致を要求(所有者/snapshot含む)。

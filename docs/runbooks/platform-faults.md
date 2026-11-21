@@ -9,13 +9,15 @@
 | 項目 | 内容 |
 | --- | --- |
 | `schema_version` | `sdc.diagnostics.platform-fault.v1` |
-| `component` | ingest、console、support、diagnostics、retentionの固定分類 |
+| `component` | ingest、console、support、diagnostics、retention、web、mcs-auto、mcs-auto-publicationの固定分類。呼出し側が渡した `*_UNAVAILABLE` コードは分類ごとに PLATFORM_CODES へ正規化される |
 | `code` | D1_UNAVAILABLE、ACCESS_UNAVAILABLE、KEY_UNAVAILABLE、SIGNING_UNAVAILABLE、LIMITS_UNAVAILABLE、CONFIG_UNAVAILABLE、UNEXPECTEDの固定分類 |
 | `bucket_start` | 10分単位に丸めた時刻。個々の要求時刻ではない |
 
 例外文、要求本文、ヘッダー、URL、path、tenant・端末・案件のID、秘密値はアプリケーションからログへ渡さない。未知項目や分類、丸めていない時刻を渡すと出力を拒否する。分類は既存の処理が確定した範囲に限り、原因が不明な障害は `UNEXPECTED` とする。
 
-機能が無効なら出力しない。既存factoryの `observer=null` も維持する。独立したobserverを渡す構成では、その受領条件を別に確認する。
+機能が無効なら出力しない。wrangler例は `DIAGNOSTICS_ENABLED='false'` と `observability.enabled:false` が既定なので、既定配備ではplatform faultはどこにも残らない。既定構成で障害コードを残したい場合は、fleet scheduled の失敗が scope・段階ラベル付きで `audit_events`(action `SCHEDULER_FAILED`)へ記録される経路を使うか、Workerのobservabilityを有効化してobserverを結線する。既存factoryの `observer=null` も維持する。独立したobserverを渡す構成では、その受領条件を別に確認する。
+
+なお、HTTPエラーのstatus/code対応はworker間で意図的に揃えていない面がある（例: R0は未知pathを404 `NOT_FOUND`・非POSTを405 `METHOD_NOT_ALLOWED`で返すが、fleetのconsole/ingestは両方とも400 `UNKNOWN_ROUTE`）。各workerの応答はそれぞれのcontract文書（例: `contracts/r0-v1.md`）に従う。
 
 ## 実環境で確認する手順
 

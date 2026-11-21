@@ -3,8 +3,10 @@ import { uuid } from '../crypto.js';
 import { canonical } from './contracts.js';
 
 const LIMITS=Object.freeze({diagnostic_report:1048576,config_excerpt:16384});
-const STATES=Object.freeze(['prepared','receiving','staged','validated','available','expired','revoked','deleted','rejected','reconciling']);
-const TERMINAL=Object.freeze(['expired','revoked','deleted','rejected']);
+// state語彙はDB CHECK/TRANSFER_STATESと一致させる。deny系の終端(expired/revoked/rejected相当)は
+// stateではなくdeny_reason列で表現されるため、manifestのstate値としては受理しない。
+const STATES=Object.freeze(['prepared','receiving','staged','validated','available','reconciling','deleted']);
+const TERMINAL=Object.freeze(['deleted']);
 const SCOPE=['tenant','installation','device_id','environment','case_id'];
 const MANIFEST=['schema_version','artifact_id','data_type','payload_schema','generator_id','recipient_id',...SCOPE,'sha256','size','created_at','expires_at','state','content_type','encoding','compression'];
 const TRANSFER=['schema_version','transfer_id','artifact_id',...SCOPE,'direction','sha256','size','created_at','expires_at','attempts','max_attempts','state'];

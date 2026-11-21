@@ -5,6 +5,7 @@ import { verifiedAccessIdentity } from '../access.js';
 import { boundary, response, uuid, keyFormat } from '../crypto.js';
 import { validateWebObservation, validateWebQuery } from './contracts.js';
 import { verifyWebRequest } from './crypto.js';
+import { reportPlatformFailure } from '../diagnostics/platform-logs.js';
 
 const NOW='(unixepoch()*1000)';
 const ASSET_SNAPSHOT='json_array(a.tenant_id,a.asset_id,a.installation_id,a.environment,a.app_id,a.boundary_id,a.host,a.deployment_sha256,a.policy_epoch,a.realm_epoch,a.not_before,a.expires_at,a.minute_limit,a.day_limit,a.request_minute_limit,a.request_day_limit,a.query_minute_limit,a.retention_ms)';
@@ -49,23 +50,28 @@ function audit(a,id,actor,action,resource) {
   return [`INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,result,created_at)
     SELECT ?,?,'system',?,?,?,'accepted',$TIME WHERE $COMMIT`,[a.tenant_id,id,actor,action,resource]];
 }
-function secret(env,key) {
+function secret(env,key,{missing=503}={}) {
+  let keys;
   try {
     check(typeof env.WEB_KEYS_JSON==='string'&&env.WEB_KEYS_JSON.length<=16384);
-    const keys=strictJSON(env.WEB_KEYS_JSON);check(keys&&typeof keys==='object'&&!Array.isArray(keys)&&Object.keys(keys).length<=8);
-    check(Object.keys(keys).every(id=>uuid(id)&&keyFormat(keys[id]))&&Object.hasOwn(keys,key));return keys[key];
+    keys=strictJSON(env.WEB_KEYS_JSON);check(keys&&typeof keys==='object'&&!Array.isArray(keys)&&Object.keys(keys).length<=8);
+    check(Object.keys(keys).every(id=>uuid(id)&&keyFormat(keys[id])));
   } catch {deny(503,'WEB_KEYS_UNAVAILABLE');}
+  // 未知のkey_idは署名検証不可=認証失敗として扱う(設定異常との区別のためステータスを分離)。
+  check(Object.hasOwn(keys,key),missing,'WEB_UNAUTHENTICATED');return keys[key];
 }
 const receipt=row=>({schema_version:'sdc.web.receipt.v1',event_id:row.event_id,receipt_id:row.receipt_id,body_hash:row.body_hash,received_at:row.received_at,expires_at:row.expires_at});
 
 export async function acceptWebObservation(request,env,clock=()=>Date.now()) {
   const {raw}=await readJSON(request),a=await asset(env),producer=request.headers.get('x-sdc-web-producer'),key=request.headers.get('x-sdc-web-key-id');
   check(uuid(producer)&&uuid(key),401,'WEB_UNAUTHENTICATED');
+  check(!(raw[0]===239&&raw[1]===187&&raw[2]===191),400,'WEB_INVALID_EVENT');
+  // 存在確認(producer/credential行)より先に署名検証を行い、unknown key/producer と署名不正を401に揃える。
+  const auth=await verifyWebRequest(request,raw,{audience:env.WEB_AUDIENCE,secret:secret(env,key,{missing:401}),producerId:producer,keyId:key,now:clock()});
   const row=await env.FLEET_DB.prepare(`SELECT p.*,c.key_id,${PRODUCER_SNAPSHOT} AS snapshot FROM web_producers p JOIN web_credentials c
     ON c.tenant_id=p.tenant_id AND c.producer_id=p.producer_id WHERE p.tenant_id=? AND p.asset_id=? AND p.producer_id=? AND c.key_id=?`)
     .bind(a.tenant_id,a.asset_id,producer,key).first();check(row);
   const current=producerGuard(env,a,row);check(await permitted(env.FLEET_DB,current));
-  const auth=await verifyWebRequest(request,raw,{audience:env.WEB_AUDIENCE,secret:secret(env,key),producerId:producer,keyId:key,now:clock()});
   const event=validateWebObservation(raw,{now:clock(),expected:{tenant:a.tenant_id,installation:a.installation_id,asset_id:a.asset_id,environment:a.environment,
     app_id:a.app_id,boundary_id:a.boundary_id,source_kind:row.source_kind,max_coverage:row.max_coverage}});
   const repo=new FleetRepository(env.FLEET_DB,clock,{tenant:a.tenant_id}),id=crypto.randomUUID();
@@ -110,7 +116,8 @@ function viewerGuard(env,a,identity) {
 }
 async function queryObservations(request,env,clock,fetcher) {
   check(request.headers.get('origin')==='https://'+env.WEB_HOST,403,'ORIGIN_DENIED');
-  const {raw}=await readJSON(request),query=validateWebQuery(raw),a=await asset(env);
+  const {raw}=await readJSON(request);check(!(raw[0]===239&&raw[1]===187&&raw[2]===191),400,'WEB_INVALID_EVENT');
+  const query=validateWebQuery(raw),a=await asset(env);
   const identity=await verifiedAccessIdentity(request,env,clock(),fetcher);
   return readObservations(env,a,identity,query,clock);
 }
@@ -144,14 +151,15 @@ export async function readConsoleWebObservations(env,s,identity,clock=()=>Date.n
 
 export async function purgeWebPayloads(env,clock=()=>Date.now()) {
   configured(env);const a=await asset(env),s=scope(a),realm=tenantRealmGuard(env,s,{lifecycle:true});check(!realm.legacySelf);
-  const repo=new FleetRepository(env.FLEET_DB,clock,{tenant:a.tenant_id});
-  await repo.commit(a.tenant_id,crypto.randomUUID(),clock(),'web_retained',`(${realm.sql}) AND EXISTS(SELECT 1 FROM web_assets a WHERE a.asset_id=? AND ${ASSET_SNAPSHOT}=? AND a.realm_epoch=?)`,[...realm.args,a.asset_id,a.snapshot,env.REALM_EPOCH],[
+  const repo=new FleetRepository(env.FLEET_DB,clock,{tenant:a.tenant_id}),id=crypto.randomUUID();
+  await repo.commit(a.tenant_id,id,clock(),'web_retained',`(${realm.sql}) AND EXISTS(SELECT 1 FROM web_assets a WHERE a.asset_id=? AND ${ASSET_SNAPSHOT}=? AND a.realm_epoch=?)`,[...realm.args,a.asset_id,a.snapshot,env.REALM_EPOCH],[
     [`UPDATE web_observations SET payload=NULL WHERE tenant_id=? AND asset_id=? AND payload IS NOT NULL
       AND (expires_at<=$TIME OR received_at+?<=$TIME) AND $COMMIT`,[a.tenant_id,a.asset_id,a.retention_ms]],
     [`DELETE FROM web_nonces WHERE tenant_id=? AND producer_id IN(SELECT producer_id FROM web_producers WHERE tenant_id=? AND asset_id=?) AND expires_at<=$TIME AND $COMMIT`,[a.tenant_id,a.tenant_id,a.asset_id]],
+    audit(a,id,'scheduled','WEB_PAYLOADS_PURGED',a.asset_id),
   ]);
 }
-export function createWebObserver(clock=()=>Date.now(),{fetcher=fetch}={}) {
+export function createWebObserver(clock=()=>Date.now(),{fetcher=fetch,observer=null}={}) {
   return {async fetch(request,env) {
     const id=crypto.randomUUID();
     try {
@@ -159,7 +167,13 @@ export function createWebObserver(clock=()=>Date.now(),{fetcher=fetch}={}) {
       check(request.method==='POST'&&!request.headers.has('range'),400,'UNKNOWN_ROUTE');
       const data=path==='/v2/web/observations'?await acceptWebObservation(request,env,clock):path==='/admin/v1/web/observations/query'?await queryObservations(request,env,clock,fetcher):deny(400,'UNKNOWN_ROUTE');
       return response(200,data,id);
-    }catch(error){return response(error instanceof HttpError?error.status:503,{code:error instanceof HttpError?error.code:'WEB_UNAVAILABLE'},id);}
-  },async scheduled(_event,env){await purgeWebPayloads(env,clock);}};
+    }catch(error){
+      // ERR-05: web worker も platform-fault 記録経路へ接続する(observer注入時のみ)。
+      if(observer)await reportPlatformFailure(observer,'web',error,env,clock(),{status:error instanceof HttpError?error.status:503}).catch(()=>({state:'unavailable'}));
+      return response(error instanceof HttpError?error.status:503,{code:error instanceof HttpError?error.code:'WEB_UNAVAILABLE'},id);}
+  },async scheduled(_event,env){
+    try{await purgeWebPayloads(env,clock);}
+    catch(error){if(observer)await reportPlatformFailure(observer,'web',error,env,clock()).catch(()=>({state:'unavailable'}));throw error;}
+  }};
 }
 export default createWebObserver();

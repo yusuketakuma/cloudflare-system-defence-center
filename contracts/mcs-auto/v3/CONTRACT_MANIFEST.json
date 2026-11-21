@@ -3,7 +3,7 @@
   "document_version": "3.0",
   "created_date": "2026-11-10",
   "status": "specification_not_production_authority",
-  "bundle_digest": "7c97c21d34dee7328a532536bb07185836614c822963b56efa9102704e45c1c3",
+  "bundle_digest": "70c2cbc1ca52cfc1e9539c8d3eff85922690c5bd4ea2ed1056bd52cf7e44c95c",
   "entries": [
     {
       "path": "03_CONTRACTS.md",
@@ -37,8 +37,8 @@
     },
     {
       "path": "contracts/contracts-v3.schema.json",
-      "size": 122163,
-      "sha256": "e635b99ac76f4d0d4b8210fbad56b4c20be9060b9d20a29447710c5769ac6d37"
+      "size": 122345,
+      "sha256": "f1e1632bf3f971b2c02151c4cd2134a8813a1d53aa9bbaea11dc560e30d3f8b0"
     },
     {
       "path": "examples/README.md",
@@ -113,7 +113,7 @@
     {
       "path": "examples/rollout-policy.json",
       "size": 1882,
-      "sha256": "7d02bf6296d12fcf0dcb6fb9cc446e9ced5e31ae7b089150db9eaf6ccbeb2525"
+      "sha256": "4aa937917c1de16fc54f9b6f6c1d27a6124c1f198ca707f6f01f6b34a3ed6e33"
     },
     {
       "path": "examples/rollout-preview.json",

@@ -1,5 +1,5 @@
 import { createPlatformLogObserver, reportPlatformFailure } from './diagnostics/platform-logs.js';
-import { HttpError, readJSON, exactFields, digest } from '../src/security.js';
+import { HttpError, readJSON, exactFields, digest, strictJSON } from '../src/security.js';
 import { FleetRepository } from './repository.js';
 import { boundary, scope, response, uuid, keyFormat, version, randomHex, encryptKey, verifyDevice, bytes } from './crypto.js';
 import { receiveInventory, cleanupInventory } from './inventory.js';
@@ -10,7 +10,11 @@ import { reconcileTenantStop, runRetention } from './retention.js';
 import { AutoRepository } from './releases/auto/repository.js';
 import { reconcileOrphanedStarts } from './releases/auto/releases.js';
 import { detectRolloutAutoPause, reconcileRolloutWaves } from './releases/auto/rollout.js';
-import { runNotifications } from './notifications.js';
+import { runNotifications, notifyLifecycleEvents } from './notifications.js';
+import { createNotificationAdapter } from './notification-adapter.js';
+import { auditChainSweep, auditDigestSweep } from './audit-integrity.js';
+import { integritySweep } from './integrity.js';
+import { createBeaconForwarder } from './diagnostics/beacon.js';
 import { provisionDeviceRequest } from './provision.js';
 
 export const CONSENT='sdc-self-monitoring-v1';
@@ -29,7 +33,7 @@ async function claim(body,env,s,repo,id,now) {
   if(!row) throw new HttpError(401,'TOKEN_DENIED');
   const realm=tenantRealmGuard(env,s),realmEpoch=realm.legacySelf?null:env.REALM_EPOCH;
   if(row.realm_epoch!==realmEpoch||!await repo.db.prepare('SELECT 1 AS permitted WHERE '+realm.sql).bind(...realm.args).first())throw new HttpError(403,'ENROLLMENT_DENIED');
-  const replay=row.claim_id===body.claim_id&&row.fingerprint===fingerprint;
+  const replay=row.claim_id===body.claim_id&&row.fingerprint===fingerprint&&row.installation_id===s.installation;
   if(replay) {
     if(!['claimed','admin_approved'].includes(row.state)||row.pending_expires_at<=now) throw new HttpError(409,'ENROLLMENT_CONFLICT');
     // No state change: reread primary and return the existing identity, never the key.
@@ -94,12 +98,16 @@ async function heartbeat(b,env,s,repo,auth,id,now) {
 async function enrollmentRequest(path,b,env,s,repo,auth,id,now) {
   const confirm=path.endsWith('/confirm');
   fields(b,confirm?['claim_id','consent_revision']:['claim_id']);check(uuid(b.claim_id));
-  const row=await repo.one(s.tenant,'SELECT * FROM enrollments WHERE tenant_id=? AND claim_id=? AND device_id=? AND key_id=?',[b.claim_id,auth.device,auth.key]);
+  // status照合は鍵ローテーション後も可能にするため(claim_id,device_id)で引き、
+  // key_id一致はconfirm(pending期のみ)だけに要求する。
+  const row=await repo.one(s.tenant,'SELECT * FROM enrollments WHERE tenant_id=? AND claim_id=? AND device_id=?',[b.claim_id,auth.device]);
+  if(confirm&&row&&row.key_id!==auth.key)throw new HttpError(403,'ENROLLMENT_DENIED');
   now=repo.now();
   const consent=s.tenant==='self'?CONSENT:CUSTOMER_CONSENT;
   if(!row||row.environment!==s.environment||row.installation_id!==s.installation||row.consent_revision!==consent||!['claimed','admin_approved','active'].includes(row.state)||row.state!=='active'&&row.pending_expires_at<=now) throw new HttpError(403,'ENROLLMENT_DENIED');
   if(confirm) check(b.consent_revision===consent,'CONSENT_MISMATCH');
   const installation=await repo.one(s.tenant,'SELECT display_name FROM installations WHERE tenant_id=? AND installation_id=?',[s.installation]);
+  // 503: installation行不存在/表示名が格納不能な値のときの fail-closed 拒否(オラクル回避で404を返さない)。
   if(!displayLabel(installation?.display_name,512)||!displayLabel(row.alias,40))throw new HttpError(503,'ENROLLMENT_METADATA_UNAVAILABLE');
   const alreadyActive=row.state==='active';
   auth.allowed=alreadyActive?"d.state='active' AND c.status='active'":"d.state='pending' AND c.status='pending'";
@@ -151,6 +159,22 @@ async function rotation(path,b,env,s,repo,auth,id,now) {
   return {rotation_id:b.rotation_id,key_id:keyId,state:result};
 }
 
+// env由来の静的配送設定(NOTIFY_CHANNELS JSON: {"tenant/target_id":{url,secret}})から
+// 実adapterを構築する。関数を持つenvオブジェクト(env.NOTIFIER等)は絶対に採用しない。
+function adapterFromEnv(env,fetcher) {
+  if(typeof env.NOTIFY_CHANNELS!=='string'||env.NOTIFY_CHANNELS.length===0||env.NOTIFY_CHANNELS.length>16384)return null;
+  try {return createNotificationAdapter({fetcher,channels:strictJSON(env.NOTIFY_CHANNELS)});}catch {return null;}
+}
+// observer未注入でもBEACON_URL+BEACON_KEYがあれば独立beaconへ転送する(ERR-05)。
+function observerFromEnv(env,observer,fetcher) {
+  const write=createBeaconForwarder({url:env.BEACON_URL,key:env.BEACON_KEY,fetcher});
+  if(!write)return observer;
+  const beacon=createPlatformLogObserver(write);
+  if(!observer)return beacon;
+  // 既定のconsole observerに加えて独立beaconにも転送する(ERR-05)。
+  return async(record,options)=>{const a=await observer(record,options);const b=await beacon(record,options);return a||b;};
+}
+
 export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,notifier,observer=null}={}) {
   const detection=createDetection({clock,fetcher});
   return {
@@ -161,6 +185,7 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
         if(path==='/health'&&request.method==='GET') return response(200,{code:'ok'},id);
         if(request.method!=='POST'||!['/v2/enrollments/claim','/v2/enrollments/status','/v2/enrollments/confirm','/v2/heartbeats','/v2/device/suspend','/v2/keys/prepare','/v2/keys/commit','/v2/keys/status','/v2/inventory/pages','/v2/device/telemetry','/v2/provisioning/status','/v2/provisioning/ack'].includes(path)) throw new HttpError(400,'UNKNOWN_ROUTE');
         let s=scope(env);const {raw,body}=await readJSON(request),now=clock();
+        // BOMはstrictJSONが剥がして受理するため、provisioning経路だけ生バイトで追加拒否する(多層防御)。
         if(path.startsWith('/v2/provisioning/')&&(request.headers.has('range')||raw[0]===239&&raw[1]===187&&raw[2]===191))throw new HttpError(400,'INVALID_JSON');
         if(path.endsWith('/claim')&&env.CUSTOMER_ENABLED==='true'&&typeof body.token==='string'&&/^[A-Za-z0-9_-]{43}$/.test(body.token)) {
           const row=await env.FLEET_DB.prepare('SELECT tenant_id,installation_id,environment FROM enrollments WHERE token_hash=?').bind(await digest(body.token)).first();
@@ -187,7 +212,7 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
         }
         return response(200,data,id);
       } catch(e) {
-        await reportPlatformFailure(observer,'ingest',e,env,clock());
+        await reportPlatformFailure(observerFromEnv(env,observer,fetcher),'ingest',e,env,clock());
         return response(e instanceof HttpError?e.status:503,{code:e instanceof HttpError?e.code:'STORAGE_UNAVAILABLE'},id);
       }
     },
@@ -200,37 +225,52 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
           OR EXISTS(SELECT 1 FROM tenant_stops t WHERE t.tenant_id=i.tenant_id AND t.installation_id=i.installation_id AND t.environment=i.environment AND t.state='stopping'))
         ORDER BY tenant_id,installation_id LIMIT 101`).bind(env.ENVIRONMENT,env.CUSTOMER_ENABLED??'false').all()).results;
       if(scopes.length>100)throw new HttpError(503,'SCHEDULER_SCOPE_LIMIT');
-      let failures=0;
+      let failures=0;const failedScopes=[];
       const contexts=scopes.map(s=>({s,repo:new FleetRepository(env.FLEET_DB,clock,{tenant:s.tenant,globalLimits:env.CUSTOMER_ENABLED==='true'||env.REALM_EPOCH!==undefined})}));
       for(const {s,repo}of contexts) {
         try {
           const pending=await repo.one(s.tenant,"SELECT COUNT(*) AS count FROM tenant_release_requests WHERE tenant_id=? AND installation_id=? AND environment=? AND state!='confirmed_absent'",[s.installation,s.environment]);
           if(pending.count>100)failures++;
           await reconcileTenantStop(env,s,repo,{restrictions});
-        } catch { failures++; }
+        } catch { failures++;failedScopes.push(`${s.tenant}/${s.installation}:reconcile`); }
       }
       for(const {s,repo}of contexts) {
         let realm;
-        try {realm=tenantRealmGuard(env,s,{lifecycle:true});}catch {failures++;continue;}
+        try {realm=tenantRealmGuard(env,s,{lifecycle:true});}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:realm`);continue;}
         const guard={sql:`(${realm.sql}) AND EXISTS(SELECT 1 FROM installations WHERE tenant_id=? AND installation_id=? AND environment=?)`,args:[...realm.args,s.tenant,s.installation,s.environment]};
-        try {await repo.cleanup(s.tenant,clock(),{scope:s,guard});}catch {failures++;}
-        if(env.INVENTORY_ENABLED==='true')try {await cleanupInventory(s,repo,{guard});}catch {failures++;}
-        try {await runRetention(env,s,repo);}catch {failures++;}
-        try {await reconcileOrphanedStarts(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;}
-        if(s.tenant==='self'){try{await detectRolloutAutoPause(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch{failures++;}try{await reconcileRolloutWaves(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;}}
-        try {const result=await detection.refresh(env,s,repo);if(result.code==='partial'||result.code==='storage_unavailable')failures++;}catch {failures++;}
+        try {await repo.cleanup(s.tenant,clock(),{scope:s,guard});}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:cleanup`);}
+        if(env.INVENTORY_ENABLED==='true')try {await cleanupInventory(s,repo,{guard});}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:inventory`);}
+        try {await runRetention(env,s,repo);}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:retention`);}
+        try {await reconcileOrphanedStarts(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:orphan_reconcile`);}
+        if(s.tenant==='self'){try{await detectRolloutAutoPause(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch{failures++;failedScopes.push(`${s.tenant}/${s.installation}:auto_pause`);}try{await reconcileRolloutWaves(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:rollout_waves`);}}
+        try {const result=await detection.refresh(env,s,repo);if(result.code==='partial'||result.code==='storage_unavailable'){failures++;failedScopes.push(`${s.tenant}/${s.installation}:detection`);}}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:detection`);}
       }
+      // 基盤イベント(rollout pause/blocked・端末offline)を同じconsent経路でqueueする。
+      if(env.NOTIFICATIONS_ENABLED==='true')for(const {s,repo}of contexts)
+        try {await notifyLifecycleEvents(env,s,repo,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:lifecycle_notifications`);}
       // Even when new sends are disabled, independently reconcile previously started notices.
+      const delivery=notifier??adapterFromEnv(env,fetcher);
       for(const {s,repo}of contexts)try {
-        const result=await runNotifications(env,s,repo,{notifier});
-        if(result.code==='notifications_partial'||result.conflicts>0||result.failed>0||result.unknown>0||result.unavailable>0)failures++;
-      }catch {failures++;}
+        const result=await runNotifications(env,s,repo,{notifier:delivery});
+        if(result.code==='notifications_partial'||result.conflicts>0||result.failed>0||result.unknown>0||result.unavailable>0){failures++;failedScopes.push(`${s.tenant}/${s.installation}:notifications`);}
+      }catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:notifications`);}
+      // 監査hash chain・署名digest・integrity sweep(静的artifactのhash再検証)。
+      for(const {s,repo}of contexts) {
+        try {await auditChainSweep(repo,s.tenant,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:audit_chain`);}
+        try {await auditDigestSweep(repo,env,s.tenant,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:audit_digest`);}
+        try {const swept=await integritySweep(repo,s.tenant,clock());if(swept.mismatch>0){failures++;failedScopes.push(`${s.tenant}/${s.installation}:integrity`);}}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:integrity`);}
+      }
       if(failures) {
+        // 失敗したscope・段階を監査へ残す(503コードのみでは原因追跡できないため)。
+        try {
+          const ins=env.FLEET_DB.prepare("INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,epoch,result,created_at) VALUES(?,?,'system','scheduler','SCHEDULER_FAILED',?,NULL,'failed',?)");
+          for(const label of failedScopes.slice(0,100))await ins.bind(label.split('/')[0],crypto.randomUUID(),label,clock()).run();
+        } catch { /* 監査挿入自体の失敗は上書きしない */ }
         throw new HttpError(503,'SCHEDULER_INCOMPLETE');
       }
       return {code:'complete',scopes:contexts.length};
       } catch(error) {
-        await reportPlatformFailure(observer,'retention',error,env,clock());
+        await reportPlatformFailure(observerFromEnv(env,observer,fetcher),'retention',error,env,clock());
         throw error;
       }
     },

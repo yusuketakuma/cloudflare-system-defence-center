@@ -9,6 +9,12 @@
   "triggers": { "crons": ["*/10 * * * *"] }
   // Add an approved dedicated primary FLEET_DB binding and exact route only after real-environment approval.
   // FLEET_KEK is a 32-byte hex Worker Secret. Never put it in this file.
+  // NOTIFY_CHANNELS: notification delivery adapterの静的経路表(Worker Secret, JSON文字列)。
+  //   形式: {"<tenant>/<target_id>":{"url":"https://<登録origin>/<path>","secret":"<32文字以上の共有秘密>"}}
+  //   未設定時はDELIVERY_UNAVAILABLE(手動配送)のまま。urlはhttpsのみ、secretはenv経由のみ。
+  // BEACON_URL + BEACON_KEY(32文字以上): 設定するとplatform-fault固定recordを独立beacon受信Workerへ
+  //   HMAC署名付きで転送する(中央障害時の独立sink)。両方未設定なら既定のconsole記録のみ。
+  // AUDIT_DIGEST_PINNED_KEYS/PRIVATE_KEY/SIGNING_KID: 設定すると監査hash chainの署名digestを発行する。
 }
 
 // PROVISION_POLICY is a validated public policy, independently approved before activation.

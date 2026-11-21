@@ -16,14 +16,15 @@ import { proposeOperation, approveOperation, readOperations, pollOperations, adm
 import { previewConsent } from './preview.js';
 import { acceptConsent } from './consent.js';
 import { readOperationStatus } from './receipts.js';
+import { exportEvidencePack } from './evidence.js';
 import { registerRestartService, revokeRestartService, readRestartRegistration, proposeRestart, approveRestart, readRestarts, recordRestartInspection, previewRestart, acceptRestart, pollRestarts, admitRestart, grantRestart, reportRestart, statusRestart } from './restarts.js';
 
 function enabled(env) {
   if(env.SUPPORT_ENABLED!=='true'||typeof env.REALM_EPOCH!=='string')throw new HttpError(403,'SCOPE_DENIED');
 }
-function signing(env,restart=false) {
+function signing(env,prefix='SUPPORT_') {
   try {
-    const prefix=restart?'SUPPORT_RESTART_':'SUPPORT_',pins=env[prefix+'PINNED_KEYS'],privateKey=env[prefix+'PRIVATE_KEY'],kid=env[prefix+'SIGNING_KID'];
+    const pins=env[prefix+'PINNED_KEYS'],privateKey=env[prefix+'PRIVATE_KEY'],kid=env[prefix+'SIGNING_KID'];
     if(typeof pins!=='string'||pins.length>16384||typeof privateKey!=='string'||privateKey.length>8192||typeof kid!=='string')throw new Error();
     const keys=strictJSON(pins);
     if(!Array.isArray(keys)||keys.length<1||keys.length>8)throw new Error();
@@ -42,6 +43,7 @@ export async function supportAdminMutation(path,body,env,s,repo,admin,id,now,opt
     '/admin/v1/support/cases/assign':assignCase,
     '/admin/v1/support/cases/close':closeCase,
     '/admin/v1/support/cases/read':readCase,
+    '/admin/v1/support/cases/evidence':(body,env,s,repo,admin,id,now,options)=>exportEvidencePack(body,env,s,repo,admin,id,now,{signing:signing(env,'SUPPORT_EVIDENCE_')}),
     '/admin/v1/support/operations/propose':proposeOperation,
     '/admin/v1/support/operations/read':readOperations,
     '/admin/v1/support/restarts/services/register':registerRestartService,
@@ -105,7 +107,7 @@ export function createSupportBroker(clock=()=>Date.now(),{observer=null}={}) {
         // Handler-specific credential checks must not replace the provisioning condition.
         repo.commit=(tenant,id,now,code,guard,args,writes,options)=>commit(tenant,id,now,code,`(${guard}) AND (${current.sql})`,[...args,...current.args],writes,options);
       }
-      const data=await routes[path](body,env,s,repo,auth,id,now,...(path.endsWith('/grant')||path.endsWith('/poll')||path.endsWith('/preview')||path.endsWith('/accept')?[signing(env,path.startsWith('/v2/support/restarts/'))]:[]));
+      const data=await routes[path](body,env,s,repo,auth,id,now,...(path.endsWith('/grant')||path.endsWith('/poll')||path.endsWith('/preview')||path.endsWith('/accept')?[signing(env,path.startsWith('/v2/support/restarts/')?'SUPPORT_RESTART_':'SUPPORT_')]:[]));
       return response(200,data,id);
     } catch(error) {
       await reportPlatformFailure(observer,'support',error,env,clock());

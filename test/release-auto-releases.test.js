@@ -48,7 +48,7 @@ function setup(t) {
   for (const m of ['0018_releases.sql', '0019_release_apply.sql',
     '0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql',
     '0023_mcs_auto_policy_admin.sql', '0025_mcs_auto_publication_request.sql', '0026_mcs_auto_rollout_create.sql',
-    '0027_mcs_auto_publication_finalize.sql', '0028_mcs_auto_select_requests.sql', '0029_mcs_auto_rollout_actions.sql']) db.sqlite.exec(sql(m));
+    '0027_mcs_auto_publication_finalize.sql', '0028_mcs_auto_select_requests.sql', '0029_mcs_auto_rollout_actions.sql','0036_mcs_auto_rollout_scope.sql']) db.sqlite.exec(sql(m));
   const env = fleetEnv(db), repo = new AutoRepository(db, () => NOW, { tenant: TENANT });
   db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES(?,?,?,'synthetic','Synthetic','active',?)")
     .run(TENANT, DEVICE, INSTALL, NOW);

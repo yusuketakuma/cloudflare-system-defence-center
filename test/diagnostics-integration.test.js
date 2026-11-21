@@ -54,7 +54,7 @@ async function setup(t,{customer=false,enabled=true,observer=null,includeSelf=fa
   x.adminIdentity={issuer:ISSUER,subject:'synthetic-owner',expiresAt:NOW+200*DAY,csrfExpiresAt:NOW+200*DAY};
   x.admin=async(path,body,options={})=>{
     const s=options.s??x.s,prefix=s.tenant==='self'?'':`/tenants/${s.tenant}/${s.installation}`;
-    const payload={...body,...(options.csrf===false?{}:{csrf:await csrfToken(env,{issuer:ISSUER,subject:'synthetic-owner'},now)})};
+    const payload={...body,...(options.csrf===false?{}:{csrf:await csrfToken(env,{issuer:ISSUER,subject:'synthetic-owner'},now,s.tenant)})};
     const raw=typeof options.raw==='function'?options.raw(payload):options.raw??JSON.stringify(payload),headers={'content-type':'application/json',origin:options.origin??'https://console.invalid'};
     if(options.auth!==false)headers['cf-access-jwt-assertion']=await jwt.token({exp:Math.floor(now/1000)+3600});
     return console.fetch(new Request('https://console.invalid'+prefix+'/admin/v1/diagnostics/'+path,{method:'POST',headers,body:raw}),options.env??env);

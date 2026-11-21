@@ -14,6 +14,7 @@ export const VERSIONS=Object.freeze({
 export const LIMITS=Object.freeze({
   max_body_bytes:16384,events_per_batch:64,count_max:100000,dropped_max:1000000,bucket_ms:600000,max_age_ms:7*DAY,max_future_ms:300000,
   device_batches_day:288,tenant_batches_day:20000,device_status_day:1440,status_batch_ids:16,case_artifacts:8,
+  // tenant_contracts.diagnostic_days 列は意図的に参照しない(CONSENT_SCOPEの7日固定が契約)。
   retention_ms:7*DAY,receipt_retention_ms:180*DAY,artifact_approval_ms:1800000,consent_min_ms:60000,consent_max_ms:90*DAY,read_rows:500,
   spool_events:1000,spool_bytes:1048576,spool_age_ms:7*DAY,max_retries:3,observer_timeout_ms:2000,
 });
@@ -21,7 +22,7 @@ export const COMPONENTS=Object.freeze(['runtime','scheduler','notification','con
 export const STAGES=Object.freeze(['startup','run','send','receive','apply','verify','shutdown','unknown']);
 export const CODES=Object.freeze(['TIMEOUT','UNAVAILABLE','REJECTED','INVALID_STATE','RESOURCE_LIMIT','PERMISSION_DENIED','CONFLICT','INTEGRITY_FAILURE','CRASH','UNKNOWN']);
 export const SEVERITIES=Object.freeze(['info','warning','error','critical']);
-export const PLATFORM_COMPONENTS=Object.freeze(['ingest','console','support','diagnostics','retention']);
+export const PLATFORM_COMPONENTS=Object.freeze(['ingest','console','support','diagnostics','retention','web','mcs-auto','mcs-auto-publication']);
 export const PLATFORM_CODES=Object.freeze(['D1_UNAVAILABLE','ACCESS_UNAVAILABLE','KEY_UNAVAILABLE','SIGNING_UNAVAILABLE','LIMITS_UNAVAILABLE','CONFIG_UNAVAILABLE','UNEXPECTED']);
 const EVENT=['component','stage','code','severity','bucket_start','count'];
 /** What a grant permits, shown to the approver; status/read never stands in for a grant. */

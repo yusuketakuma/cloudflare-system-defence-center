@@ -126,11 +126,8 @@
         "staged",
         "validated",
         "available",
-        "expired",
-        "revoked",
-        "deleted",
-        "rejected",
-        "reconciling"
+        "reconciling",
+        "deleted"
       ]
     },
     "transfer": {
@@ -215,7 +212,7 @@
           "$ref": "#/$defs/state"
         }
       },
-      "$comment": "Runtime additionally binds artifact_id/full scope/digest/size to a previously registered valid manifest, and full scope/direction to independent expected authorization. created_at >= manifest.created_at, expires_at <= manifest.expires_at and created_at <= now < expires_at are required; explicit allowExpired permits only past expiry, never future creation. Same transfer ID fixes every field except state/attempts; attempts cannot decrease. A terminal expired/revoked/deleted/rejected snapshot must remain in that terminal set, including across intermediate snapshots; it cannot return to prepared/receiving/staged/validated/available/reconciling. GC reconciliation must retain the separate terminal authority state in the future DB design. These local checks do not implement the full DB/CAS state machine, consent, quota, writer terminality or deletion evidence."
+      "$comment": "Runtime additionally binds artifact_id/full scope/digest/size to a previously registered valid manifest, and full scope/direction to independent expected authorization. created_at >= manifest.created_at, expires_at <= manifest.expires_at and created_at <= now < expires_at are required; explicit allowExpired permits only past expiry, never future creation. Same transfer ID fixes every field except state/attempts; attempts cannot decrease. deny系終端(expired/revoked/rejected相当)はstateではなくdeny_reasonで表現され、state='deleted'のterminal snapshotはそれに留まる。它はprepared/receiving/staged/validated/available/reconcilingへ戻れない。 GC reconciliation must retain the separate terminal authority state in the future DB design. These local checks do not implement the full DB/CAS state machine, consent, quota, writer terminality or deletion evidence."
     },
     "registration": {
       "type": "object",

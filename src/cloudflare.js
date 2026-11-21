@@ -45,22 +45,23 @@ export class CloudflareLists {
       if (cursor) query.set('cursor', cursor);
       const body = await this.request(`/accounts/${id(account)}/rules/lists/${id(list)}/items?${query}`);
       if (!Array.isArray(body.result) || !body.result_info?.cursors || body.result.length > 100)
-        return { items, complete: false };
+        return { items, complete: false, authoritative: false };
       for (const item of body.result) {
         if (!item || typeof item.ip !== 'string') throw new Error('INVALID_PROVIDER_ITEM');
         // A range is not an exact owned host item, and cannot establish its absence.
-        if (item.ip.includes('/')) return { items, complete: false };
+        if (item.ip.includes('/')) return { items, complete: false, authoritative: false };
         if (normalizeIP(item.ip) === normalized) {
           id(item.id);
           items.push({ id: item.id, ip: normalizeIP(item.ip), comment: item.comment ?? '' });
         }
       }
       const next = body.result_info.cursors.after;
-      if (next === undefined || next === null || next === '') return { items, complete: true };
-      if (typeof next !== 'string' || next.length > 512 || seen.has(next)) return { items, complete: false };
+      if (next === undefined || next === null || next === '')
+        return { items, complete: true, authoritative: this.capabilities.authoritativeAbsence };
+      if (typeof next !== 'string' || next.length > 512 || seen.has(next)) return { items, complete: false, authoritative: false };
       seen.add(next); cursor = next;
     }
-    return { items, complete: false };
+    return { items, complete: false, authoritative: false };
   }
   async add(account, list, ip, comment) {
     if (!this.capabilities.exclusiveWriter) throw new Error('UNVERIFIED_WRITER_SCOPE');

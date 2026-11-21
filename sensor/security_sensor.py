@@ -84,8 +84,16 @@ def capture(directory, source, *, expected_uid):
                 raise CaptureError('UNSAFE_SOURCE')
             current = db.execute('SELECT dev,inode,offset,fragment FROM sources WHERE path=?', (key,)).fetchone()
             offset = current[2] if current and current[:2] == (info.st_dev, info.st_ino) else 0
-            if current and (current[:2] != (info.st_dev, info.st_ino) or info.st_size < offset):
-                raise CaptureError('SOURCE_DISCONTINUITY')
+            rotated = bool(current and (current[:2] != (info.st_dev, info.st_ino) or info.st_size < offset))
+            if rotated:
+                # Log rotation / truncation: restart the cursor at the new
+                # file's start instead of failing permanently.
+                offset = 0
+            # The record offset only keys the store (PRIMARY KEY); after a
+            # same-inode truncation the file position restarts while captured
+            # rows keep theirs, so continue each row's stored offset after the
+            # highest stored end instead of reusing the file offset.
+            rec_shift = db.execute('SELECT COALESCE(MAX(offset+length(raw)),0) FROM records WHERE path=? AND dev=? AND inode=?', (key, info.st_dev, info.st_ino)).fetchone()[0] - offset
             if offset:
                 saved = db.execute('SELECT digest FROM anchors WHERE path=?', (key,)).fetchone()
                 anchor = os.pread(fd, min(offset, 4096), max(0, offset - 4096))
@@ -96,7 +104,7 @@ def capture(directory, source, *, expected_uid):
                 raise CaptureError('SOURCE_CHANGED')
             chunks = []
             consumed = 0
-            fragment = bool(current[3]) if current else False
+            fragment = bool(current[3]) if current and not rotated else False
             while consumed < len(data):
                 newline = data.find(b'\n', consumed, min(len(data), consumed + MAX_LINE))
                 if newline >= 0:
@@ -111,11 +119,21 @@ def capture(directory, source, *, expected_uid):
                     break
                 consumed = end
             stored = db.execute('SELECT COALESCE(SUM(length(raw)),0) FROM records').fetchone()[0]
+            pruned = 0
+            while stored + consumed > MAX_STORE:
+                # Rotate out the oldest stored records instead of stalling
+                # capture permanently once the store fills.
+                row = db.execute('SELECT rowid, length(raw) FROM records ORDER BY rowid LIMIT 1').fetchone()
+                if not row:
+                    break
+                db.execute('DELETE FROM records WHERE rowid=?', (row[0],))
+                stored -= row[1]
+                pruned += 1
             if stored + consumed > MAX_STORE:
                 raise CaptureError('STORE_LIMIT')
             pos = offset
             for chunk, is_fragment in chunks:
-                db.execute('INSERT INTO records VALUES(?,?,?,?,?,?)', (key,info.st_dev,info.st_ino,pos,chunk,is_fragment))
+                db.execute('INSERT INTO records VALUES(?,?,?,?,?,?)', (key,info.st_dev,info.st_ino,pos+rec_shift,chunk,is_fragment))
                 pos += len(chunk)
             anchor = os.pread(fd, min(pos, 4096), max(0, pos - 4096))
             after = os.fstat(fd)
@@ -127,7 +145,7 @@ def capture(directory, source, *, expected_uid):
                     raise CaptureError('SOURCE_CHANGED')
             db.execute('INSERT INTO anchors VALUES(?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest', (key,hashlib.sha256(anchor).digest()))
             db.execute('INSERT INTO sources VALUES(?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET dev=excluded.dev,inode=excluded.inode,offset=excluded.offset,fragment=excluded.fragment', (key,info.st_dev,info.st_ino,pos,int(fragment)))
-            return {'records': len(chunks), 'lines': sum(chunk.endswith(b'\n') for chunk, _ in chunks), 'fragments': sum(flag for _, flag in chunks), 'pending_bytes': len(data) - consumed, 'backlog': info.st_size - offset > len(data) and consumed > 0, 'stored_raw_bytes': stored + consumed, 'raw_limit_bytes': MAX_STORE, 'capacity_warning': (stored + consumed) * 10 >= MAX_STORE * 8}
+            return {'records': len(chunks), 'lines': sum(chunk.endswith(b'\n') for chunk, _ in chunks), 'fragments': sum(flag for _, flag in chunks), 'pending_bytes': len(data) - consumed, 'backlog': info.st_size - offset > len(data) and consumed > 0, 'rotated': rotated, 'pruned_records': pruned, 'stored_raw_bytes': stored + consumed, 'raw_limit_bytes': MAX_STORE, 'capacity_warning': (stored + consumed) * 10 >= MAX_STORE * 8}
     finally:
         os.close(fd)
 

@@ -65,7 +65,8 @@ export function strictJSON(text, maxDepth = 8) {
 export async function readJSON(request) {
   if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('content-type') ?? ''))
     throw new HttpError(415, 'UNSUPPORTED_MEDIA');
-  if (!['identity', null].includes(request.headers.get('content-encoding')))
+  const encoding = request.headers.get('content-encoding');
+  if (encoding !== null && encoding.toLowerCase() !== 'identity')
     throw new HttpError(415, 'UNSUPPORTED_ENCODING');
   if (!request.body) throw new HttpError(400, 'EMPTY_BODY');
   const reader = request.body.getReader();
@@ -84,6 +85,8 @@ export async function readJSON(request) {
   let text;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(raw); }
   catch { throw new HttpError(400, 'INVALID_UTF8'); }
+  // A leading BOM is valid UTF-8 payload framing, not JSON content.
+  if (text.startsWith('\uFEFF')) text = text.slice(1);
   return { raw, body: strictJSON(text) };
 }
 
@@ -98,11 +101,19 @@ export function normalizeIP(value) {
   if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(value)) {
     const parts = value.split('.');
     if (parts.some(p => Number(p) > 255 || String(Number(p)) !== p)) throw new HttpError(400, 'INVALID_IP');
+    if (value === '0.0.0.0') throw new HttpError(400, 'INVALID_IP');
     return value;
   }
   if (!value.includes(':') || !/^[0-9a-f:.]+$/i.test(value)) throw new HttpError(400, 'INVALID_IP');
-  try { return new URL(`http://[${value}]/`).hostname.slice(1, -1); }
-  catch { throw new HttpError(400, 'INVALID_IP'); }
+  try {
+    const out = new URL(`http://[${value}]/`).hostname.slice(1, -1);
+    // Unspecified and IPv4-mapped forms are not usable lease subjects.
+    if (out === '::' || out.startsWith('::ffff:')) throw new HttpError(400, 'INVALID_IP');
+    return out;
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(400, 'INVALID_IP');
+  }
 }
 
 export const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('');

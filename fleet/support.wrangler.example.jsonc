@@ -32,6 +32,8 @@
   // FLEET_KEK and SUPPORT_PRIVATE_KEY are Worker Secrets; SUPPORT_SIGNING_KID selects that key.
   // R4b also needs distinct SUPPORT_RESTART_PRIVATE_KEY and SUPPORT_RESTART_SIGNING_KID,
   // plus the approved public SPKI pins in SUPPORT_RESTART_PINNED_KEYS. No R4a key fallback.
+  // Evidence pack export uses its own SUPPORT_EVIDENCE_PRIVATE_KEY/SUPPORT_EVIDENCE_SIGNING_KID Secrets and
+  // SUPPORT_EVIDENCE_PINNED_KEYS (purpose 'evidence-pack' only). No fallback to other support keys.
   // R5b apply (default OFF, empty policy) needs its own RELEASE_APPLY_PRIVATE_KEY/RELEASE_APPLY_SIGNING_KID Secrets and
   // RELEASE_APPLY_PINNED_KEYS; it is an operation-authorization key, never the release or root signing secret.
   // RELEASE_APPLY_POLICY, the public pins, kid, AUDIENCE, SUPPORT_HOST, CONSOLE_HOST and REALM_EPOCH must equal the Console's

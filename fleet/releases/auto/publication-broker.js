@@ -5,7 +5,7 @@ import { verifyPublisherOidc } from './github-oidc.js';
 import { reservePublication, finalizePublication, registerPublication } from './publication.js';
 import { githubVerifierConfig, createGithubVerifier } from './github-verify.js';
 import { resolveStoredAcceptance } from './acceptance.js';
-import { registerObjectManifest, putObjectChunk, verifyObject } from './artifact-store.js';
+import { registerObjectManifest, putObjectChunk, verifyObject, CHUNK_BYTES } from './artifact-store.js';
 import { hashAutoV3 } from './contracts.js';
 import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
 
@@ -94,6 +94,9 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
       let requestHash;
       if (chunk) {
         check(store, 503, 'PUBLICATION_STORE_UNAVAILABLE');
+        // 上限検査より先に全量バッファしない: 宣言されたcontent-lengthが上限超なら早期413を返す。
+        const declared = request.headers.get('content-length');
+        check(declared === null || (Number.isFinite(Number(declared)) && Number(declared) >= 1 && Number(declared) <= CHUNK_BYTES), 413, 'CHUNK_SIZE');
         const bytes = new Uint8Array(await request.arrayBuffer());
         const manifestSha = request.headers.get('x-mcs-object-manifest-sha256');
         const pubId = request.headers.get('x-mcs-publication-id');
@@ -133,7 +136,8 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
         };
         const oidcRun = /^\d{1,15}$/.test(String(oidc.claims.run_id)) ? Number(oidc.claims.run_id) : null;
         const oidcAttempt = /^\d{1,15}$/.test(String(oidc.claims.run_attempt)) ? Number(oidc.claims.run_attempt) : null;
-        data = await registerPublication(body, { repo, now, verifyRelease, verifierPins, oidcRun, oidcAttempt });
+        data = await registerPublication(body, { repo, now, verifyRelease, verifierPins, oidcRun, oidcAttempt,
+          publisherIdentity: oidc.publisherIdentity });
         // mcs.publication-record.v3はclosed object(additionalProperties:false)。
         // handlerのreplayed冪等情報はwire schema外のためheaderへ逃がす。
         replayedHeader = data.replayed === true ? 'true' : 'false';
