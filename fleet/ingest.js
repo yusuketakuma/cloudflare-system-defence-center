@@ -204,32 +204,37 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
           OR EXISTS(SELECT 1 FROM tenant_stops t WHERE t.tenant_id=i.tenant_id AND t.installation_id=i.installation_id AND t.environment=i.environment AND t.state='stopping'))
         ORDER BY tenant_id,installation_id LIMIT 101`).bind(env.ENVIRONMENT,env.CUSTOMER_ENABLED??'false').all()).results;
       if(scopes.length>100)throw new HttpError(503,'SCHEDULER_SCOPE_LIMIT');
-      let failures=0;
+      let failures=0;const failedScopes=[];
       const contexts=scopes.map(s=>({s,repo:new FleetRepository(env.FLEET_DB,clock,{tenant:s.tenant,globalLimits:env.CUSTOMER_ENABLED==='true'||env.REALM_EPOCH!==undefined})}));
       for(const {s,repo}of contexts) {
         try {
           const pending=await repo.one(s.tenant,"SELECT COUNT(*) AS count FROM tenant_release_requests WHERE tenant_id=? AND installation_id=? AND environment=? AND state!='confirmed_absent'",[s.installation,s.environment]);
           if(pending.count>100)failures++;
           await reconcileTenantStop(env,s,repo,{restrictions});
-        } catch { failures++; }
+        } catch { failures++;failedScopes.push(`${s.tenant}/${s.installation}:reconcile`); }
       }
       for(const {s,repo}of contexts) {
         let realm;
-        try {realm=tenantRealmGuard(env,s,{lifecycle:true});}catch {failures++;continue;}
+        try {realm=tenantRealmGuard(env,s,{lifecycle:true});}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:realm`);continue;}
         const guard={sql:`(${realm.sql}) AND EXISTS(SELECT 1 FROM installations WHERE tenant_id=? AND installation_id=? AND environment=?)`,args:[...realm.args,s.tenant,s.installation,s.environment]};
-        try {await repo.cleanup(s.tenant,clock(),{scope:s,guard});}catch {failures++;}
-        if(env.INVENTORY_ENABLED==='true')try {await cleanupInventory(s,repo,{guard});}catch {failures++;}
-        try {await runRetention(env,s,repo);}catch {failures++;}
-        try {await reconcileOrphanedStarts(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;}
-        if(s.tenant==='self'){try{await detectRolloutAutoPause(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch{failures++;}try{await reconcileRolloutWaves(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;}}
-        try {const result=await detection.refresh(env,s,repo);if(result.code==='partial'||result.code==='storage_unavailable')failures++;}catch {failures++;}
+        try {await repo.cleanup(s.tenant,clock(),{scope:s,guard});}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:cleanup`);}
+        if(env.INVENTORY_ENABLED==='true')try {await cleanupInventory(s,repo,{guard});}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:inventory`);}
+        try {await runRetention(env,s,repo);}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:retention`);}
+        try {await reconcileOrphanedStarts(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:orphan_reconcile`);}
+        if(s.tenant==='self'){try{await detectRolloutAutoPause(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch{failures++;failedScopes.push(`${s.tenant}/${s.installation}:auto_pause`);}try{await reconcileRolloutWaves(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:rollout_waves`);}}
+        try {const result=await detection.refresh(env,s,repo);if(result.code==='partial'||result.code==='storage_unavailable'){failures++;failedScopes.push(`${s.tenant}/${s.installation}:detection`);}}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:detection`);}
       }
       // Even when new sends are disabled, independently reconcile previously started notices.
       for(const {s,repo}of contexts)try {
         const result=await runNotifications(env,s,repo,{notifier});
-        if(result.code==='notifications_partial'||result.conflicts>0||result.failed>0||result.unknown>0||result.unavailable>0)failures++;
-      }catch {failures++;}
+        if(result.code==='notifications_partial'||result.conflicts>0||result.failed>0||result.unknown>0||result.unavailable>0){failures++;failedScopes.push(`${s.tenant}/${s.installation}:notifications`);}
+      }catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:notifications`);}
       if(failures) {
+        // 失敗したscope・段階を監査へ残す(503コードのみでは原因追跡できないため)。
+        try {
+          const ins=env.FLEET_DB.prepare("INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,epoch,result,created_at) VALUES(?,?,'system','scheduler','SCHEDULER_FAILED',?,NULL,'failed',?)");
+          for(const label of failedScopes.slice(0,100))await ins.bind(label.split('/')[0],crypto.randomUUID(),label,clock()).run();
+        } catch { /* 監査挿入自体の失敗は上書きしない */ }
         throw new HttpError(503,'SCHEDULER_INCOMPLETE');
       }
       return {code:'complete',scopes:contexts.length};

@@ -806,7 +806,9 @@
             "support",
             "diagnostics",
             "retention",
-            "web"
+            "web",
+            "mcs-auto",
+            "mcs-auto-publication"
           ]
         },
         "code": {

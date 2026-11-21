@@ -22,7 +22,7 @@ export const COMPONENTS=Object.freeze(['runtime','scheduler','notification','con
 export const STAGES=Object.freeze(['startup','run','send','receive','apply','verify','shutdown','unknown']);
 export const CODES=Object.freeze(['TIMEOUT','UNAVAILABLE','REJECTED','INVALID_STATE','RESOURCE_LIMIT','PERMISSION_DENIED','CONFLICT','INTEGRITY_FAILURE','CRASH','UNKNOWN']);
 export const SEVERITIES=Object.freeze(['info','warning','error','critical']);
-export const PLATFORM_COMPONENTS=Object.freeze(['ingest','console','support','diagnostics','retention','web']);
+export const PLATFORM_COMPONENTS=Object.freeze(['ingest','console','support','diagnostics','retention','web','mcs-auto','mcs-auto-publication']);
 export const PLATFORM_CODES=Object.freeze(['D1_UNAVAILABLE','ACCESS_UNAVAILABLE','KEY_UNAVAILABLE','SIGNING_UNAVAILABLE','LIMITS_UNAVAILABLE','CONFIG_UNAVAILABLE','UNEXPECTED']);
 const EVENT=['component','stage','code','severity','bucket_start','count'];
 /** What a grant permits, shown to the approver; status/read never stands in for a grant. */

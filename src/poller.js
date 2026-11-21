@@ -42,6 +42,10 @@ export async function maintain(db, provider, env, clock = Date.now) {
   try {
     await db.prepare('DELETE FROM telemetry_outbox WHERE EXISTS(SELECT 1 FROM events e WHERE e.source=telemetry_outbox.source AND e.event_id=telemetry_outbox.event_id AND e.received_at<=?)').bind(clock()-86400000).run();
     await db.prepare('DELETE FROM events WHERE received_at<=?').bind(clock()-86400000).run();
+    // 終端lease(参照されるreceipt含む)はaction期限から24時間で、監査は90日で保持期限切れ。
+    await db.prepare("DELETE FROM mutation_receipts WHERE EXISTS(SELECT 1 FROM leases l WHERE l.lease_id=mutation_receipts.lease_id AND l.state IN ('expired','failed','not_sent','canceled','confirmed_absent','manual_conflict','confirmed_present') AND l.action_expires_at<=?)").bind(clock()-86400000).run();
+    await db.prepare("DELETE FROM leases WHERE state IN ('expired','failed','not_sent','canceled','confirmed_absent','manual_conflict','confirmed_present') AND action_expires_at<=?").bind(clock()-86400000).run();
+    await db.prepare('DELETE FROM audit_events WHERE created_at<=?').bind(clock()-90*86400000).run();
   }
   catch { codes.push('EVENT_RETENTION_FAILED'); }
   if (codes.length) {
