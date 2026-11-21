@@ -149,6 +149,8 @@ async function planCohort(repo, { rolloutId, cohortId, allocationEpoch, policySh
     let consent;
     try { consent = JSON.parse(d.consent_raw); } catch { throw new HttpError(409, 'COHORT_ANOMALY'); }
     check(consent && consent.enabled === true, 409, 'COHORT_ANOMALY');
+    // 失効済みstanding consentのdeviceはfreeze分母から除外する(撤回と同じ扱い)。
+    if (!(consent.expires_at > now)) continue;
     const scope = { product: 'hermes-mcs', tenant: d.tenant_id, installation: d.installation_id,
       device_id: d.device_id, realm_epoch: d.realm_epoch, environment: d.environment, stream_id: d.stream_id };
     check(canonical(consent.scope) === canonical(scope), 409, 'COHORT_ANOMALY');
@@ -455,27 +457,36 @@ export async function stageEvaluation(repo, rollout, policy, now) {
   if ((un.signing_reserved ?? 0) + (un.grant_issued ?? 0) + (un.started ?? 0) + (un.reported ?? 0) > 0) blockers.add('ACTIVE_GRANTS');
   const stageRule = (policy.stages ?? []).find(x => x.stage === rollout.current_stage);
   const verifiedOps = rowsOf(await repo.db.prepare(
-    `SELECT operation_id,tenant_id,device_id FROM mcs_auto_operations WHERE rollout_id=? AND phase='verified'`)
+    `SELECT operation_id,tenant_id,device_id,assigned_stage FROM mcs_auto_operations WHERE rollout_id=? AND phase='verified'`)
     .bind(rollout.rollout_id).all());
-  const verifiedCount = (verifiedOps ?? []).length;
+  // min_new_verifiedとprofile coverageは現stageへ新規割当した分の成功だけで判定する
+  // (前stageの累積verifiedで昇格条件を満たしてはいけない)。health/soakは全stage累積のまま。
+  const stageVerified = (verifiedOps ?? []).filter(o => o.assigned_stage === rollout.current_stage);
+  const verifiedCount = stageVerified.length;
   if (stageRule && verifiedCount < (stageRule.min_new_verified ?? 0)) blockers.add('NO_NEW_SUCCESS');
   const soakMs = stageRule?.soak_ms ?? policy.wave_soak_ms ?? 3600000;
-  if (verifiedCount > 0) {
+  if ((verifiedOps ?? []).length > 0) {
     let allHealthy = true, soakOk = true;
-    const profiles = new Set();
     for (const op of verifiedOps) {
       const head = await repo.db.prepare('SELECT status,healthy_since FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=?')
         .bind(op.tenant_id, op.device_id, op.operation_id).first();
       if (!head || head.status !== 'healthy') { allHealthy = false; continue; }
       if (head.healthy_since === null || head.healthy_since + soakMs > now) soakOk = false;
+    }
+    if (!allHealthy) blockers.add('HEALTH_GAP');
+    else if (!soakOk) blockers.add('SOAK_INCOMPLETE');
+  }
+  // coverageは現stageで1件でもverifiedがある場合だけ評価する(成功ゼロのstageは
+  // min_new_verified側の条件に委ねる)。集合は同じく現stage割当分に限定する。
+  if (verifiedCount > 0) {
+    const profiles = new Set();
+    for (const op of stageVerified) {
       const asg = await repo.db.prepare(
         `SELECT a.profile_sha256 FROM mcs_rollout_assignments a
           JOIN mcs_auto_operations o ON o.assignment_id=a.assignment_id
           WHERE o.operation_id=? LIMIT 1`).bind(op.operation_id).first();
       if (asg?.profile_sha256) profiles.add(asg.profile_sha256);
     }
-    if (!allHealthy) blockers.add('HEALTH_GAP');
-    else if (!soakOk) blockers.add('SOAK_INCOMPLETE');
     const need = new Set(rowsOf(await repo.db.prepare(
       `SELECT DISTINCT profile_sha256 FROM mcs_rollout_assignments WHERE rollout_id=? AND assigned_stage=? AND status NOT IN ('deferred_no_grant','excluded_before_grant','cancelled')`)
       .bind(rollout.rollout_id, rollout.current_stage).all()).map(r => r.profile_sha256));
@@ -552,8 +563,12 @@ async function validPreview(repo, rollout, request, now) {
     .bind(rollout.rollout_id, request.preview_sha256, request.action, now).first();
   check(preview, 409, 'PREVIEW_STALE');
   const payload = JSON.parse(preview.payload);
+  // previewでoperatorが確認した内容と実行内容を束縛する(revision/health/target_stage/対象assignment)。
+  const expectedStage = request.action === 'advance' ? nextStageOf(rollout.current_stage) : request.target_stage;
   check(payload.expected_revision === request.expected_revision
-    && payload.expected_health_revision === request.expected_health_revision, 409, 'PREVIEW_STALE');
+    && payload.expected_health_revision === request.expected_health_revision
+    && payload.target_stage === expectedStage
+    && canonical(payload.assignment_ids ?? null) === canonical(request.assignment_ids ?? null), 409, 'PREVIEW_STALE');
   return true;
 }
 
@@ -595,14 +610,23 @@ export async function previewRollout(body, { repo, s, admin, now, env }) {
   const previewId = await derivedUuid('rollout-preview', { request_id: request.request_id, rollout_id: rollout.rollout_id, action: request.action });
   const expiresAt = now + 300000;
   const payload = { expected_revision: rollout.revision, expected_health_revision: rollout.health_revision,
-    action: request.action, target_stage: targetStage, blockers: evaluation.blockers };
+    action: request.action, target_stage: targetStage, blockers: evaluation.blockers,
+    assignment_ids: request.assignment_ids ?? null };
   const payloadRaw = canonical(payload);
   const payloadSha = await hashAutoV3('rollout-preview', payload);
-  await repo.db.prepare(
-    `INSERT INTO mcs_rollout_previews(preview_id,rollout_id,action,actor_ref,payload,payload_sha256,expected_revision,expected_health_revision,expires_at,created_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?)`)
-    .bind(previewId, rollout.rollout_id, request.action, await actorRef(admin), payloadRaw, payloadSha,
-      rollout.revision, rollout.health_revision, expiresAt, now).run();
+  // preview_idはrequest由来の決定値。同一requestの再送は保存済み行を使い、
+  // 別内容での衝突だけを409にする(他handlerのprior replay規則に揃える)。
+  const existingPreview = await repo.db.prepare(
+    'SELECT payload_sha256 FROM mcs_rollout_previews WHERE preview_id=?').bind(previewId).first();
+  if (existingPreview) {
+    check(existingPreview.payload_sha256 === payloadSha, 409, 'PREVIEW_CONFLICT');
+  } else {
+    await repo.db.prepare(
+      `INSERT INTO mcs_rollout_previews(preview_id,rollout_id,action,actor_ref,payload,payload_sha256,expected_revision,expected_health_revision,expires_at,created_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?)`)
+      .bind(previewId, rollout.rollout_id, request.action, await actorRef(admin), payloadRaw, payloadSha,
+        rollout.revision, rollout.health_revision, expiresAt, now).run();
+  }
   // RolloutPreview.cohort_sha256はnon-null契約。未seal(N=0)は決定的な派生値で表す。
   const cohortSha = rollout.cohort_sha256 ?? await hashAutoV3('empty-cohort', { rollout_id: rollout.rollout_id });
   return validateAutoValue({
@@ -648,6 +672,13 @@ export async function rolloutAction(body, { repo, s, admin, now, env }) {
 
   if (request.action === 'activate_self') {
     check(rollout.status === 'draft' && rollout.current_stage === 'self', 409, 'INVALID_TRANSITION');
+    // ROL04: 同streamに未終結(active/awaiting_approval/paused/cancelling)のrolloutが
+    // 残る間は後続を有効化しない。一意index(mcs_rollouts_active_scope)と同じ範囲。
+    const streamOpen = await repo.db.prepare(
+      `SELECT 1 FROM mcs_rollouts WHERE product=? AND trust_domain=? AND environment=? AND stream_id=?
+       AND status IN ('active','awaiting_approval','paused','cancelling') AND rollout_id!=?`)
+      .bind(rollout.product, rollout.trust_domain, rollout.environment, rollout.stream_id, rollout.rollout_id).first();
+    check(!streamOpen, 409, 'STREAM_OCCUPIED');
     if (rollout.cohort_sealed === 0) {
       const createReq = JSON.parse(rollout.create_request_raw);
       const cohort = await planCohort(repo, {
@@ -721,9 +752,12 @@ export async function rolloutAction(body, { repo, s, admin, now, env }) {
       .bind(rollout.rollout_id, ...request.assignment_ids).all());
     check(targets.length === request.assignment_ids.length, 409, 'ASSIGNMENT_NOT_FOUND');
     check(targets.every(t => t.status === 'assigned'), 409, 'ASSIGNMENT_NOT_UNSTARTED');
+    // reason_codeで延期(deferred)と除外(excluded)を書き分ける。OFFLINE_BEFORE_GRANTは
+    // 後で再加入を見込む延期、その他は恒久的な除外として記録する。
+    const excludedStatus = request.reason_code === 'OFFLINE_BEFORE_GRANT' ? 'deferred_no_grant' : 'excluded_before_grant';
     for (const id of request.assignment_ids) {
-      extraWrites.push([`UPDATE mcs_rollout_assignments SET status='deferred_no_grant' WHERE assignment_id=? AND rollout_id=? AND status='assigned' AND $COMMIT`,
-        [id, rollout.rollout_id]]);
+      extraWrites.push([`UPDATE mcs_rollout_assignments SET status=? WHERE assignment_id=? AND rollout_id=? AND status='assigned' AND $COMMIT`,
+        [excludedStatus, id, rollout.rollout_id]]);
     }
     epochDelta = 0;
     auditAction = 'MCS_AUTO_ROLLOUT_EXCLUDE_UNSTARTED';
@@ -741,7 +775,10 @@ export async function rolloutAction(body, { repo, s, admin, now, env }) {
   if (request.action === 'advance' && rollout.status === 'awaiting_approval' && nextStage !== rollout.current_stage) {
     countersAfter.device_assigned += extraWrites.filter(w => w[0].includes('mcs_rollout_assignments')).length;
   }
-  if (request.action === 'exclude_unstarted') countersAfter.deferred_no_grant += request.assignment_ids.length;
+  if (request.action === 'exclude_unstarted') {
+    if (request.reason_code === 'OFFLINE_BEFORE_GRANT') countersAfter.deferred_no_grant += request.assignment_ids.length;
+    else countersAfter.excluded_before_grant += request.assignment_ids.length;
+  }
   const receipt = validateAutoValue({
     schema_version: 'mcs.rollout-admin-receipt.v3', request_id: request.action_id,
     request_nonce: request.request_nonce, rollout_id: rollout.rollout_id, action_sha256: inputSha,
@@ -813,7 +850,13 @@ export async function reconcileRolloutWaves(repo, tenant, now, { limit = 50 } = 
            WHERE a.rollout_id=? AND a.assigned_stage=? AND a.wave_index=?
            AND o.phase IN ('signing_reserved','grant_issued','started','reported','unknown')`)
           .bind(rollout.rollout_id, rollout.current_stage, frontier.wave_index).first();
-        if ((pending?.c ?? 0) === 0) { await transitionWave(repo, rollout, frontier, 'soaking', now, now + soakMs); moved++; }
+        // 未開始(assigned)・実行中(in_progress)のmemberが残るwaveをsoakingへ進めると
+        // select/startが永久に閉じる(遷移は前進のみ)。未START分はexclude等で整理するまではactiveのまま。
+        const unstarted = await repo.db.prepare(
+          `SELECT COUNT(*) AS c FROM mcs_rollout_assignments
+           WHERE rollout_id=? AND assigned_stage=? AND wave_index=? AND status IN ('assigned','in_progress')`)
+          .bind(rollout.rollout_id, rollout.current_stage, frontier.wave_index).first();
+        if ((pending?.c ?? 0) === 0 && (unstarted?.c ?? 0) === 0) { await transitionWave(repo, rollout, frontier, 'soaking', now, now + soakMs); moved++; }
       } else if (frontier.state === 'soaking') {
         const members = rowsOf(await repo.db.prepare(
           `SELECT status,tenant_id,installation_id,device_id,current_operation_id FROM mcs_rollout_assignments
@@ -861,12 +904,22 @@ export async function detectRolloutAutoPause(repo, tenant, now, { limit = 50 } =
          WHERE rollout_id=? AND phase='verified'`).bind(rollout.rollout_id).all());
       for (const op of verified) {
         const head = await repo.db.prepare(
-          `SELECT status,received_at FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=?`)
+          `SELECT status,received_at,healthy_since FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=?`)
           .bind(op.tenant_id, op.device_id, op.operation_id).first();
         const freshHealthy = head !== null && head.status === 'healthy' && head.received_at >= now - gapMs;
-        const since = head === null ? op.updated_at : head.received_at;
+        // 非healthy報告が連続して届いている間もgapとして扱う: 基準は最後に
+        // healthy区間が確認できた時点(headが無ければverified確定時)。
+        const since = head === null ? op.updated_at
+          : (head.status === 'healthy' ? head.received_at : (head.healthy_since ?? op.updated_at));
         if (!freshHealthy && now - since > gapMs) { reason = 'ROL07_HEALTH_GAP'; break; }
       }
+    }
+    // ROL07: 発行済みgrantの結果が完了期限(expires_at)を過ぎても未着ならpauseする。
+    if (reason === null) {
+      const staleGrant = await repo.db.prepare(
+        `SELECT COUNT(*) AS c FROM mcs_auto_operations WHERE rollout_id=? AND phase='grant_issued' AND expires_at<=?`)
+        .bind(rollout.rollout_id, now).first();
+      if ((staleGrant?.c ?? 0) > 0) reason = 'ROL07_GRANT_RESULT_TIMEOUT';
     }
     if (reason === null) continue;
     const guard = `EXISTS(SELECT 1 FROM mcs_rollouts WHERE rollout_id=? AND status IN ('active','awaiting_approval') AND revision=?)`;

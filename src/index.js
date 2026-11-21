@@ -67,10 +67,18 @@ export function createWorker(providerFactory = env => new CloudflareLists(env.CF
       for (const message of batch.messages) {
         try {
           exactFields(message.body, ['source', 'event_id']);
-          if (typeof message.body.source !== 'string' || typeof message.body.event_id !== 'string') throw new Error('INVALID_QUEUE');
+          if (typeof message.body.source !== 'string' || typeof message.body.event_id !== 'string') throw new HttpError(400, 'INVALID_QUEUE');
           await evaluateEvent(env.DB, message.body.source, message.body.event_id);
+          // Mark the outbox row evaluated so a message that exhausted its
+          // retries (DLQ) is distinguishable from one already processed.
+          await env.DB.prepare("UPDATE telemetry_outbox SET state='evaluated' WHERE source=? AND event_id=?")
+            .bind(message.body.source, message.body.event_id).run();
           message.ack();
-        } catch { message.retry(); }
+        } catch (error) {
+          // Deterministic rejection: retrying would never succeed.
+          if (error instanceof HttpError) message.ack();
+          else message.retry();
+        }
       }
     },
   };

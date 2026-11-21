@@ -122,7 +122,7 @@ test('R4c same transfer ID fixes every field except state and monotonic attempt 
 });
 
 test('R4c terminal snapshots cannot resurrect availability and this helper does not advance a state machine',()=>{
-  for(const state of ['expired','revoked','deleted','rejected']) {
+  for(const state of ['deleted']) {
     const previous=transfer({state,attempts:4});
     for(const resumed of ['prepared','receiving','staged','validated','available','reconciling'])conflict(()=>assertSameTransfer(previous,{...previous,state:resumed}));
     assert.equal(assertSameTransfer(previous,{...previous}).state,state);

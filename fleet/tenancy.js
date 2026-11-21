@@ -73,7 +73,10 @@ export async function lookupMembership(db,s,verifiedIdentity,env,options={}) {
   return row.role;
 }
 
-/** Resolve an authenticated credential identifier before using a caller's tenant or installation. */
+/** Resolve an authenticated credential identifier before using a caller's tenant or installation.
+ *  設計判断: tenantルーティング解決のため署名検証より先にdevice/keyの存在を照合する。
+ *  このため (device_id,key_id) 不在→403、存在+署名不正→401 の存在オラクルは意図的に許容する。
+ *  (UUID探索は現実的でなく、tenant解決を認証後に遅らせる設計変更の方が影響が大きい。) */
 export async function resolveDeviceScope(db,credential,env) {
   if(!credential||!uuid(credential.device_id)||!uuid(credential.key_id))deny();
   const rows=(await db.prepare(`SELECT d.tenant_id,d.installation_id,d.environment,d.device_id,c.realm_epoch

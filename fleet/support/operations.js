@@ -134,7 +134,9 @@ export async function pollOperations(body,env,s,repo,auth,id,now,signing) {
   exactFields(body,['schema_version','poll_id','case_id','capability_revision','local_consent_epoch']);
   check(body.schema_version==='sdc.support.v1'&&uuid(body.poll_id)&&uuid(body.case_id)&&body.capability_revision===CAPABILITY_REVISION&&positive(body.local_consent_epoch));
   const prior=await replay(repo,s,auth,body.poll_id,'poll',body.case_id);
-  const rows=await repo.rows(s.tenant,`SELECT * FROM support_operations WHERE tenant_id=? AND device_id=? AND case_id=? AND installation_id=? AND environment=? AND ${prior?.operation_id?'operation_id=?':"state IN ('approved','queued')"} ORDER BY created_at,operation_id LIMIT 1`,[auth.device,body.case_id,s.installation,s.environment,...(prior?.operation_id?[prior.operation_id]:[])]);
+  // operation無しの応答を保存したpollリプレイでは行選択をしない。後から別operationが
+  // 作られていると、その行のrequesterガードが保存済み応答の再生を403で塞ぐため。
+  const rows=prior&&!prior.operation_id?[]:await repo.rows(s.tenant,`SELECT * FROM support_operations WHERE tenant_id=? AND device_id=? AND case_id=? AND installation_id=? AND environment=? AND ${prior?.operation_id?'operation_id=?':"state IN ('approved','queued')"} ORDER BY created_at,operation_id LIMIT 1`,[auth.device,body.case_id,s.installation,s.environment,...(prior?.operation_id?[prior.operation_id]:[])]);
   const row=rows[0];
   // A poll with no operation still needs the case's current assignee and customer consent.
   const c=await repo.one(s.tenant,'SELECT creator_issuer,creator_subject,case_epoch FROM support_cases WHERE tenant_id=? AND case_id=? AND device_id=? AND installation_id=? AND environment=?',[body.case_id,auth.device,s.installation,s.environment]);
@@ -239,7 +241,8 @@ export async function reportOperation(body,env,s,repo,auth,id,now) {
   if(!prior)check(body.observed_at>=row.created_at,409,'SUPPORT_STATE_CONFLICT');
   const intent=JSON.parse(row.intent),current=operationGuard(env,s,row);
   const permitted=await repo.db.prepare('SELECT 1 AS permitted WHERE '+current.sql).bind(...current.args).first();
-  if(!permitted)check(body.result===null,403,'SCOPE_DENIED');
+  // 権限失効後はrestart側と同じく証拠(result)なしの成功/失敗を受理せずunknownのみ許可。
+  if(!permitted)check(body.result===null&&body.state==='unknown',403,'SCOPE_DENIED');
   if(body.result!==null){validateDiagnosticResult(body.result,{now});check(body.result.diagnostic_id===intent.params.diagnostic_id&&body.result.generated_at===body.observed_at&&body.state==='succeeded',400,'INVALID_SUPPORT_RESULT');}
   if(body.state==='succeeded'&&permitted)check(body.result!==null,400,'DIAGNOSTIC_RESULT_REQUIRED');
   const data=prior?JSON.parse(prior.response):{schema_version:'sdc.support.v1',operation_id:row.operation_id,receipt_id:row.receipt_id,state:body.state,state_revision:body.state_revision};

@@ -153,8 +153,9 @@ test('R4 poll returns only a matching individual approval and never signs corrup
       if(change==='kind')approval.approval_kind='preauthorized';else approval.approval_hash='e'.repeat(64);
       x.db.sqlite.prepare('UPDATE support_operations SET approval=?').run(JSON.stringify(approval));
     };
-    if(change==='race')x.db.beforeBatch=mutate;else mutate();
-    const r=await x.send('requests/poll',x.poll());assert.notEqual(r.status,200,change);assert.equal((await r.json()).operation,undefined);
+    // 承認データの事後改竄はidentityトリガで拒否される(raceはcommit内hookの失敗として伝播)
+    if(change==='race'){x.db.beforeBatch=mutate;const r=await x.send('requests/poll',x.poll());assert.notEqual(r.status,200,change);}
+    else assert.throws(mutate,/SUPPORT_OPERATION_IDENTITY/);
     assert.equal(x.db.sqlite.prepare('SELECT envelope FROM support_operations').get().envelope,null);
   }
 });

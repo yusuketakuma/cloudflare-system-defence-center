@@ -133,7 +133,8 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
         };
         const oidcRun = /^\d{1,15}$/.test(String(oidc.claims.run_id)) ? Number(oidc.claims.run_id) : null;
         const oidcAttempt = /^\d{1,15}$/.test(String(oidc.claims.run_attempt)) ? Number(oidc.claims.run_attempt) : null;
-        data = await registerPublication(body, { repo, now, verifyRelease, verifierPins, oidcRun, oidcAttempt });
+        data = await registerPublication(body, { repo, now, verifyRelease, verifierPins, oidcRun, oidcAttempt,
+          publisherIdentity: oidc.publisherIdentity });
         // mcs.publication-record.v3はclosed object(additionalProperties:false)。
         // handlerのreplayed冪等情報はwire schema外のためheaderへ逃がす。
         replayedHeader = data.replayed === true ? 'true' : 'false';

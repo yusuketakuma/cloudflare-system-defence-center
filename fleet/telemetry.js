@@ -81,7 +81,7 @@ export async function receiveTelemetry(b,env,s,repo,auth,id,now){
   await repo.commit(s.tenant,id,now,'stored',guard,[s.tenant,auth.device,b.report_id,auth.bodyHash,s.tenant,auth.device,b.report_id,s.tenant,resource],[
     [`INSERT INTO device_telemetry_reports(tenant_id,device_id,report_id,sequence,observed_at,received_at,body_hash,sections) SELECT ?,?,?,?,?,$TIME,?,? WHERE $COMMIT ON CONFLICT DO NOTHING`,[s.tenant,auth.device,b.report_id,b.sequence,b.observed_at,auth.bodyHash,JSON.stringify(b.sections)]],
     ["INSERT INTO admission_usage(tenant_id,resource,bucket,count) SELECT ?,?,date($TIME/1000,'unixepoch'),1 WHERE $COMMIT ON CONFLICT(tenant_id,resource,bucket) DO UPDATE SET count=count+1",[s.tenant,resource]],
-    [`DELETE FROM device_telemetry_reports WHERE tenant_id=? AND device_id=? AND (received_at<? OR report_id NOT IN (SELECT t2.report_id FROM device_telemetry_reports t2 WHERE t2.tenant_id=device_telemetry_reports.tenant_id AND t2.device_id=device_telemetry_reports.device_id ORDER BY t2.received_at DESC,t2.report_id DESC LIMIT ${KEEP_PER_DEVICE}))`,[s.tenant,auth.device,now-KEEP_MS]],
+    [`DELETE FROM device_telemetry_reports WHERE tenant_id=? AND device_id=? AND (received_at<? OR report_id NOT IN (SELECT t2.report_id FROM device_telemetry_reports t2 WHERE t2.tenant_id=device_telemetry_reports.tenant_id AND t2.device_id=device_telemetry_reports.device_id ORDER BY t2.received_at DESC,t2.report_id DESC LIMIT ${KEEP_PER_DEVICE})) AND $COMMIT`,[s.tenant,auth.device,now-KEEP_MS]],
   ],{auth,globalOnly:true});
   return {code:previous?'duplicate':'accepted',report_id:b.report_id,sections:Object.keys(b.sections)};
 }

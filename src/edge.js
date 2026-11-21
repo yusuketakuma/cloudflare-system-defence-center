@@ -10,8 +10,9 @@ export async function stopPolicy(db, now = Date.now()) {
     db.prepare("UPDATE safety_policy SET mode='observe', epoch=epoch+1 WHERE singleton=1"),
     statement(db, `UPDATE leases SET state=CASE WHEN state='planned' THEN 'canceled' ELSE 'revoke_requested' END,
       remove_requested=1,updated_at=? WHERE state NOT IN ('canceled','expired','confirmed_absent','manual_conflict')`, now),
+    // epoch was already incremented above; record the generation that was stopped.
     statement(db, `INSERT INTO audit_events(action,resource_id,policy_epoch,result,created_at)
-      SELECT 'POLICY_STOP','policy',epoch,'ACCEPTED',? FROM safety_policy WHERE singleton=1`, now),
+      SELECT 'POLICY_STOP','policy',epoch-1,'ACCEPTED',? FROM safety_policy WHERE singleton=1`, now),
   ]);
 }
 
@@ -37,11 +38,27 @@ export async function planLease(db, input, now = Date.now()) {
     AND (SELECT COUNT(*) FROM leases l WHERE l.account_id=s.account_id
       AND l.state NOT IN ('canceled','expired','confirmed_absent')) < p.max_active`,
   ip, leaseId, input.expiresAt, input.actionExpiresAt, now, input.source).run();
-  return changed(result) ? leaseId : null;
+  if (changed(result)) return leaseId;
+  // The ip-keyed row stays after a terminal state (stops are never deleted);
+  // replanning reuses that row so a re-attacking ip is not permanently locked out.
+  const perm = await statement(db, `SELECT s.account_id,s.list_id,p.epoch AS epoch,p.max_active
+    FROM source_permissions s CROSS JOIN safety_policy p
+    WHERE s.source=? AND s.allowed=1 AND p.singleton=1 AND p.mode='enforce'`, input.source).first();
+  if (!perm) return null;
+  const replan = await statement(db, `UPDATE leases SET lease_id=?,source=?,account_id=?,list_id=?,policy_epoch=?,
+    state='planned',expires_at=?,action_expires_at=?,owner_comment=NULL,claim_token=NULL,
+    owned_observed=0,add_terminal=0,last_code=NULL,updated_at=?
+    WHERE ip=? AND state IN ('canceled','expired','confirmed_absent','manual_conflict')
+    AND (SELECT COUNT(*) FROM leases l WHERE l.account_id=?
+      AND l.state NOT IN ('canceled','expired','confirmed_absent')) < ?`,
+  leaseId, input.source, perm.account_id, perm.list_id, perm.epoch,
+  input.expiresAt, input.actionExpiresAt, now, ip, perm.account_id, perm.max_active).run();
+  return changed(replan) ? leaseId : null;
 }
 
 async function setCode(db, leaseId, code, now) {
-  await statement(db, 'UPDATE leases SET last_code=?,updated_at=? WHERE lease_id=?', code, now, leaseId).run();
+  await statement(db, `UPDATE leases SET last_code=?,updated_at=? WHERE lease_id=?
+    AND state NOT IN ('canceled','expired','confirmed_absent','manual_conflict')`, code, now, leaseId).run();
 }
 
 export async function authorizeAndClaim(db, lease, comment, env, now) {
@@ -240,5 +257,11 @@ export async function releaseSweep(db, provider, clock = Date.now) {
 
 export async function dispatchPlanned(db, provider, env, clock = Date.now) {
   const leases = await all(db.prepare("SELECT lease_id FROM leases WHERE state='planned' ORDER BY expires_at LIMIT 100"));
-  for (const { lease_id } of leases) await dispatchLease(db, lease_id, provider, env, clock);
+  const errors = [];
+  // Per-lease isolation like releaseSweep: one bad lease must not block the rest.
+  for (const { lease_id } of leases) {
+    try { await dispatchLease(db, lease_id, provider, env, clock); }
+    catch { errors.push('DISPATCH_LEASE_FAILED'); }
+  }
+  return errors;
 }

@@ -13,6 +13,9 @@ const check=(ok,status=400,code='INVALID_LIFECYCLE')=>{if(!ok)throw new HttpErro
 const epoch=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(v);
 const reference=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(v);
 const hex=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
+// fail-closed設計: tenant停止・retentionは単一installation前提(複数installation横断の
+// 停止は対象分解の設計が未確定のため意図的に拒否)。0034でdevice制約はinstallation単位へ
+// 緩和済みだが、tenant単位の停止処理はこの制約を維持する。
 const installationGuard=`(SELECT COUNT(*) FROM installations WHERE tenant_id=?)=1 AND EXISTS(SELECT 1 FROM installations WHERE tenant_id=? AND installation_id=? AND environment=?)`;
 const installationArgs=s=>[s.tenant,s.tenant,s.installation,s.environment];
 function realmGuard(env,s) {

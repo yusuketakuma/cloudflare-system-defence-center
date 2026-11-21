@@ -1347,6 +1347,7 @@
           "$ref": "#/$defs/Sha256"
         },
         "window": {
+          "description": "端末の自己申告。StandingConsent.windowsの保守窓との整合は端末側のconsent実施が担い、中央はWindowClosed検証のみ行う。",
           "$ref": "#/$defs/TimeWindow"
         },
         "rollout": {

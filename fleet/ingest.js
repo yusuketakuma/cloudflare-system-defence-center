@@ -29,7 +29,7 @@ async function claim(body,env,s,repo,id,now) {
   if(!row) throw new HttpError(401,'TOKEN_DENIED');
   const realm=tenantRealmGuard(env,s),realmEpoch=realm.legacySelf?null:env.REALM_EPOCH;
   if(row.realm_epoch!==realmEpoch||!await repo.db.prepare('SELECT 1 AS permitted WHERE '+realm.sql).bind(...realm.args).first())throw new HttpError(403,'ENROLLMENT_DENIED');
-  const replay=row.claim_id===body.claim_id&&row.fingerprint===fingerprint;
+  const replay=row.claim_id===body.claim_id&&row.fingerprint===fingerprint&&row.installation_id===s.installation;
   if(replay) {
     if(!['claimed','admin_approved'].includes(row.state)||row.pending_expires_at<=now) throw new HttpError(409,'ENROLLMENT_CONFLICT');
     // No state change: reread primary and return the existing identity, never the key.
@@ -94,7 +94,10 @@ async function heartbeat(b,env,s,repo,auth,id,now) {
 async function enrollmentRequest(path,b,env,s,repo,auth,id,now) {
   const confirm=path.endsWith('/confirm');
   fields(b,confirm?['claim_id','consent_revision']:['claim_id']);check(uuid(b.claim_id));
-  const row=await repo.one(s.tenant,'SELECT * FROM enrollments WHERE tenant_id=? AND claim_id=? AND device_id=? AND key_id=?',[b.claim_id,auth.device,auth.key]);
+  // status照合は鍵ローテーション後も可能にするため(claim_id,device_id)で引き、
+  // key_id一致はconfirm(pending期のみ)だけに要求する。
+  const row=await repo.one(s.tenant,'SELECT * FROM enrollments WHERE tenant_id=? AND claim_id=? AND device_id=?',[b.claim_id,auth.device]);
+  if(confirm&&row&&row.key_id!==auth.key)throw new HttpError(403,'ENROLLMENT_DENIED');
   now=repo.now();
   const consent=s.tenant==='self'?CONSENT:CUSTOMER_CONSENT;
   if(!row||row.environment!==s.environment||row.installation_id!==s.installation||row.consent_revision!==consent||!['claimed','admin_approved','active'].includes(row.state)||row.state!=='active'&&row.pending_expires_at<=now) throw new HttpError(403,'ENROLLMENT_DENIED');
@@ -161,6 +164,7 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
         if(path==='/health'&&request.method==='GET') return response(200,{code:'ok'},id);
         if(request.method!=='POST'||!['/v2/enrollments/claim','/v2/enrollments/status','/v2/enrollments/confirm','/v2/heartbeats','/v2/device/suspend','/v2/keys/prepare','/v2/keys/commit','/v2/keys/status','/v2/inventory/pages','/v2/device/telemetry','/v2/provisioning/status','/v2/provisioning/ack'].includes(path)) throw new HttpError(400,'UNKNOWN_ROUTE');
         let s=scope(env);const {raw,body}=await readJSON(request),now=clock();
+        // BOMはstrictJSONが剥がして受理するため、provisioning経路だけ生バイトで追加拒否する(多層防御)。
         if(path.startsWith('/v2/provisioning/')&&(request.headers.has('range')||raw[0]===239&&raw[1]===187&&raw[2]===191))throw new HttpError(400,'INVALID_JSON');
         if(path.endsWith('/claim')&&env.CUSTOMER_ENABLED==='true'&&typeof body.token==='string'&&/^[A-Za-z0-9_-]{43}$/.test(body.token)) {
           const row=await env.FLEET_DB.prepare('SELECT tenant_id,installation_id,environment FROM enrollments WHERE token_hash=?').bind(await digest(body.token)).first();

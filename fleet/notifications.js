@@ -166,8 +166,10 @@ async function processRow(env,s,repo,g,row,notifier,result,inspect) {
   const update=(code,changes,params=[],extra={sql:'1=1',args:[]},options={})=>mutate(repo,s,row,code,changes,params,{sql:`(${realm.sql}) AND (${extra.sql})`,args:[...realm.args,...extra.args]},options);
   let n;
   try {n=await notice(row);} catch {
-    await update('DELIVERY_INVALID_NOTICE',`state=?,retryable=0,last_code='DELIVERY_INVALID_NOTICE',next_due=$TIME+?`,[inspect?'unknown':'canceled',HOUR]);
-    result[inspect?'unknown':'canceled']++;return;
+    // 不正payloadの行は再検査しても治らないためterminal化する(inspect側も'unknown'で
+    // 毎時再選択され続けるのを止める)。
+    await update('DELIVERY_INVALID_NOTICE',`state='canceled',retryable=0,last_code='DELIVERY_INVALID_NOTICE'`);
+    result.canceled++;return;
   }
   const request={...binding(row),notice:n};
   let source=null,current=policyExists(g,row);

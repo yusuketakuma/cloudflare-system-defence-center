@@ -165,9 +165,11 @@ test('R4a unknown receipt never authorizes another operation and fixed status ca
   await assert.rejects(x.mutate('operations/propose',{operation_id:crypto.randomUUID(),case_id:o.caseId,device_id:x.identity.device_id,case_epoch:1,local_consent_epoch:1,diagnostic_id:'runtime.status.v1'},x.support));
   await x.close(o.caseId);
   assert.notEqual((await x.send('operations/grant',x.grant(admitted))).status,200);
+  // 権限失効後は証拠なしの成功/失敗を受理しない(restart側と同じくunknownのみ)
   assert.equal((await x.send('operations/report',x.report(admitted,{state_revision:2,state:'succeeded',result:x.diagnostic()}))).status,403);
-  assert.equal((await x.send('operations/report',x.report(admitted,{state_revision:2,state:'succeeded'}))).status,200);
-  assert.equal(x.db.sqlite.prepare('SELECT state FROM support_operations').get().state,'succeeded');
+  assert.equal((await x.send('operations/report',x.report(admitted,{state_revision:2,state:'succeeded'}))).status,403);
+  assert.equal((await x.send('operations/report',x.report(admitted,{state_revision:2,state:'unknown'}))).status,200);
+  assert.equal(x.db.sqlite.prepare('SELECT state FROM support_operations').get().state,'unknown');
 });
 
 test('R4a old state revisions do not roll back state or freshness and duplicate reports retain receipt identity',async t=>{

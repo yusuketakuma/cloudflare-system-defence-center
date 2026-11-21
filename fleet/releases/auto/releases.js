@@ -418,8 +418,9 @@ export async function startRelease(body, { repo, s, auth, now, signing }) {
   const assignment = await repo.db.prepare(
     `SELECT * FROM mcs_rollout_assignments WHERE rollout_id=? AND tenant_id=? AND installation_id=? AND device_id=? AND profile_sha256=?`)
     .bind(rollout.rollout_id, s.tenant, scope.installation, auth.device, profile.profile_sha256).first();
-  check(assignment && (assignment.status === 'assigned'
-    || (assignment.status === 'in_progress' && assignment.current_operation_id === request.operation_id)), 409, 'ASSIGNMENT_MISMATCH');
+  // 同一operation replayはrequest_id dedupe(startReserveGuard)が先に処理するため、
+  // ここに届くのは未開始の新規startのみ。in_progress分岐は到達不能。
+  check(assignment && assignment.status === 'assigned', 409, 'ASSIGNMENT_MISMATCH');
   check(assignment.assignment_id === request.rollout.assignment_id
     && assignment.allocation_epoch === request.rollout.allocation_epoch
     && assignment.assigned_stage === request.rollout.stage
@@ -434,12 +435,10 @@ export async function startRelease(body, { repo, s, auth, now, signing }) {
     'SELECT state FROM mcs_rollout_waves WHERE rollout_id=? AND stage=? AND wave_index=?')
     .bind(rollout.rollout_id, assignment.assigned_stage, assignment.wave_index).first();
   check(wave && wave.state === 'active', 409, 'WAVE_INACTIVE');
-  // in_progressの同一operation replayは発行済みgrantの再配送なのでcanary gateを再適用しない。
-  if (assignment.status === 'assigned') {
-    check(await canarySoakReady(repo, assignment, policy.tenant_canary_soak_ms, now), 409, 'CANARY_SOAK');
-  }
+  check(await canarySoakReady(repo, assignment, policy.tenant_canary_soak_ms, now), 409, 'CANARY_SOAK');
 
   // grant時刻: issued<=not_before<expires、TTL<=30秒、window/consent/enrollment期限以内(SEM18)。
+  // request.windowは端末の自己申告(consent.windowsとの整合は端末側のconsent実施が担う)。
   check(request.window.starts_at <= now && now < request.window.ends_at, 409, 'WINDOW_CLOSED');
   const expiresAt = Math.min(now + GRANT_TTL_MS, request.window.ends_at, consent.expires_at,
     enrollment.expires_at ?? Number.MAX_SAFE_INTEGER);
@@ -746,10 +745,12 @@ export async function resultRelease(body, { repo, s, auth, now, signing }) {
     && canonical(outcome.target) === canonical(grant.target)
     && outcome.rollout.rollout_id === (op.rollout_id ?? outcome.rollout.rollout_id)
     && outcome.runtime_generation === grant.runtime_generation, 409, 'BINDING_MISMATCH');
-  const dup = await repo.one(s.tenant,
-    'SELECT report_id FROM mcs_auto_outcomes WHERE tenant_id=? AND device_id=? AND operation_id=? AND report_sequence=?',
-    [auth.device, outcome.operation_id, outcome.report_sequence]);
-  check(dup === null, 409, 'REPORT_SEQUENCE_CONFLICT');
+  // report_sequenceはoperation内で単調増加を要求する(UNIQUEだけでは
+  // 低いsequenceの後発報告が既採用状態を上書きし得る)。
+  const maxSeq = await repo.one(s.tenant,
+    'SELECT MAX(report_sequence) AS m FROM mcs_auto_outcomes WHERE tenant_id=? AND device_id=? AND operation_id=?',
+    [auth.device, outcome.operation_id]);
+  check(outcome.report_sequence > (maxSeq?.m ?? -1), 409, 'REPORT_SEQUENCE_CONFLICT');
   const phase = outcome.state === 'verified' ? 'verified' : outcome.state === 'unknown' ? 'unknown' : 'cancelled';
   const attemptState = outcome.state === 'verified' ? 'consumed' : outcome.state === 'unknown' ? 'unknown' : 'terminal';
   const releaseSlot = outcome.state !== 'unknown';
@@ -771,7 +772,12 @@ export async function resultRelease(body, { repo, s, auth, now, signing }) {
     ...(outcome.state === 'verified' && op.rollout_id
       ? [[`UPDATE mcs_rollout_assignments SET status='completed' WHERE rollout_id=? AND tenant_id=? AND installation_id=? AND device_id=? AND current_operation_id=? AND status='in_progress' AND $COMMIT`,
         [op.rollout_id, s.tenant, scope.installation, auth.device, outcome.operation_id]]]
-      : []),
+      : outcome.state === 'cancelled_no_effect' && op.rollout_id
+        // 無影響終了のattemptはassignmentを未開始へ戻し、別operation_idでの再startを可能にする。
+        // ('unknown'はROL07のpause対象としてin_progressのまま残し、operator操作で整理する)
+        ? [[`UPDATE mcs_rollout_assignments SET status='assigned',current_operation_id=NULL WHERE rollout_id=? AND tenant_id=? AND installation_id=? AND device_id=? AND current_operation_id=? AND status='in_progress' AND $COMMIT`,
+          [op.rollout_id, s.tenant, scope.installation, auth.device, outcome.operation_id]]]
+        : []),
   ];
   try {
     await repo.commit(s.tenant, autoAttemptId(), now, 'result', guard, guardArgs, writes,

@@ -177,7 +177,7 @@ test('R0 provider follows pagination and cannot treat missing metadata as comple
     calls.push(url);
     return Response.json({ success: true, result: [], result_info: { cursors: calls.length === 1 ? { after: 'next' } : {} } });
   });
-  assert.deepEqual(await provider.find('account_one', 'list_one', '192.0.2.1'), { items: [], complete: true });
+  assert.deepEqual(await provider.find('account_one', 'list_one', '192.0.2.1'), { items: [], complete: true, authoritative: false });
   assert.equal(calls.length, 2);
   assert.ok(calls[1].includes('cursor=next'));
   const incomplete = new CloudflareLists('synthetic-token', async () => Response.json({ success: true, result: [] }));

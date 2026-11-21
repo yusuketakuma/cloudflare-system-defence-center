@@ -130,7 +130,8 @@ export function validateRestartResult(value,{now=Date.now(),checkTime=true}={}) 
   for(const key of ['start_receipt_id','handoff_receipt_id','handoff_parent_receipt_id','supervisor_launch_id','successor_launch_id'])check(v[key]===null||uuid(v[key]));
   let previous=0;
   for(const key of ['started_at','drain_completed_at','old_owner_exit_at','ready_observed_at'])if(v[key]!==null){check(integer(v[key])&&previous<=v[key]&&v[key]<=v.generated_at);previous=v[key];}
-  check(v.started_at===null||v.start_receipt_id!==null);
+  // started_atとstart_receipt_idは組で存在する(片方のみ受理しない)。
+  check((v.started_at===null)===(v.start_receipt_id===null));
   check(v.successor_runtime_generation===null||generation(v.successor_runtime_generation)&&v.successor_runtime_generation!==v.params.expected_runtime_generation);
   check((v.handoff_receipt_id===null)===(v.handoff_parent_receipt_id===null));
   if(v.handoff_receipt_id!==null)check(v.handoff_parent_receipt_id===v.start_receipt_id&&v.successor_runtime_generation!==null);
