@@ -1,6 +1,7 @@
 import { HttpError, exactFields, strictJSON, digest } from '../../src/security.js';
 import { uuid } from '../crypto.js';
 import { canonical } from './contracts.js';
+import { wireHelpers } from '../wire-common.js';
 
 // Typed evidence only. Authentication, current authority, durable storage and actual owner effects remain caller responsibilities.
 export const CONFIG_PURPOSES=Object.freeze(['config-consent-preview','config-operation','config-execution-grant']);
@@ -38,15 +39,8 @@ export const CONFIG_ADMIN=Object.freeze({
 });
 const encoder=new TextEncoder(),fail=()=>{throw new HttpError(400,'SUPPORT_INVALID_CONFIG_CONTRACT');};
 function check(ok){if(!ok)fail();}
-const match=(v,re)=>typeof v==='string'&&re.test(v),hex=v=>match(v,/^[0-9a-f]{64}$/),owner=v=>match(v,/^[0-9a-f]{32}$/);
-const integer=v=>Number.isSafeInteger(v)&&v>=0&&!Object.is(v,-0),positive=v=>integer(v)&&v>0;
-const fields=(v,names,versioned=true)=>{try{exactFields(v,versioned?['schema_version',...names]:names);}catch{fail();}};
-function input(value,limit=8192) {
-  try {
-    if(typeof value==='string'||value instanceof Uint8Array){check((typeof value==='string'?encoder.encode(value).length:value.byteLength)<=limit);value=strictJSON(typeof value==='string'?value:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(value));}
-    const json=canonical(value);check(json.length<=limit);return strictJSON(json);
-  }catch{fail();}
-}
+const {match,hex,integer,positive,fields,input}=wireHelpers(fail);
+const owner=v=>match(v,/^[0-9a-f]{32}$/);
 const same=(a,b,keys)=>{for(const k of keys){check(Object.hasOwn(a,k)&&Object.hasOwn(b,k));check(canonical(a[k])===canonical(b[k]));}};
 const without=(v,key)=>Object.fromEntries(Object.entries(v).filter(([k])=>k!==key));
 export const hashConfigIntent=v=>digest(canonical(v));

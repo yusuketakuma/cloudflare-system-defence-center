@@ -2,7 +2,8 @@ import { reportPlatformFailure } from '../diagnostics/platform-logs.js';
 import { HttpError, readJSON, strictJSON, digest, exactFields } from '../../src/security.js';
 import { FleetRepository } from '../repository.js';
 import { boundary, scope as envScope, response, verifyDevice, uuid } from '../crypto.js';
-import { resolveDeviceScope, adminScopeGuard, tenantRealmGuard } from '../tenancy.js';
+import { resolveDeviceScope, tenantRealmGuard } from '../tenancy.js';
+import { configureAuthority, authorityAdminGuard } from '../authority.js';
 import { canonical, actorRef } from '../support/contracts.js';
 import { caseGuard } from '../support/cases.js';
 import { consentPreviewContext } from '../support/preview.js';
@@ -87,33 +88,17 @@ function registration(p,b,now) {
   const found=p.device_registrations.filter(r=>REG.every(k=>r[k]===b[k])&&r.not_before<=now&&now<r.expires_at);check(found.length===1);return found[0];
 }
 /** Trusted local install only: monotonic revision, a fresh approval ID, never through HTTP. */
-export async function configureApplyAuthority(env,repo,{approval_id,expected_policy_revision,expected_policy_hash}) {
-  const p=await applyPolicy(env);check(uuid(approval_id)&&integer(expected_policy_revision),400,'RELEASE_APPLY_INVALID_CONTRACT');
-  check(expected_policy_revision===0?expected_policy_hash===null:hash(expected_policy_hash),400,'RELEASE_APPLY_INVALID_CONTRACT');
-  const payloadHash=await digest(canonical({approval_id,expected_policy_revision,expected_policy_hash,realm_epoch:env.REALM_EPOCH,policy_revision:p.policy_revision,policy_hash:p.hash}));
-  const prior=await one(repo,'SELECT payload_hash FROM release_apply_authority_receipts WHERE approval_id=?',[approval_id]);
-  if(prior){conflict(prior.payload_hash===payloadHash&&await permitted(repo,all(realmGuard(env),policyGuard(env,p))));return {policy_revision:p.policy_revision,policy_hash:p.hash};}
-  conflict(p.policy_revision>expected_policy_revision);const initial=expected_policy_revision===0;
-  const g=all(realmGuard(env),initial?where('NOT EXISTS(SELECT 1 FROM release_apply_authority)'):where('EXISTS(SELECT 1 FROM release_apply_authority WHERE singleton=1 AND policy_revision=? AND policy_hash=?)',expected_policy_revision,expected_policy_hash),
-    where('NOT EXISTS(SELECT 1 FROM release_apply_authority_receipts WHERE approval_id=? OR realm_epoch=? AND policy_revision=?)',approval_id,env.REALM_EPOCH,p.policy_revision));
-  await commit(repo,{tenant:'self'},'authority',g,[
-    ['INSERT INTO release_apply_authority_receipts SELECT ?,?,?,?,?,$TIME WHERE $COMMIT',[approval_id,payloadHash,env.REALM_EPOCH,p.policy_revision,p.hash]],
-    [initial?'INSERT INTO release_apply_authority SELECT 1,?,?,?,$TIME WHERE $COMMIT':'UPDATE release_apply_authority SET realm_epoch=?,policy_revision=?,policy_hash=?,updated_at=$TIME WHERE singleton=1 AND $COMMIT',[env.REALM_EPOCH,p.policy_revision,p.hash]],
-  ],{resource:approval_id});
-  return {policy_revision:p.policy_revision,policy_hash:p.hash};
-}
+export const configureApplyAuthority=(env,repo,args)=>configureAuthority(env,repo,args,{
+  policy:applyPolicy,invalidCode:'RELEASE_APPLY_INVALID_CONTRACT',conflictCode:'RELEASE_APPLY_BINDING_CONFLICT',
+  authorityTable:'release_apply_authority',receiptsTable:'release_apply_authority_receipts',
+  realmGuard,policyGuard,commitFn:commit});
 async function commit(repo,s,code,g,writes,{auth,admin,authorization,resource,requestId=crypto.randomUUID()}={}) {
   const guard=packed(g);
   if(admin){check(authorization);admin={...admin,subject:await actorRef(admin),guard:packed(authorization)};}
   await repo.commit(s.tenant,requestId,repo.now(),code,guard.sql,guard.args,writes,{auth,admin,globalOnly:true,audit:{action:'RELEASE_APPLY_'+code.toUpperCase(),resource:resource??s.tenant}});
   return repo.acceptedAt;
 }
-function adminGuard(env,s,admin,{device,read=false,approver=false}={}) {
-  check(admin&&typeof admin.issuer==='string'&&typeof admin.subject==='string');
-  if(!read){applyEnabled(env);check(Number.isSafeInteger(admin.csrfExpiresAt),403,'CSRF_DENIED');}
-  const grant=adminScopeGuard(env,s,admin,{device,permission:read?'support.read':'support.operate'});
-  return s.tenant==='self'||approver?all(grant,where('EXISTS(SELECT 1 FROM admin_memberships WHERE tenant_id=? AND issuer=? AND subject=? AND active=1 AND role=?)',s.tenant,admin.issuer,admin.subject,s.tenant==='self'?'operator_owner':'tenant_admin')):grant;
-}
+const adminGuard=(env,s,admin,options={})=>authorityAdminGuard(env,s,admin,options,{enabled:applyEnabled,reject:[400,'RELEASE_APPLY_INVALID_CONTRACT']});
 const releaseScope=b=>pick(b,RELEASE_EXPECTED_FIELDS);
 /** Current Trust head for the bound scope, the attestation stored under it and its signer, all in window at commit (design §3/§4). */
 function trustGuard(b,skew) {

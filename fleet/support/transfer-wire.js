@@ -1,6 +1,7 @@
 import { HttpError, exactFields, strictJSON, digest } from '../../src/security.js';
 import { uuid } from '../crypto.js';
 import { canonical } from './contracts.js';
+import { wireHelpers } from '../wire-common.js';
 import { TRANSFER_PAYLOADS } from './transfer-payloads.js';
 
 // R4c-1 typed wire. R4a/R4b purposes, shapes and vectors are unchanged; nothing here signs or accepts arbitrary bytes.
@@ -35,20 +36,7 @@ export const TRANSFER_ADMIN=Object.freeze({
 const encoder=new TextEncoder();
 const fail=(status=400,code='SUPPORT_INVALID_TRANSFER_CONTRACT')=>{throw new HttpError(status,code);};
 const check=ok=>{if(!ok)fail();};
-const match=(v,re)=>typeof v==='string'&&re.test(v);
-const hex=v=>match(v,/^[0-9a-f]{64}$/);
-const integer=v=>Number.isSafeInteger(v)&&v>=0&&!Object.is(v,-0);
-const positive=v=>integer(v)&&v>0;
-const fields=(v,names)=>{try{exactFields(v,['schema_version',...names]);}catch{fail();}};
-function input(value,limit=8192) {
-  try {
-    if(typeof value==='string'||value instanceof Uint8Array) {
-      check((typeof value==='string'?encoder.encode(value).length:value.byteLength)<=limit);
-      value=strictJSON(typeof value==='string'?value:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(value));
-    }
-    const json=canonical(value);check(json.length<=limit);return strictJSON(json);
-  }catch{fail();}
-}
+const {match,hex,integer,positive,fields,input}=wireHelpers(fail);
 function scope(v) {
   for(const key of ['tenant','installation'])check(match(v[key],/^[a-z0-9][a-z0-9_-]{0,63}$/));
   check(uuid(v.device_id)&&uuid(v.case_id)&&match(v.environment,/^[a-z0-9_-]{1,32}$/));

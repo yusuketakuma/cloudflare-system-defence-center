@@ -1,6 +1,7 @@
 import { HttpError, exactFields, strictJSON, digest } from '../../src/security.js';
 import { uuid } from '../crypto.js';
 import { canonical, PURPOSE_CODES } from '../support/contracts.js';
+import { wireHelpers } from '../wire-common.js';
 import { RELEASE_EXPECTED_FIELDS, validateReleaseState, releasePlanBlockers, hashReleasePreconditions } from './contracts.js';
 
 // R5b CONTRACT: closed release-apply family (docs/design/r5b-central-layout.md). Pure shapes, hashes and bindings only;
@@ -52,24 +53,14 @@ const conflict=ok=>{if(!ok)fail(409,'RELEASE_APPLY_BINDING_CONFLICT');};
 const stale=ok=>{if(!ok)fail(409,'RELEASE_PLAN_STALE');};
 // Options objects are caller-owned too: null or a non-object is an invalid contract input, never a TypeError.
 const opts=v=>{check(v===undefined||(v!==null&&typeof v==='object'&&!Array.isArray(v)));return v??{};};
-const match=(v,re)=>typeof v==='string'&&re.test(v);
-const hex=v=>match(v,/^[0-9a-f]{64}$/),token=v=>match(v,/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/),slug=v=>match(v,/^[a-z0-9][a-z0-9_-]{0,63}$/);
+const {match,hex,integer,positive,bool,input}=wireHelpers(fail,{byteLimit:true});
+const token=v=>match(v,/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/),slug=v=>match(v,/^[a-z0-9][a-z0-9_-]{0,63}$/);
 const realm=v=>match(v,/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/),owner32=v=>match(v,/^[0-9a-f]{32}$/);
-const integer=v=>Number.isSafeInteger(v)&&v>=0&&!Object.is(v,-0),positive=v=>integer(v)&&v>0,bool=v=>typeof v==='boolean';
 const tuple=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(integer);
 const same=(a,b)=>canonical(a)===canonical(b);
 const selected=(v,keys)=>Object.fromEntries(keys.map(key=>[key,v[key]]));
 const closed=(v,names)=>{check(v!==null&&typeof v==='object'&&!Array.isArray(v));try{exactFields(v,names);}catch{fail();}};
 const fields=(v,names)=>closed(v,['schema_version',...names]);
-function input(value,limit=8192) {
-  try {
-    if(typeof value==='string'||value instanceof Uint8Array) {
-      check((typeof value==='string'?encoder.encode(value).length:value.byteLength)<=limit);
-      value=strictJSON(typeof value==='string'?value:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(value));
-    }
-    const json=canonical(value);check(encoder.encode(json).length<=limit);return strictJSON(json);
-  }catch{fail();}
-}
 // v1 is limited to the operator's own verification machine (design §1-5): customer tenants cannot be addressed at all.
 function common(v) {
   check(v.product==='hermes-mcs'&&v.tenant==='self'&&slug(v.installation)&&uuid(v.device_id)&&match(v.environment,/^[a-z0-9_-]{1,32}$/));
