@@ -805,7 +805,8 @@
             "console",
             "support",
             "diagnostics",
-            "retention"
+            "retention",
+            "web"
           ]
         },
         "code": {

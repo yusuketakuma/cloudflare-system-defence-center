@@ -35,9 +35,9 @@ export function tenantRealmGuard(env,s,{lifecycle=false}={}) {
 }
 
 /** Only pass a JWT identity after its signature, fixed issuer/audience and token times were verified. */
-export function adminScopeGuard(env,s,verifiedIdentity,{permission='fleet.read',device=null,resourceAlias=null}={}) {
+export function adminScopeGuard(env,s,verifiedIdentity,{permission='fleet.read',device=null,resourceAlias=null,deviceScopeAny=false}={}) {
   identity(verifiedIdentity);scope(s);
-  if(!TENANT_PERMISSIONS.includes(permission)||device!==null&&!uuid(device)||resourceAlias!==null&&!['d','device','devices'].includes(resourceAlias))deny();
+  if(!TENANT_PERMISSIONS.includes(permission)||device!==null&&!uuid(device)||resourceAlias!==null&&!['d','device','devices'].includes(resourceAlias)||(deviceScopeAny&&(device!==null||resourceAlias!==null)))deny();
   const realm=tenantRealmGuard(env,s,{lifecycle:permission==='lifecycle.manage'});
   let sql=`(${realm.sql}) AND ?>${now} AND EXISTS(SELECT 1 FROM installations WHERE tenant_id=? AND installation_id=? AND environment=?)`;
   const args=[...realm.args,verifiedIdentity.expiresAt,s.tenant,s.installation,s.environment];
@@ -52,7 +52,9 @@ export function adminScopeGuard(env,s,verifiedIdentity,{permission='fleet.read',
   }
   const roles=['tenant_admin',...(support.has(permission)?['support_operator']:[]),...(readOnly.has(permission)?['auditor']:[])];
   const target=resourceAlias?`${resourceAlias}.device_id`:device!==null?'?':null;
-  const specific=target?`(g.scope_kind='installation' OR g.scope_kind='device' AND g.device_id=${target})`:"g.scope_kind='installation'";
+  // deviceScopeAny: 「このscope内の既存deviceへのdevice-scope grant」も許す
+  // (可視device0台の閲覧でもmembership/grant失効をcommit時に再検査するための閲覧監査用)。
+  const specific=deviceScopeAny?"(g.scope_kind='installation' OR g.scope_kind='device' AND EXISTS(SELECT 1 FROM devices dg WHERE dg.tenant_id=? AND dg.device_id=g.device_id AND dg.installation_id=? AND dg.environment=?))":target?`(g.scope_kind='installation' OR g.scope_kind='device' AND g.device_id=${target})`:"g.scope_kind='installation'";
   sql+=` AND (EXISTS(SELECT 1 FROM admin_memberships m WHERE m.tenant_id=? AND m.issuer=? AND m.subject=? AND m.active=1 AND m.role='operator_owner' AND m.tenant_id='self')
     OR EXISTS(SELECT 1 FROM admin_memberships m JOIN tenant_contracts c ON c.tenant_id=m.tenant_id
       JOIN admin_scope_grants g ON g.tenant_id=m.tenant_id AND g.issuer=m.issuer AND g.subject=m.subject
@@ -60,7 +62,7 @@ export function adminScopeGuard(env,s,verifiedIdentity,{permission='fleet.read',
       AND g.installation_id=? AND g.environment=? AND g.permission=? AND g.policy_epoch=c.policy_epoch AND g.realm_epoch=?
       AND g.revoked_at IS NULL AND g.not_before<=${now} AND g.expires_at>${now} AND ${specific}))`;
   args.push(s.tenant,verifiedIdentity.issuer,verifiedIdentity.subject,s.tenant,verifiedIdentity.issuer,verifiedIdentity.subject,...roles,
-    s.installation,s.environment,permission,env.REALM_EPOCH??null,...(!resourceAlias&&device!==null?[device]:[]));
+    s.installation,s.environment,permission,env.REALM_EPOCH??null,...(deviceScopeAny?[s.tenant,s.installation,s.environment]:[]),...(!resourceAlias&&!deviceScopeAny&&device!==null?[device]:[]));
   return {sql,args};
 }
 

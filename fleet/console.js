@@ -81,7 +81,7 @@ async function diagnosticsPage(env,s,repo,identity,device,now,prefix='') {
   content+=diagnosticForm(prefix,'events/deletion','<label>照合する削除受付ID <input name="deletion_id" pattern="[0-9a-f-]{36}" required autocomplete="off"></label>','削除の記録だけを照合する');
   content+='<h2>受領・欠落の記録</h2><p>受領は保存の確認です。未取得やpartial・dropを正常へ読み替えません。期限切れ・削除済みの本文は表示しません。最新100バッチ・500イベントまで。</p><div class="scroll"><table><thead><tr><th>バッチID</th><th>本文状態</th><th>部分取得</th><th>欠落</th><th>受領時刻</th></tr></thead><tbody>'+eventView.batches.map(b=>`<tr><td>${escapeHTML(b.batch_id)}</td><td>${escapeHTML(b.content_state)}</td><td>${b.partial?'あり':'なし'}</td><td>${b.dropped_events}</td><td>${escapeHTML(jst(b.accepted_at))}</td></tr>`).join('')+'</tbody></table></div>';
   content+='<h2>固定診断イベント</h2><label for="diagnostic-severity">重大度で絞り込む</label> <select id="diagnostic-severity"><option value="">すべて</option><option value="info">info</option><option value="warning">warning</option><option value="error">error</option><option value="critical">critical</option></select><p>取得済みの最大500件が対象です。絞り込みはこの画面内だけで行います。</p><p id="diagnostic-filter-count" role="status" aria-live="polite">'+eventView.events.length+'件を表示</p><div class="scroll"><table><thead><tr><th>時刻</th><th>component</th><th>stage</th><th>code</th><th>severity</th><th>回数</th></tr></thead><tbody>'+eventView.events.map(e=>`<tr data-diagnostic-severity="${escapeHTML(e.severity)}">${[jst(e.bucket_start),e.component,e.stage,e.code,e.severity,e.count].map(v=>`<td>${escapeHTML(v)}</td>`).join('')}</tr>`).join('')+'</tbody></table></div>';
-  return page('固定診断イベント',content,await csrfToken(env,identity,now),crypto.randomUUID(),prefix,{env,active:'devices',updatedAt:jst(now)});
+  return page('固定診断イベント',content,await csrfToken(env,identity,now,s.tenant),crypto.randomUUID(),prefix,{env,active:'devices',updatedAt:jst(now)});
 }
 function telemetryContent(device,v,now,back){
   const latest=v.latest,esc=escapeHTML;
@@ -189,7 +189,7 @@ async function supportConfigContent(env,s,repo,identity,c,consent,permissions,pr
 
 async function provisioningPage(env,s,repo,identity,now,prefix='') {
   const view=await readProvisionConsole(env,s,repo,identity,crypto.randomUUID());
-  const csrf=await csrfToken(env,identity,now),nonce=crypto.randomUUID();
+  const csrf=await csrfToken(env,identity,now,s.tenant),nonce=crypto.randomUUID();
   const make=(route,inputs,title)=>`<form data-provision="true" data-api="${prefix}/admin/v1/provisioning/${route}">${inputs}<button type="submit">${title}</button></form>`;
   let content=`<p>発行元: <code>${escapeHTML(view.issuer_ref)}</code>。対象: ${escapeHTML(s.tenant)} / ${escapeHTML(s.installation)} / ${escapeHTML(s.environment)}。</p><p>Macで先に作成・保存したroot IDを入力します。受け取った資料内の値を、そのまま照合の正解にしないでください。既知のこの管理画面へ独立にログインした導入担当者が対象とSHA-256を照合します。設定ファイルに秘密は含みません。</p><p>新規の初回監視は、先に「登録」でコードを発行し、まだMacが登録していないenrollmentを選びます。端末IDは発行前には不要です。支援用の設定は既存の有効端末にだけ配布できます。資料の発行は支援操作の承認・端末への適用成功ではありません。</p>`;
   for(const profile of view.profiles) {
@@ -212,7 +212,7 @@ async function provisioningPage(env,s,repo,identity,now,prefix='') {
 }
 async function webObservationPage(env,s,identity,clock,prefix='') {
   const {asset,observations}=await readConsoleWebObservations(env,s,identity,clock);
-  const csrf=await csrfToken(env,identity,clock()),nonce=crypto.randomUUID();
+  const csrf=await csrfToken(env,identity,clock(),s.tenant),nonce=crypto.randomUUID();
   const sources={application:'アプリケーション',access_edge:'Access edge'};
   const kinds={'app.auth_required':'アプリの認証が必要','app.membership_denied':'アプリの所属権限を拒否','app.permission_denied':'アプリの操作権限を拒否',
     'access.auth_allowed':'Access の認証を許可','access.auth_denied':'Access の認証を拒否','access.auth_unknown':'Access の認証結果が不明'};
@@ -227,7 +227,7 @@ async function supportPage(env,s,repo,identity,path,now,prefix='') {
   if(env.SUPPORT_ENABLED!=='true')throw new HttpError(403,'SCOPE_DENIED');
   const match=/^\/support(?:\/([0-9a-f-]{36})\/([0-9a-f-]{36}))?$/.exec(path);
   if(!match)throw new HttpError(400,'UNKNOWN_ROUTE');
-  const csrf=await csrfToken(env,identity,now),nonce=crypto.randomUUID();
+  const csrf=await csrfToken(env,identity,now,s.tenant),nonce=crypto.randomUUID();
   const makeForm=(route,inputs,text)=>`<form data-support="true" data-api="${prefix}/admin/v1/support/${route}">${inputs}<button type="submit">${text}</button></form>`;
   const isAdmin=async device=>{try{return ['tenant_admin','operator_owner'].includes(await lookupMembership(repo.db,s,identity,env,{permission:'support.operate',device}));}catch(error){if(error.status===403)return false;throw error;}};
   if(!match[1]) {
@@ -377,7 +377,7 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
   };
   if(request.method==='POST') {
     const {body,raw}=await readJSON(request),csrf=body?.csrf;if(body&&typeof body==='object')delete body.csrf;
-    await verifyCSRF(request,env,identity,csrf,now);
+    await verifyCSRF(request,env,identity,csrf,now,s.tenant);
     if(relative.startsWith('/admin/v1/diagnostics/')) {
       if(raw[0]===239&&raw[1]===187&&raw[2]===191)throw new HttpError(400,'INVALID_JSON');
       return response(200,await diagnosticsAdminMutation(relative,body,env,s,repo,identity,id,now,{requestHash:await digest(raw)}),id);
@@ -432,11 +432,11 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
   const rowGuard=guard(permission,{resourceAlias:'d'});
   const devices=await repo.rows(s.tenant,`SELECT d.* FROM devices d WHERE d.tenant_id=? AND (${rowGuard.sql})${device?' AND d.device_id=?':''} ORDER BY d.created_at DESC LIMIT 100`,[...rowGuard.args,...(device?[device]:[])]);
   if(device&&!devices.length)throw new HttpError(403,'SCOPE_DENIED');
-  // 可視deviceが0台のmember(device-scope grantのみ)でも role() 通過済みなので、
-  // installation-scopeを要求するaudit guardではなく緩い guard で閲覧監査を記録する。
-  identity.guard=device?readGuard:(devices[0]?guard(permission,{device:devices[0].device_id}):{sql:'1=1',args:[]});
+  // 可視deviceが0台のmember(device-scope grantのみ)でも role() 通過済みなら閲覧監査を記録する。
+  // deviceScopeAnyは「scope内の既存deviceへのdevice grant」を許すので、admission後のmembership/grant失効は依然403になる。
+  identity.guard=device?readGuard:guard(permission,devices[0]?{device:devices[0].device_id}:{deviceScopeAny:true});
   await repo.commit(s.tenant,id,now,'read','1=1',[],[],{admin:identity,audit:{action:'CONSOLE_VIEWED',resource:device??prefix+relative}});
-  const csrf=await csrfToken(env,identity,now),nonce=crypto.randomUUID(),render=(title,content,active)=>page(title,content,csrf,nonce,prefix,{env,active,updatedAt:jst(now)});
+  const csrf=await csrfToken(env,identity,now,s.tenant),nonce=crypto.randomUUID(),render=(title,content,active)=>page(title,content,csrf,nonce,prefix,{env,active,updatedAt:jst(now)});
   if(relative==='/export'||match?.[2]==='export') {
     const data=[];
     for(const row of devices) {
@@ -591,7 +591,7 @@ export function createConsole(clock=()=>Date.now(),fetcher=fetch,{observer=null}
       if(request.method==='POST') {
         // Only the release root-chain route may carry up to 32 proofs; every other route keeps the 16 KiB reader.
         const {body,raw}=path.startsWith('/admin/v1/releases/')?await readReleaseJSON(request):await readJSON(request);const csrf=body?.csrf;if(body&&typeof body==='object')delete body.csrf;
-        await verifyCSRF(request,env,identity,csrf,now);
+        await verifyCSRF(request,env,identity,csrf,now,s.tenant);
         if(path.startsWith('/admin/v1/releases/')) {
           if(request.headers.has('range')||raw[0]===239&&raw[1]===187&&raw[2]===191)throw new HttpError(400,'INVALID_JSON');
           return response(200,await releaseAdminMutation(path,body,env,s,base,identity,id,now),id);
@@ -624,7 +624,7 @@ export function createConsole(clock=()=>Date.now(),fetcher=fetch,{observer=null}
       if(path==='/provisioning')return await provisioningPage(env,s,base,identity,now);
       if(path==='/support'||path.startsWith('/support/'))return await supportPage(env,s,base,identity,path,now);
       if(['/','/devices','/enrollments','/audit','/rollouts'].includes(path)||/^\/devices\/[0-9a-f-]{36}(?:\/(?:inventory|telemetry))?$/.test(path)||/^\/rollouts\/[0-9a-f-]{36}$/.test(path)) await repo.commit(s.tenant,id,now,'read','1=1',[],[],{admin:identity,audit:{action:'CONSOLE_VIEWED',resource:path==='/audit'?'audit':path==='/enrollments'?'enrollments':path.startsWith('/rollouts')?'rollouts':path==='/'?'overview':'devices'}});
-      const csrf=await csrfToken(env,identity,now),nonce=crypto.randomUUID();
+      const csrf=await csrfToken(env,identity,now,s.tenant),nonce=crypto.randomUUID();
       const deviceRows=v=>DEVICE_FIELDS.filter(([k])=>k!=='device_id').map(([k])=>`<td>${k==='alias'?`<a href="/devices/${escapeHTML(v.device_id)}">${escapeHTML(v.alias)}</a>`:STATUS_TONES[k]?pill(STATUS_TONES[k][v[k]]??'neutral',show(k,v[k])):escapeHTML(show(k,v[k]))}</td>`).join('');
       const deviceTable=rows=>rows.length?`<div class="scroll"><table class="device-table"><thead><tr>${DEVICE_FIELDS.filter(([k])=>k!=='device_id').map(([,h])=>`<th>${escapeHTML(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${deviceRows(deviceView(row,now))}</tr>`).join('')}</tbody></table></div>`:'<p>端末はまだ登録されていません。登録画面でコードを発行してください。</p>';
       if(path==='/') {

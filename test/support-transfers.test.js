@@ -446,7 +446,7 @@ for(const self of [false,true])test(`R4c public-only ${self?'self':'customer'} C
   const x=await setup(t,{self}),jwt=await accessFixture(x.env,x.now()),controller=createConsole(x.now,jwt.fetcher),prefix=self?'':'/tenants/'+x.s.tenant+'/'+x.s.installation;
   const consoleEnv={...x.env};
   for(const name of ['FLEET_KEK','SUPPORT_PRIVATE_KEY','SUPPORT_RESTART_PRIVATE_KEY','SUPPORT_TRANSFER_PRIVATE_KEY','SUPPORT_CONFIG_PRIVATE_KEY'])delete consoleEnv[name];
-  const token=await jwt.token({sub:x.admin.subject}),csrf=await csrfToken(x.env,x.admin,x.now());
+  const token=await jwt.token({sub:x.admin.subject}),csrf=await csrfToken(x.env,x.admin,x.now(),x.s.tenant);
   for(const direction of ['device_to_central','central_to_device']) {
     const transfer=await x.propose(direction),approval={approval_id:uuid(),transfer_id:transfer.id,intent_hash:x.row(transfer.id).intent_hash,csrf};
     const response=await controller.fetch(new Request('https://console.invalid'+prefix+'/admin/v1/support/transfers/approve',{method:'POST',headers:{'content-type':'application/json',origin:'https://console.invalid','cf-access-jwt-assertion':token},body:JSON.stringify(approval)}),consoleEnv);

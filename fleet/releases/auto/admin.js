@@ -13,6 +13,8 @@ const MEMBERSHIP = `EXISTS(SELECT 1 FROM admin_memberships WHERE tenant_id=? AND
 // tenant_adminは自tenantの同意系のみで、global policyを変更できない。
 // R7: commit guardは$NOWでcommit時点のgrant期限を再評価する。読取り事前検査だけが
 // 要求開始時のnowを通常bindで使い、2つのSQLを分離する。
+// 運用前提: 'self'のtenant_contracts行とpolicy_epoch/realm_epochの整合が必須。
+// 未整備環境では本guardが全管理APIをfail-closedで拒否する(意図)。デプロイ検証で確認すること。
 const POLICY_GUARD = `EXISTS(SELECT 1 FROM admin_memberships m WHERE m.tenant_id='self' AND m.issuer=? AND m.subject=? AND m.active=1 AND m.role='operator_owner')
   AND EXISTS(SELECT 1 FROM admin_scope_grants g JOIN tenant_contracts c ON c.tenant_id=g.tenant_id
     WHERE g.tenant_id='self' AND g.issuer=? AND g.subject=? AND g.permission='release.rollout.manage'

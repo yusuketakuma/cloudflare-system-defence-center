@@ -60,7 +60,7 @@ async function setup(t,{customer=false,configured=true,policyValue=policy()}={})
     prefix:customer?`/tenants/${s.tenant}/${s.installation}`:''};
   const authorityRepo=new FleetRepository(db,()=>now,{globalLimits:true});
   x.configure=(expected_policy_hash=null,expected_policy_revision=null,approval_id=crypto.randomUUID())=>configureProvisionAuthority(env,authorityRepo,{expected_policy_hash,expected_policy_revision,approval_id});
-  x.adminPayload=async body=>({...body,csrf:await csrfToken(env,{issuer:ISSUER,subject:'synthetic-owner'},now)});
+  x.adminPayload=async body=>({...body,csrf:await csrfToken(env,{issuer:ISSUER,subject:'synthetic-owner'},now,s.tenant)});
   x.admin=async(path,body,options={})=>{
     const payload=await x.adminPayload(body),raw=typeof options.raw==='function'?options.raw(payload):options.raw??JSON.stringify(payload);
     const headers={'content-type':options.contentType??'application/json',origin:options.origin??'https://console.invalid',...options.headers};

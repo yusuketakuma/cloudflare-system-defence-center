@@ -202,7 +202,10 @@ export async function deleteDiagnosticEvents(body,env,s,repo,admin,id,now,option
   // Content only; the 180-day receipt tombstones keep reused batch IDs a 409, never a fresh acceptance.
   try {
     await commit(repo,s,'events_deleted',all(authorization,where('NOT EXISTS(SELECT 1 FROM diagnostic_deletions WHERE tenant_id=? AND deletion_id=?)',s.tenant,body.deletion_id)),[
-      ['DELETE FROM diagnostic_events WHERE tenant_id=? AND device_id=? AND $COMMIT',[s.tenant,body.device_id]],
+      // UPDATE batches と対象scope(installation/environment)を揃え、他scopeのstoredバッチのイベント行だけ消える不整合を防ぐ。
+      [`DELETE FROM diagnostic_events WHERE tenant_id=? AND device_id=? AND EXISTS(SELECT 1 FROM diagnostic_batches b
+        WHERE b.tenant_id=diagnostic_events.tenant_id AND b.device_id=diagnostic_events.device_id AND b.batch_id=diagnostic_events.batch_id
+        AND b.installation_id=? AND b.environment=?) AND $COMMIT`,[s.tenant,body.device_id,s.installation,s.environment]],
       ["UPDATE diagnostic_batches SET content_state='deleted' WHERE tenant_id=? AND device_id=? AND installation_id=? AND environment=? AND content_state!='deleted' AND $COMMIT",
         [s.tenant,body.device_id,s.installation,s.environment]],
       [`INSERT INTO diagnostic_deletions(tenant_id,deletion_id,device_id,installation_id,environment,request_hash,deleted_by,deleted_at,expires_at)

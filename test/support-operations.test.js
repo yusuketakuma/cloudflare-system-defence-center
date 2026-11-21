@@ -229,7 +229,7 @@ test('R4a control limits are separate from heartbeat and unsupported transport i
 
 test('R4a Console uses current Access membership CSRF and scoped case views',async t=>{
   const x=await setup(t),jwt=await accessFixture(x.env),controller=createConsole(()=>x.now(),jwt.fetcher),prefix='/tenants/tenant-a/installation-a';
-  const post=async(path,body,csrf=true)=>controller.fetch(new Request('https://console.invalid'+prefix+path,{method:'POST',headers:{'content-type':'application/json',origin:'https://console.invalid','cf-access-jwt-assertion':await jwt.token({sub:x.support.subject})},body:JSON.stringify({...body,...(csrf?{csrf:await csrfToken(x.env,x.support,x.now())}:{})})}),x.env);
+  const post=async(path,body,csrf=true)=>controller.fetch(new Request('https://console.invalid'+prefix+path,{method:'POST',headers:{'content-type':'application/json',origin:'https://console.invalid','cf-access-jwt-assertion':await jwt.token({sub:x.support.subject})},body:JSON.stringify({...body,...(csrf?{csrf:await csrfToken(x.env,x.support,x.now(),'tenant-a')}:{})})}),x.env);
   const body={case_id:crypto.randomUUID(),device_id:x.identity.device_id,product:'hermes-mcs',purpose_code:'HEALTH_CHECK'};
   assert.equal((await post('/admin/v1/support/cases/open',body,false)).status,403);
   assert.equal((await post('/admin/v1/support/cases/open',body)).status,201);

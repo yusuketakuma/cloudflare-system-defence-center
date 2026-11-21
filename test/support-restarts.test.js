@@ -289,10 +289,10 @@ test('R4b tenant stop and realm quarantine cancel only pregrant work and revoke 
 
 test('R4b Console requires Access current membership CSRF Origin and binds admin replay to exact raw bytes',async t=>{
   const x=await setup(t),jwt=await accessFixture(x.env),controller=createConsole(()=>x.now(),jwt.fetcher),prefix='/tenants/'+x.s.tenant+'/'+x.s.installation;
-  const post=async(body,{raw,origin='https://console.invalid',csrf=true,subject=x.admin.subject}={})=>{const who={...x.admin,subject},b={...body,...(csrf?{csrf:await csrfToken(x.env,who,x.now())}:{})};return controller.fetch(new Request('https://console.invalid'+prefix+'/admin/v1/support/restarts/services/register',{method:'POST',headers:{'content-type':'application/json',origin,'cf-access-jwt-assertion':await jwt.token({sub:subject})},body:raw??JSON.stringify(b)}),x.env);};
+  const post=async(body,{raw,origin='https://console.invalid',csrf=true,subject=x.admin.subject}={})=>{const who={...x.admin,subject},b={...body,...(csrf?{csrf:await csrfToken(x.env,who,x.now(),x.s.tenant)}:{})};return controller.fetch(new Request('https://console.invalid'+prefix+'/admin/v1/support/restarts/services/register',{method:'POST',headers:{'content-type':'application/json',origin,'cf-access-jwt-assertion':await jwt.token({sub:subject})},body:raw??JSON.stringify(b)}),x.env);};
   const body={registration_id:crypto.randomUUID(),case_id:x.caseId,device_id:x.identity.device_id,service_revision:1,causal_evidence_supported:true};
   await denied(await post(body,{csrf:false}));await denied(await post(body,{origin:'https://other.invalid'}));await denied(await post(body,{subject:'synthetic-unassigned'}));
-  const full={...body,csrf:await csrfToken(x.env,x.admin,x.now())};await denied(await post(body,{raw:'\uFEFF'+JSON.stringify(full)}));await ok(await post(body),201);await ok(await post(body));assert.equal((await post(body,{raw:JSON.stringify(full,null,1)})).status,409);
+  const full={...body,csrf:await csrfToken(x.env,x.admin,x.now(),x.s.tenant)};await denied(await post(body,{raw:'\uFEFF'+JSON.stringify(full)}));await ok(await post(body),201);await ok(await post(body));assert.equal((await post(body,{raw:JSON.stringify(full,null,1)})).status,409);
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM support_restart_registrations').get().n,1);
 });
 
@@ -319,7 +319,7 @@ test('R4b service revocation is idempotent cancels only unconsumed work and requ
 
 test('R4b every Console mutation keeps its original raw request hash including CSRF and whitespace',async t=>{
   const x=await setup(t),jwt=await accessFixture(x.env),controller=createConsole(()=>x.now(),jwt.fetcher),prefix='https://console.invalid/tenants/'+x.s.tenant+'/'+x.s.installation+'/admin/v1/support/restarts/';
-  const post=async(path,body,who,pretty=false)=>controller.fetch(new Request(prefix+path,{method:'POST',headers:{'content-type':'application/json',origin:'https://console.invalid','cf-access-jwt-assertion':await jwt.token({sub:who.subject})},body:JSON.stringify({...body,csrf:await csrfToken(x.env,who,x.now())},null,pretty?1:undefined)}),x.env);
+  const post=async(path,body,who,pretty=false)=>controller.fetch(new Request(prefix+path,{method:'POST',headers:{'content-type':'application/json',origin:'https://console.invalid','cf-access-jwt-assertion':await jwt.token({sub:who.subject})},body:JSON.stringify({...body,csrf:await csrfToken(x.env,who,x.now(),x.s.tenant)},null,pretty?1:undefined)}),x.env);
   const register={registration_id:crypto.randomUUID(),case_id:x.caseId,device_id:x.identity.device_id,service_revision:1,causal_evidence_supported:true};
   await ok(await post('services/register',register,x.admin),201);assert.equal((await post('services/register',register,x.admin,true)).status,409);await x.inspect();
   const propose={operation_id:crypto.randomUUID(),inspection_id:x.inspection.inspection_id};await ok(await post('operations/propose',propose,x.support),201);assert.equal((await post('operations/propose',propose,x.support,true)).status,409);

@@ -5,7 +5,7 @@ import { verifyPublisherOidc } from './github-oidc.js';
 import { reservePublication, finalizePublication, registerPublication } from './publication.js';
 import { githubVerifierConfig, createGithubVerifier } from './github-verify.js';
 import { resolveStoredAcceptance } from './acceptance.js';
-import { registerObjectManifest, putObjectChunk, verifyObject } from './artifact-store.js';
+import { registerObjectManifest, putObjectChunk, verifyObject, CHUNK_BYTES } from './artifact-store.js';
 import { hashAutoV3 } from './contracts.js';
 import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
 
@@ -94,6 +94,9 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
       let requestHash;
       if (chunk) {
         check(store, 503, 'PUBLICATION_STORE_UNAVAILABLE');
+        // 上限検査より先に全量バッファしない: 宣言されたcontent-lengthが上限超なら早期413を返す。
+        const declared = request.headers.get('content-length');
+        check(declared === null || (Number.isFinite(Number(declared)) && Number(declared) >= 1 && Number(declared) <= CHUNK_BYTES), 413, 'CHUNK_SIZE');
         const bytes = new Uint8Array(await request.arrayBuffer());
         const manifestSha = request.headers.get('x-mcs-object-manifest-sha256');
         const pubId = request.headers.get('x-mcs-publication-id');

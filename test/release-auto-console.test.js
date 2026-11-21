@@ -202,7 +202,7 @@ async function customerSetup(t) {
   db.sqlite.prepare("INSERT INTO admin_memberships VALUES('tenant-a',?,'synthetic-admin','tenant_admin',1)").run(env.ACCESS_ISSUER);
   const jwt = await accessFixture(env);
   const worker = createConsole(() => NOW, jwt.fetcher);
-  const csrf = await csrfToken(env, { issuer: env.ACCESS_ISSUER, subject: CSUBJECT }, NOW);
+  const csrf = await csrfToken(env, { issuer: env.ACCESS_ISSUER, subject: CSUBJECT }, NOW, CTENANT);
   const post = async (path, body) => worker.fetch(new Request(`https://console.invalid/tenants/${CTENANT}/${CINSTALL}${path}`, {
     method: 'POST',
     headers: { 'cf-access-jwt-assertion': await jwt.token({ sub: CSUBJECT }), origin: 'https://console.invalid', 'content-type': 'application/json' },

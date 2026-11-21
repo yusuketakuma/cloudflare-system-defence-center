@@ -1,9 +1,16 @@
 import { HttpError, exactFields } from '../../src/security.js';
 import { platformFault, VERSIONS, PLATFORM_COMPONENTS, PLATFORM_CODES, LIMITS } from './contracts.js';
 
+// 実装側の *_{KIND}_UNAVAILABLE(例: GLOBAL_LIMITS_UNAVAILABLE, MCS_AUTO_SIGNING_UNAVAILABLE)
+// を PLATFORM_CODES の語彙へ正規化する。語彙に無いコードは従来通り 'UNEXPECTED'。
+const normalizeCode=code=>{
+  if(!code||PLATFORM_CODES.includes(code))return code??'UNEXPECTED';
+  for(const kind of ['D1','ACCESS','KEY','SIGNING','LIMITS','CONFIG'])if(code.includes(kind))return `${kind}_UNAVAILABLE`;
+  return 'UNEXPECTED';
+};
 export async function reportPlatformFailure(observer,component,error,env,now,{status=error instanceof HttpError?error.status:503}={}) {
   if(env.DIAGNOSTICS_ENABLED!=='true'||status<500)return {state:'disabled'};
-  return platformFault(observer,{component,code:PLATFORM_CODES.includes(error?.code)?error.code:'UNEXPECTED'},now);
+  return platformFault(observer,{component,code:normalizeCode(error?.code)},now);
 }
 
 // Native logging acceptance is not proof of persistence, alert delivery or incident resolution.

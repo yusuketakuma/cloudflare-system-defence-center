@@ -23,7 +23,7 @@
     "../support/restart-api-vectors.json": "2ac562fa25c4b74e86215cc1aea8d0fbd797af878dccd22c8272ec307bb90921",
     "../support/restart-api.schema.json": "4906f936abcd2bed17007608f13bc4f27292f2ea5afb2928bed123a9557fedf4",
     "../support/restart-plan.schema.json": "32fc9964701b22082a7ba28e3f47e6dbda3d39568738d81038d78b5ae1cffc0c",
-    "../support/restart-registration-vectors.json": "eb6ce02d696631810d3ab58ce98085407d8303da7adb1389eb98439e1338387c",
+    "../support/restart-registration-vectors.json": "98650a1ac354101419f8978a5ec08086b17aee7c3e30cd4436903f1aacbde2a3",
     "../support/restart-registration.schema.json": "01a05565e821ab0b134e69903513b97c3608779da1818de217dad6fd87d774d8",
     "../support/restart-signature-vectors.json": "3a524fcf0e63a4c43ddca16241ef2eec50db8dcd4087898cafcf34768211783d",
     "../support/restart-wire-vectors.json": "c762292b09d2b2b62d8d244b1724e83151d7d9cc7a8fdbc2a3905869efd9debe",

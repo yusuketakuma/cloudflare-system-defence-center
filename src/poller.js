@@ -37,6 +37,13 @@ export async function maintain(db, provider, env, clock = Date.now) {
   // delete at ingest only covers sources that keep sending.
   try { await db.prepare('DELETE FROM ingest_nonces WHERE expires_at<=?').bind(clock()).run(); }
   catch { codes.push('NONCE_SWEEP_FAILED'); }
+  // 受付済みイベントの容量上限: 検知窓(10分)を大きく超える24h保持で無制限蓄積を止める。
+  // outbox行はeventsのFK依存のため先に消す。
+  try {
+    await db.prepare('DELETE FROM telemetry_outbox WHERE EXISTS(SELECT 1 FROM events e WHERE e.source=telemetry_outbox.source AND e.event_id=telemetry_outbox.event_id AND e.received_at<=?)').bind(clock()-86400000).run();
+    await db.prepare('DELETE FROM events WHERE received_at<=?').bind(clock()-86400000).run();
+  }
+  catch { codes.push('EVENT_RETENTION_FAILED'); }
   if (codes.length) {
     // scheduled return values are not persisted by Workers; keep the codes.
     try {
