@@ -167,9 +167,12 @@ function adapterFromEnv(env,fetcher) {
 }
 // observer未注入でもBEACON_URL+BEACON_KEYがあれば独立beaconへ転送する(ERR-05)。
 function observerFromEnv(env,observer,fetcher) {
-  if(observer)return observer;
   const write=createBeaconForwarder({url:env.BEACON_URL,key:env.BEACON_KEY,fetcher});
-  return write?createPlatformLogObserver(write):null;
+  if(!write)return observer;
+  const beacon=createPlatformLogObserver(write);
+  if(!observer)return beacon;
+  // 既定のconsole observerに加えて独立beaconにも転送する(ERR-05)。
+  return async(record,options)=>{const a=await observer(record,options);const b=await beacon(record,options);return a||b;};
 }
 
 export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,notifier,observer=null}={}) {
