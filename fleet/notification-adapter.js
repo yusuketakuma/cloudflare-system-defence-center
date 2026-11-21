@@ -24,7 +24,7 @@ export function createNotificationAdapter({fetcher=fetch,channels={}}={}) {
       const c=await channel(request);
       if(!c)return {...echo(request),status:'rejected',receipt_id:'unrouted',no_delivery:true,retryable:false};
       const body=JSON.stringify(request.notice);
-      const res=await fetcher(c.url,{method:'POST',redirect:'error',
+      const res=await fetcher(c.url,{method:'POST',redirect:'manual',
         headers:{'content-type':'application/json','x-sdc-notice':request.notice_id,'x-sdc-signature':`v1=${await hmac(c.secret,body)}`},
         body,signal});
       if(res.status>=200&&res.status<300)return {...echo(request),status:'accepted',receipt_id:res.headers.get('x-sdc-receipt')??request.notice_id};
@@ -35,7 +35,7 @@ export function createNotificationAdapter({fetcher=fetch,channels={}}={}) {
     async inspect(request,{signal}={}) {
       const c=await channel(request);if(!c)throw new Error('NOTIFICATION_UNROUTABLE');
       const url=new URL(c.url);url.searchParams.set('notice_id',request.notice_id);
-      const res=await fetcher(url,{method:'GET',redirect:'error',headers:{'x-sdc-signature':`v1=${await hmac(c.secret,request.notice_id)}`},signal});
+      const res=await fetcher(url,{method:'GET',redirect:'manual',headers:{'x-sdc-signature':`v1=${await hmac(c.secret,request.notice_id)}`},signal});
       if(res.status===404)return {...echo(request),status:'rejected',receipt_id:request.notice_id,no_delivery:true,retryable:false};
       if(!res.ok)throw new Error('NOTIFICATION_INSPECT');
       const body=strictJSON(await res.text());

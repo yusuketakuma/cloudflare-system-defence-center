@@ -16,7 +16,7 @@ export function createBeaconForwarder({url,key,fetcher=fetch}={}) {
   return async record=>{
     try {
       const body=JSON.stringify(record);
-      const res=await fetcher(url,{method:'POST',redirect:'error',
+      const res=await fetcher(url,{method:'POST',redirect:'manual',
         headers:{'content-type':'application/json','x-sdc-signature':`v1=${await hmac(key,body)}`},body});
       return res.status>=200&&res.status<300;
     } catch {return false;}
