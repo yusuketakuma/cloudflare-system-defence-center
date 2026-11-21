@@ -55,23 +55,26 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(result['pending_bytes'], 4)
 
     def test_complete_lines_replay_and_partial(self):
-        self.assertEqual(self.capture(), {'records': 2, 'lines': 2, 'fragments': 0, 'pending_bytes': 7, 'backlog': False, 'stored_raw_bytes': 18, 'raw_limit_bytes': 64 * 1024 * 1024, 'capacity_warning': False})
-        self.assertEqual(self.capture(), {'records': 0, 'lines': 0, 'fragments': 0, 'pending_bytes': 7, 'backlog': False, 'stored_raw_bytes': 18, 'raw_limit_bytes': 64 * 1024 * 1024, 'capacity_warning': False})
+        self.assertEqual(self.capture(), {'records': 2, 'lines': 2, 'fragments': 0, 'pending_bytes': 7, 'backlog': False, 'rotated': False, 'pruned_records': 0, 'stored_raw_bytes': 18, 'raw_limit_bytes': 64 * 1024 * 1024, 'capacity_warning': False})
+        self.assertEqual(self.capture(), {'records': 0, 'lines': 0, 'fragments': 0, 'pending_bytes': 7, 'backlog': False, 'rotated': False, 'pruned_records': 0, 'stored_raw_bytes': 18, 'raw_limit_bytes': 64 * 1024 * 1024, 'capacity_warning': False})
         with self.source.open('ab') as f:
             f.write(b'\n')
         self.assertEqual(self.capture()['records'], 1)
         with closing(sqlite3.connect(self.root / 'security-events.sqlite3')) as db, db:
             self.assertEqual([r[0] for r in db.execute('SELECT raw FROM records ORDER BY offset')], [b'first\rline\n', b'second\n', b'partial\n'])
 
-    def test_truncation_and_rotation_stop(self):
+    def test_truncation_and_rotation_recover(self):
         self.capture()
         self.source.write_bytes(b'x\n')
-        with self.assertRaisesRegex(CaptureError, 'SOURCE_DISCONTINUITY'):
-            self.capture()
+        truncated = self.capture()
+        self.assertTrue(truncated['rotated'])
+        self.assertEqual(truncated['records'], 1)
         self.source.rename(self.root / 'old')
         self.source.write_bytes(b'new\n')
-        with self.assertRaisesRegex(CaptureError, 'SOURCE_DISCONTINUITY'):
-            self.capture()
+        rotated = self.capture()
+        self.assertTrue(rotated['rotated'])
+        with closing(sqlite3.connect(self.root / 'security-events.sqlite3')) as db, db:
+            self.assertEqual(sorted(r[0] for r in db.execute('SELECT raw FROM records')), [b'new\n', b'x\n'])
 
     def test_same_inode_rewrite_is_not_read_as_continuation(self):
         self.capture()
@@ -115,8 +118,9 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(self.capture()['records'], 2)
         self.assertEqual(self.capture()['records'], 1)
         self.source.write_bytes(b'first\n')
-        with self.assertRaisesRegex(CaptureError, 'SOURCE_DISCONTINUITY'):
-            self.capture()
+        recovered = self.capture()
+        self.assertTrue(recovered['rotated'])
+        self.assertEqual(recovered['records'], 1)
 
     def test_rewrite_during_read_rolls_back(self):
         real_pread = os.pread

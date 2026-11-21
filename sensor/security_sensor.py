@@ -87,8 +87,12 @@ def capture(directory, source, *, expected_uid):
             rotated = bool(current and (current[:2] != (info.st_dev, info.st_ino) or info.st_size < offset))
             if rotated:
                 # Log rotation / truncation: restart the cursor at the new
-                # file's start instead of failing permanently.
+                # file's start instead of failing permanently. On a same-inode
+                # truncation the old cursor's rows collide with the replayed
+                # offsets, so retire them first.
                 offset = 0
+                if current[:2] == (info.st_dev, info.st_ino):
+                    db.execute('DELETE FROM records WHERE path=? AND dev=? AND inode=?', (key, info.st_dev, info.st_ino))
             if offset:
                 saved = db.execute('SELECT digest FROM anchors WHERE path=?', (key,)).fetchone()
                 anchor = os.pread(fd, min(offset, 4096), max(0, offset - 4096))
