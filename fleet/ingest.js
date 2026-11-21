@@ -103,6 +103,7 @@ async function enrollmentRequest(path,b,env,s,repo,auth,id,now) {
   if(!row||row.environment!==s.environment||row.installation_id!==s.installation||row.consent_revision!==consent||!['claimed','admin_approved','active'].includes(row.state)||row.state!=='active'&&row.pending_expires_at<=now) throw new HttpError(403,'ENROLLMENT_DENIED');
   if(confirm) check(b.consent_revision===consent,'CONSENT_MISMATCH');
   const installation=await repo.one(s.tenant,'SELECT display_name FROM installations WHERE tenant_id=? AND installation_id=?',[s.installation]);
+  // 503: installation行不存在/表示名が格納不能な値のときの fail-closed 拒否(オラクル回避で404を返さない)。
   if(!displayLabel(installation?.display_name,512)||!displayLabel(row.alias,40))throw new HttpError(503,'ENROLLMENT_METADATA_UNAVAILABLE');
   const alreadyActive=row.state==='active';
   auth.allowed=alreadyActive?"d.state='active' AND c.status='active'":"d.state='pending' AND c.status='pending'";
