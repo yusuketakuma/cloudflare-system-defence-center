@@ -69,12 +69,17 @@ class CaptureTests(unittest.TestCase):
         truncated = self.capture()
         self.assertTrue(truncated['rotated'])
         self.assertEqual(truncated['records'], 1)
+        with self.source.open('ab') as f:
+            f.write(b'y\n')
+        appended = self.capture()
+        self.assertFalse(appended['rotated'])
+        self.assertEqual(appended['records'], 1)
         self.source.rename(self.root / 'old')
         self.source.write_bytes(b'new\n')
         rotated = self.capture()
         self.assertTrue(rotated['rotated'])
         with closing(sqlite3.connect(self.root / 'security-events.sqlite3')) as db, db:
-            self.assertEqual(sorted(r[0] for r in db.execute('SELECT raw FROM records')), [b'first\rline\n', b'new\n', b'second\n', b'x\n'])
+            self.assertEqual(sorted(r[0] for r in db.execute('SELECT raw FROM records')), [b'first\rline\n', b'new\n', b'second\n', b'x\n', b'y\n'])
 
     def test_same_inode_rewrite_is_not_read_as_continuation(self):
         self.capture()
