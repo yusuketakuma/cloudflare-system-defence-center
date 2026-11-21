@@ -464,6 +464,14 @@ export async function stageEvaluation(repo, rollout, policy, now) {
   const stageVerified = (verifiedOps ?? []).filter(o => o.assigned_stage === rollout.current_stage);
   const verifiedCount = stageVerified.length;
   if (stageRule && verifiedCount < (stageRule.min_new_verified ?? 0)) blockers.add('NO_NEW_SUCCESS');
+  // 08章: 新規対象0件(このstageに未割当のdeviceが残らない)のstageはNO_NEW_TARGETSで
+  // 人が明示skipできる。割当が一切発行されずfresh planも空のときだけ有効。
+  // planStageTargetsはseal前に409を返すため、seal済みのときだけ新規対象を数える。
+  const stageAssigned = rollout.cohort_sealed === 1 ? await repo.db.prepare(
+    'SELECT COUNT(*) AS c FROM mcs_rollout_assignments WHERE rollout_id=? AND assigned_stage=?')
+    .bind(rollout.rollout_id, rollout.current_stage).first() : null;
+  const freshTargets = rollout.cohort_sealed === 1 ? (await freshStageTargets(repo, rollout, rollout.current_stage)).fresh.length : -1;
+  const noNewTargets = rollout.cohort_sealed === 1 && (stageAssigned?.c ?? 0) === 0 && freshTargets === 0;
   const soakMs = stageRule?.soak_ms ?? policy.wave_soak_ms ?? 3600000;
   if ((verifiedOps ?? []).length > 0) {
     let allHealthy = true, soakOk = true;
@@ -498,14 +506,15 @@ export async function stageEvaluation(repo, rollout, policy, now) {
         AND e.device_id=d.device_id AND e.realm_epoch=d.realm_epoch AND e.state='active' AND e.consent_sha256 IS NOT NULL)`)
     .bind(rollout.rollout_id).first();
   if ((consentHolds?.c ?? 0) > 0) blockers.add('CONSENT_HOLD');
-  return { blockers: [...blockers], verified: verifiedCount, stage_rule: stageRule ?? null };
+  return { blockers: [...blockers], verified: verifiedCount, stage_rule: stageRule ?? null, no_new_targets: noNewTargets };
 }
 
 // stage突入時のassignment/wave発行。planStageTargetsの凍結行だけから決定的に作る。
 // assignment_idは(rollout,tenant,installation,device,profile)から導出し再起動でも同一。
-async function issueStageAssignments(repo, rollout, policy, stage, now) {
+// 凍結planのうち未割当のdeviceだけを決定的に返す(割当発行と新規対象判定で共有)。
+async function freshStageTargets(repo, rollout, stage) {
   const plan = await planStageTargets(repo, rollout.rollout_id, stage);
-  if (plan.devices.length === 0) return { issued: 0, waves: 0, writes: [] };
+  if (plan.devices.length === 0) return { plan, fresh: [] };
   // planは累積対象を返すため、既割当deviceを除く。assignment_idはstageを含まず
   // 最初の割当stageを保持する契約(08章)で、再INSERTはNOT EXISTSで捨てられるが
   // wave memberとdevice_assigned counterへ既割当分が混入するのを防ぐ。
@@ -519,6 +528,11 @@ async function issueStageAssignments(repo, rollout, policy, stage, now) {
       device_id: d.device_id, profile_sha256: d.profile_sha256 });
     if (!existing.has(id)) fresh.push({ ...d, assignment_id: id });
   }
+  return { plan, fresh };
+}
+
+async function issueStageAssignments(repo, rollout, policy, stage, now) {
+  const { plan, fresh } = await freshStageTargets(repo, rollout, stage);
   if (fresh.length === 0) return { issued: 0, waves: 0, writes: [] };
   const startBy = now + (policy.assignment_wait_ms ?? 604800000);
   const targetRelease = rollout.target_release_id;
@@ -707,7 +721,9 @@ export async function rolloutAction(body, { repo, s, admin, now, env }) {
     check(request.target_stage === null || request.target_stage === nextStageOf(rollout.current_stage), 409, 'INVALID_TRANSITION');
     if (rollout.status === 'active') {
       const evaluation = await stageEvaluation(repo, rollout, policy, now);
-      check(evaluation.blockers.length === 0, 409, 'STAGE_NOT_READY');
+      // 新規対象0件のstageはreason_code=NO_NEW_TARGETSの明示skipで昇格を許す(08章)。
+      const skippable = evaluation.no_new_targets && evaluation.blockers.length === 1 && evaluation.blockers[0] === 'NO_NEW_SUCCESS';
+      check(evaluation.blockers.length === 0 || (skippable && request.reason_code === 'NO_NEW_TARGETS'), 409, 'STAGE_NOT_READY');
       nextStatus = 'awaiting_approval'; epochDelta = 0;
       const evidenceId = await derivedUuid('rollout-evidence', { rollout_id: rollout.rollout_id, stage: rollout.current_stage, revision: rollout.revision });
       extraWrites.push([`INSERT INTO mcs_rollout_health_evidence(rollout_id,stage,evidence_id,aggregate_sha256,coverage,observed_from,observed_until,counts,health_revision,created_at)
