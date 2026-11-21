@@ -74,6 +74,7 @@ export async function authorizeAndClaim(db, lease, comment, env, now) {
   const results = await db.batch([
     statement(db, `UPDATE leases SET state='dispatching',claim_token=?,owner_comment=?,updated_at=?
       WHERE lease_id=? AND state='planned' AND remove_requested=0 AND expires_at>? AND action_expires_at>?
+      AND source=? AND account_id=? AND list_id=? AND policy_epoch=?
       AND EXISTS(SELECT 1 FROM safety_policy p JOIN source_permissions s ON s.source=leases.source
         WHERE p.singleton=1 AND p.mode='enforce' AND p.epoch=leases.policy_epoch AND s.allowed=1
         AND s.account_id=leases.account_id AND s.list_id=leases.list_id
@@ -84,7 +85,7 @@ export async function authorizeAndClaim(db, lease, comment, env, now) {
           AND r.state!='not_sent') < p.max_daily)
       AND NOT EXISTS(SELECT 1 FROM mutation_receipts r JOIN leases l ON l.lease_id=r.lease_id
         WHERE l.account_id=leases.account_id AND r.state IN ('dispatching','submitted','outcome_unknown'))`,
-    token, comment, now, lease.lease_id, now, now, dayStart),
+    token, comment, now, lease.lease_id, now, now, lease.source, lease.account_id, lease.list_id, lease.policy_epoch, dayStart),
     statement(db, `INSERT INTO mutation_receipts(mutation_id,lease_id,kind,state,created_at,updated_at)
       SELECT ?,lease_id,'ADD','dispatching',?,? FROM leases WHERE lease_id=? AND claim_token=? AND state='dispatching'`,
     mutationId, now, now, lease.lease_id, token),
