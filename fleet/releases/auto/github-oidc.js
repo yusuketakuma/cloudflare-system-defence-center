@@ -22,7 +22,7 @@ const CLAIM_STRINGS = ['repository_id', 'repository_owner_id', 'workflow_ref', '
 // fetcherをキーにするWeakMapの短期キャッシュ。kid不一致またはTTL切れの時のみ再取得する。
 // fetcher差し替え(テスト等)で自動的にエントリが分離・解放される。
 const jwksCache = new WeakMap();
-const JWKS_TTL_MS = 300000, JWKS_REFETCH_MS = 60000;
+const JWKS_TTL_MS = 300000, JWKS_REFETCH_MS = 60000, JWKS_STALE_MS = 600000;
 async function fetchJwks(fetcher, now, kid, { force = false } = {}) {
   const cached = jwksCache.get(fetcher);
   // kid既知→キャッシュ応答。kid未知は直近取得から60秒未満なら再取得しない(fetch誘発の抑制)。
@@ -46,7 +46,7 @@ async function fetchJwks(fetcher, now, kid, { force = false } = {}) {
     return { jwks, fresh: true };
   } catch (e) {
     clearTimeout(timer);
-    if (cached) return { jwks: cached.jwks, fresh: false };
+    if (cached && now - cached.lastFetch < JWKS_STALE_MS) return { jwks: cached.jwks, fresh: false };
     throw new HttpError(503, 'PUBLISHER_OIDC_UNAVAILABLE');
   } finally { clearTimeout(timer); }
 }

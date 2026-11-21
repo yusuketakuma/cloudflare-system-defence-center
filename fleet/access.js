@@ -11,7 +11,7 @@ function decode(value) {
 // 未認証要求ごとの外部fetchを避ける。
 // fetcher(差し替え可能)をキーにするWeakMap。本番のdefault fetchでは300秒TTLで再利用、
 // テスト等でfetcher差し替え時は自動的にエントリが分離・解放される。
-const jwksCache=new WeakMap(),JWKS_TTL_MS=300000,JWKS_REFETCH_MS=60000;
+const jwksCache=new WeakMap(),JWKS_TTL_MS=300000,JWKS_REFETCH_MS=60000,JWKS_STALE_MS=600000;
 async function accessJwks(issuer,kid,now,fetcher,{force=false}={}) {
   const cached=jwksCache.get(fetcher);
   // kid既知→キャッシュ応答。kid未知(偽造kidによるfetch誘発)は直近取得から60秒未満なら再取得しない。
@@ -26,7 +26,7 @@ async function accessJwks(issuer,kid,now,fetcher,{force=false}={}) {
     try { for(;;) { const {value,done}=await reader.read();if(done)break;length+=value.length;if(length>16384){reader.cancel().catch(()=>{});throw new Error('JWKS');}chunks.push(value); } }finally{reader.releaseLock();}
     const all=new Uint8Array(length);let offset=0;for(const c of chunks){all.set(c,offset);offset+=c.length;}
     jwks=strictJSON(new TextDecoder('utf-8',{fatal:true}).decode(all));
-  } catch(e) { clearTimeout(timer);if(cached)return {jwks:cached.jwks,fresh:false};throw new HttpError(503,'ACCESS_UNAVAILABLE'); }
+  } catch(e) { clearTimeout(timer);if(cached&&now-cached.lastFetch<JWKS_STALE_MS)return {jwks:cached.jwks,fresh:false};throw new HttpError(503,'ACCESS_UNAVAILABLE'); }
   clearTimeout(timer);
   jwksCache.set(fetcher,{jwks,expiry:now+JWKS_TTL_MS,lastFetch:now});
   return {jwks,fresh:true};
