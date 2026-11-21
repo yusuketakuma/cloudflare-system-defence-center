@@ -471,7 +471,8 @@ export async function stageEvaluation(repo, rollout, policy, now) {
     'SELECT COUNT(*) AS c FROM mcs_rollout_assignments WHERE rollout_id=? AND assigned_stage=?')
     .bind(rollout.rollout_id, rollout.current_stage).first() : null;
   const freshTargets = rollout.cohort_sealed === 1 ? (await freshStageTargets(repo, rollout, rollout.current_stage)).fresh.length : -1;
-  const noNewTargets = rollout.cohort_sealed === 1 && (stageAssigned?.c ?? 0) === 0 && freshTargets === 0;
+  // 'self' はplanが常に空のため、対象なし判定から外す(自社検証の迂回を防ぐ)。
+  const noNewTargets = rollout.cohort_sealed === 1 && rollout.current_stage !== 'self' && (stageAssigned?.c ?? 0) === 0 && freshTargets === 0;
   const soakMs = stageRule?.soak_ms ?? policy.wave_soak_ms ?? 3600000;
   if ((verifiedOps ?? []).length > 0) {
     let allHealthy = true, soakOk = true;
