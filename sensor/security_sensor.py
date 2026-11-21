@@ -84,15 +84,18 @@ def capture(directory, source, *, expected_uid):
                 raise CaptureError('UNSAFE_SOURCE')
             current = db.execute('SELECT dev,inode,offset,fragment FROM sources WHERE path=?', (key,)).fetchone()
             offset = current[2] if current and current[:2] == (info.st_dev, info.st_ino) else 0
+            rec_inode = info.st_ino
             rotated = bool(current and (current[:2] != (info.st_dev, info.st_ino) or info.st_size < offset))
             if rotated:
                 # Log rotation / truncation: restart the cursor at the new
-                # file's start instead of failing permanently. On a same-inode
-                # truncation the old cursor's rows collide with the replayed
-                # offsets, so retire them first.
+                # file's start instead of failing permanently. A same-inode
+                # truncation reuses the record key space, so the replay is kept
+                # under a fresh negative generation key rather than dropping
+                # the already captured rows.
                 offset = 0
                 if current[:2] == (info.st_dev, info.st_ino):
-                    db.execute('DELETE FROM records WHERE path=? AND dev=? AND inode=?', (key, info.st_dev, info.st_ino))
+                    lowest = db.execute('SELECT MIN(inode) FROM records WHERE path=? AND dev=?', (key, info.st_dev)).fetchone()[0]
+                    rec_inode = min(lowest or 0, 0) - 1
             if offset:
                 saved = db.execute('SELECT digest FROM anchors WHERE path=?', (key,)).fetchone()
                 anchor = os.pread(fd, min(offset, 4096), max(0, offset - 4096))
@@ -132,7 +135,7 @@ def capture(directory, source, *, expected_uid):
                 raise CaptureError('STORE_LIMIT')
             pos = offset
             for chunk, is_fragment in chunks:
-                db.execute('INSERT INTO records VALUES(?,?,?,?,?,?)', (key,info.st_dev,info.st_ino,pos,chunk,is_fragment))
+                db.execute('INSERT INTO records VALUES(?,?,?,?,?,?)', (key,info.st_dev,rec_inode,pos,chunk,is_fragment))
                 pos += len(chunk)
             anchor = os.pread(fd, min(pos, 4096), max(0, pos - 4096))
             after = os.fstat(fd)
