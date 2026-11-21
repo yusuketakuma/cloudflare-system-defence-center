@@ -42,7 +42,7 @@ th,td{text-align:left;border-bottom:1px solid var(--line);padding:.65rem .7rem;o
 thead th{background:#f7f9fb;font-size:.88rem;color:var(--ink-2);position:sticky;top:0}tbody tr:hover{background:#f7fafc}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}.scroll:focus-visible{outline:3px solid var(--focus);outline-offset:3px}.web-observations{min-width:60rem}.device-table{min-width:64rem}.grid.kpis{grid-template-columns:repeat(auto-fill,minmax(min(10rem,100%),1fr))}
 .empty{color:var(--ink-3);padding:1rem;border:1px dashed var(--line);border-radius:.5rem;background:#fafbfc;margin:0}
-dl.facts{display:grid;grid-template-columns:minmax(min(10rem,40%),auto) 1fr;gap:.25rem 1rem;margin:0}dl.facts dt{font-weight:600;color:var(--ink-2)}dl.facts dd{margin:0;overflow-wrap:anywhere}
+dl.facts{display:grid;grid-template-columns:minmax(min(10rem,40%),auto) 1fr;gap:.25rem 1rem;margin:0}dl.facts dt{font-weight:600;color:var(--ink-2)}dl.facts dd{margin:0;overflow-wrap:anywhere}dl.facts dd .nowrap{white-space:nowrap;overflow-wrap:normal}
 dt{font-weight:bold;margin-top:.6rem}dd{margin:0 0 .5rem;overflow-wrap:anywhere}
 .attention{list-style:none;margin:0;padding:0}.attention li{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;padding:.6rem 0;border-bottom:1px solid var(--line-2)}
 .attention li:last-child{border-bottom:0}
@@ -69,6 +69,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}.provision-bundle{width:100%}cod
 #result{white-space:pre-wrap;overflow-wrap:anywhere;min-height:2rem;margin:1rem 0 0}#result:not(:empty){padding:.75rem 1rem;border:1px solid var(--line);border-radius:.375rem;background:var(--surface)}
 form{padding:1rem 0;border-top:1px solid var(--line-2)}
 article{border-top:1px solid var(--line-2);padding-top:.5rem}
+.device-cards{display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr))}
+.device-card{background:var(--surface);border:1px solid var(--line);border-radius:.5rem;padding:1rem;min-width:0}
+.device-card h3{margin:0;font-size:1.05rem;overflow-wrap:anywhere}
+.card-pills{display:flex;flex-wrap:wrap;gap:.35rem;margin:.4rem 0 .6rem}
+.card-pills .pill{white-space:normal;text-align:left}
 @media (min-width:64rem){.app{grid-template-columns:15.5rem 1fr}.side{position:sticky;top:0;height:100vh;overflow-y:auto}.nav-group ul{display:block}}
 @media (prefers-reduced-motion:no-preference){
 .grow-x{transform-box:fill-box;transform-origin:left center;animation:sdc-grow-x .6s cubic-bezier(.2,.7,.2,1) both}
@@ -179,3 +184,9 @@ export function featureFlags(items) {
   return `<ul class="flag-list">${items.map(f=>`<li><span>${escapeHTML(f.label)}</span>${f.on?pill('good','有効'):pill('neutral','無効')}</li>`).join('')}</ul>`;
 }
 export const facts=pairs=>`<dl class="facts">${pairs.map(([k,v])=>`<dt>${escapeHTML(k)}</dt><dd>${v&&typeof v==='object'&&'html'in v?v.html:escapeHTML(v)}</dd>`).join('')}</dl>`;
+
+/** Responsive card list: replaces wide tables so nothing needs horizontal scrolling and no value is clipped. */
+export function deviceCards(items) {
+  if(!items.length)return '<p class="empty">閲覧できる端末はありません。</p>';
+  return `<div class="device-cards">${items.map(d=>`<article class="device-card"><h3><a href="${attr(d.href)}">${escapeHTML(d.alias)}</a></h3><p class="card-pills">${(d.pills??[]).map(([t,txt])=>pill(t,txt)).join('')}</p>${d.facts?.length?facts(d.facts):''}</article>`).join('')}</div>`;
+}

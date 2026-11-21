@@ -3,9 +3,11 @@ import { digest, strictJSON } from '../src/security.js';
 // KEV finding → 修復rollout案: openかつknown_exploitedのfindingをpackage単位で
 // 束ね、影響端末集合と固定版候補をConsoleへ提示する。自動実行はせず、
 // 個別のpreview→action承認(既存CAS)を経るoperator判断材料に留める。
-export async function kevRemediationProposals(repo,s,{maxDevices=200,limit=50}={}) {
+export async function kevRemediationProposals(repo,s,{maxDevices=200,limit=50,guard=null}={}) {
+  // guard: 呼び出し側の権限スコープ(devices alias d の SQL断片)。未指定はtenant全体(operator scope)。
   const rows=(await repo.db.prepare(`SELECT f.device_id,f.finding_id,f.finding FROM vulnerability_findings f
-    WHERE f.tenant_id=? AND f.resolved_at IS NULL ORDER BY f.device_id,f.finding_id`).bind(s.tenant).all()).results;
+    JOIN devices d ON d.tenant_id=f.tenant_id AND d.device_id=f.device_id
+    WHERE f.tenant_id=? AND f.resolved_at IS NULL${guard?` AND (${guard.sql})`:''} ORDER BY f.device_id,f.finding_id LIMIT 5000`).bind(s.tenant,...(guard?.args??[])).all()).results;
   const groups=new Map();
   for(const row of rows) {
     let f;try {f=strictJSON(row.finding);}catch {continue;}
