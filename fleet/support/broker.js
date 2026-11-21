@@ -16,6 +16,7 @@ import { proposeOperation, approveOperation, readOperations, pollOperations, adm
 import { previewConsent } from './preview.js';
 import { acceptConsent } from './consent.js';
 import { readOperationStatus } from './receipts.js';
+import { exportEvidencePack } from './evidence.js';
 import { registerRestartService, revokeRestartService, readRestartRegistration, proposeRestart, approveRestart, readRestarts, recordRestartInspection, previewRestart, acceptRestart, pollRestarts, admitRestart, grantRestart, reportRestart, statusRestart } from './restarts.js';
 
 function enabled(env) {
@@ -42,6 +43,7 @@ export async function supportAdminMutation(path,body,env,s,repo,admin,id,now,opt
     '/admin/v1/support/cases/assign':assignCase,
     '/admin/v1/support/cases/close':closeCase,
     '/admin/v1/support/cases/read':readCase,
+    '/admin/v1/support/cases/evidence':(body,env,s,repo,admin,id,now,options)=>exportEvidencePack(body,env,s,repo,admin,id,now,{signing:signing(env)}),
     '/admin/v1/support/operations/propose':proposeOperation,
     '/admin/v1/support/operations/read':readOperations,
     '/admin/v1/support/restarts/services/register':registerRestartService,

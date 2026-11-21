@@ -3,6 +3,9 @@ import { uuid } from './crypto.js';
 import { adminScopeGuard, tenantRealmGuard } from './tenancy.js';
 
 export const NOTIFICATION_CONSENT='sdc-notification-v1';
+// 配送契約 code は finding由来の FINDING_STATE_CHANGED に加えて、基盤イベント
+// (rollout自動停止/滞留・端末オフライン)を同じoutbox・policy・consent経路で送る。
+export const NOTICE_CODES=['FINDING_STATE_CHANGED','ROLLOUT_AUTO_PAUSED','ROLLOUT_BLOCKED','DEVICE_OFFLINE'];
 const HOUR=3600000, NOW='(unixepoch()*1000)';
 const ref=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(v);
 const hex=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
@@ -86,8 +89,10 @@ async function notice(row) {
   check(uuid(row.notice_id)&&hex(row.finding_id)&&hex(row.state_generation)&&ref(row.target_id));
   check(typeof row.payload==='string'&&new TextEncoder().encode(row.payload).length<=16384&&await digest(row.payload)===row.payload_hash);
   const n=strictJSON(row.payload);
-  exactFields(n,['schema_version','notice_id','tenant','installation','environment','device_id','target_id','finding_id','state_generation','code','state','created_at']);
-  check(n.schema_version==='sdc.notification.v1'&&n.code==='FINDING_STATE_CHANGED'&&Number.isSafeInteger(n.created_at)&&n.created_at===row.created_at);
+  exactFields(n,['schema_version','notice_id','tenant','installation','environment','device_id','target_id','finding_id','state_generation','code','state','created_at',
+    ...(Object.hasOwn(n,'detail')?['detail']:[])]);
+  check(n.schema_version==='sdc.notification.v1'&&NOTICE_CODES.includes(n.code)&&Number.isSafeInteger(n.created_at)&&n.created_at===row.created_at);
+  check(!Object.hasOwn(n,'detail')||typeof n.detail==='string'&&new TextEncoder().encode(n.detail).length<=512);
   for(const [key,value] of Object.entries({...binding(row),finding_id:row.finding_id,state_generation:row.state_generation}))if(key!=='payload_hash')check(n[key]===value);
   exactFields(n.state,[...Object.keys(allowed),'known_exploited']);
   check(await digest(JSON.stringify(normalized(n.state)))===row.state_generation);
@@ -143,7 +148,7 @@ async function enqueue(env,s,repo,g,result) {
     const dueArgs=prior.n===0?[]:[s.tenant,p.device_id,f.finding_id,generation];
     const id=crypto.randomUUID(),created=(await one(repo,`SELECT ${NOW} AS now`)).now;
     const payload=JSON.stringify({schema_version:'sdc.notification.v1',notice_id:id,tenant:s.tenant,installation:s.installation,environment:s.environment,device_id:p.device_id,target_id:p.target_id,
-      finding_id:f.finding_id,state_generation:generation,code:'FINDING_STATE_CHANGED',state,created_at:created});
+      finding_id:f.finding_id,state_generation:generation,code:'FINDING_STATE_CHANGED',state,detail:'',created_at:created});
     const hash=await digest(payload);
     const guard=`(${current.sql}) AND EXISTS(SELECT 1 FROM vulnerability_findings WHERE tenant_id=? AND device_id=? AND finding_id=? AND finding=?)
       AND (SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND device_id=? AND finding_id=? AND state_generation=?)=? AND (${due})
@@ -173,7 +178,7 @@ async function processRow(env,s,repo,g,row,notifier,result,inspect) {
   }
   const request={...binding(row),notice:n};
   let source=null,current=policyExists(g,row);
-  if(!inspect) {
+  if(!inspect&&n.code==='FINDING_STATE_CHANGED') {
     source=await one(repo,`SELECT f.finding FROM vulnerability_findings f WHERE f.tenant_id=? AND f.device_id=? AND f.finding_id=? AND (${current.sql})`,[s.tenant,row.device_id,row.finding_id,...current.args]);
     let generation=null;
     if(source)try {generation=(await findingState(source.finding)).generation;} catch { /* Invalid current state cannot authorize a send. */ }
@@ -181,6 +186,9 @@ async function processRow(env,s,repo,g,row,notifier,result,inspect) {
       await update('DELIVERY_CANCELED',"state='canceled',retryable=0,last_code='DELIVERY_CANCELED'");result.canceled++;return;
     }
     current={sql:`(${current.sql}) AND EXISTS(SELECT 1 FROM vulnerability_findings WHERE tenant_id=? AND device_id=? AND finding_id=? AND finding=?)`,args:[...current.args,s.tenant,row.device_id,row.finding_id,source.finding]};
+  } else if(!inspect&&env.NOTIFICATIONS_ENABLED!=='true') {
+    // 基盤イベントも新規send停止時はcancelする(既発送の収束(inspect)は継続)。
+    await update('DELIVERY_CANCELED',"state='canceled',retryable=0,last_code='DELIVERY_CANCELED'");result.canceled++;return;
   }
   if(!capable(notifier)) {
     await update('DELIVERY_UNAVAILABLE',"last_code='DELIVERY_UNAVAILABLE',next_due=$TIME+?",[300000]);result.unavailable++;return;
@@ -228,4 +236,65 @@ export async function runNotifications(env,s,repo,{notifier}={}) {
   if(result.failed+result.unknown+result.unavailable+result.conflicts>0)result.code='notifications_partial';
   else if(env.NOTIFICATIONS_ENABLED!=='true'&&inspected===0)result.code='notifications_disabled';
   return result;
+}
+
+// 基盤イベント通知: finding無関係のイベントを、同じ policy(consent・target束縛)と
+// outbox・dedupe経路で配送する。finding_idは code+dedupeKey の合成hashで、
+// dedupeKeyに発生単位(rollout revision/日次bucket)を含めて再発時の再通知を許す。
+export async function queueSystemNotice(repo,env,s,g,{code,deviceId,dedupe,detail='',limit=1}) {
+  check(NOTICE_CODES.includes(code)&&code!=='FINDING_STATE_CHANGED');
+  const p=await one(repo,`SELECT p.* FROM notification_policies p WHERE (${g.sql}) AND p.device_id=? AND p.enabled=1 ORDER BY p.scanned_at,p.target_id LIMIT 1`,[...g.args,deviceId]);
+  if(!p)return false;
+  const findingId=await digest(`${code}:${dedupe}`);
+  const state={resolution:'open',version_match:'unknown',exposure:'unknown',intel_health:'fresh',kev_health:'unavailable',known_exploited:null,kind:'vulnerability'};
+  const generation=await digest(JSON.stringify(state));
+  const prior=await one(repo,'SELECT COUNT(*) AS n FROM notification_outbox WHERE tenant_id=? AND device_id=? AND finding_id=? AND state_generation=?',[s.tenant,deviceId,findingId,generation]);
+  if((prior?.n??0)>=limit)return false;
+  const current=policyExists(g,p);
+  const id=crypto.randomUUID(),created=(await one(repo,`SELECT ${NOW} AS now`)).now;
+  const payload=JSON.stringify({schema_version:'sdc.notification.v1',notice_id:id,tenant:s.tenant,installation:s.installation,environment:s.environment,
+    device_id:deviceId,target_id:p.target_id,finding_id:findingId,state_generation:generation,code,state,detail,created_at:created});
+  const hash=await digest(payload);
+  const guard=`(${current.sql})
+    AND (SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND device_id=? AND finding_id=? AND state_generation=?)=?
+    AND NOT EXISTS(SELECT 1 FROM notification_outbox WHERE tenant_id=? AND device_id=? AND finding_id=? AND state_generation=? AND state IN ('pending','dispatching','unknown'))`;
+  try {
+    await repo.commit(s.tenant,crypto.randomUUID(),repo.now(),'notification_queued',guard,
+      [...current.args,s.tenant,deviceId,findingId,generation,prior.n,s.tenant,deviceId,findingId,generation],[
+      [`INSERT INTO notification_outbox(tenant_id,device_id,notice_id,installation_id,environment,target_id,policy_revision,policy_epoch,realm_epoch,finding_id,state_generation,reminder,payload,payload_hash,state,created_at,updated_at,last_code)
+        SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',$TIME,$TIME,'DELIVERY_PENDING' WHERE $COMMIT`,
+        [s.tenant,deviceId,id,s.installation,s.environment,p.target_id,p.revision,p.policy_epoch,p.realm_epoch,findingId,generation,1,payload,hash]],
+    ]);
+    return true;
+  } catch {return false;}
+}
+
+// 定期sweep: 本scopeに関係する基盤イベントをqueueする(配送自体は既存outbox経路)。
+export async function notifyLifecycleEvents(env,s,repo,now,{offlineMs=86400000,blockedMs=86400000,day=new Date(now).toISOString().slice(0,10)}={}) {
+  const g=currentPolicy(env,s);let queued=0;
+  if(s.tenant==='self'||!g.sql.includes('p.tenant_id'))return {queued};
+  const mcs=await one(repo,"SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='mcs_rollouts'");
+  if(mcs) {
+    // ROLLOUT_AUTO_PAUSED: 本tenant端末を巻き込んでauto-pause(またはpause状態継続)したrollout。
+    // dedupeはrevision単位なのでpause/再開を繰り返すと各pauseで通知される。
+    const paused=await rows(repo,`SELECT r.rollout_id,r.revision,r.pause_reason,MIN(o.device_id) AS device_id
+      FROM mcs_rollouts r JOIN mcs_auto_operations o ON o.rollout_id=r.rollout_id
+      WHERE o.tenant_id=? AND r.status='paused' AND r.pre_pause_status IS NOT NULL GROUP BY r.rollout_id ORDER BY r.rollout_id LIMIT 25`,[s.tenant]);
+    for(const r of paused)
+      if(await queueSystemNotice(repo,env,s,g,{code:'ROLLOUT_AUTO_PAUSED',deviceId:r.device_id,dedupe:`${r.rollout_id}:${r.revision}`,
+        detail:`rollout ${r.rollout_id} paused (${r.pause_reason??'unknown'})`}))queued++;
+    // ROLLOUT_BLOCKED: awaiting_approvalが閾値超滞留(オペレータ対応待ち)。日次で再通知。
+    const blocked=await rows(repo,`SELECT r.rollout_id,MIN(o.device_id) AS device_id
+      FROM mcs_rollouts r JOIN mcs_auto_operations o ON o.rollout_id=r.rollout_id
+      WHERE o.tenant_id=? AND r.status='awaiting_approval' AND r.updated_at<=? GROUP BY r.rollout_id ORDER BY r.rollout_id LIMIT 25`,[s.tenant,now-blockedMs]);
+    for(const r of blocked)
+      if(await queueSystemNotice(repo,env,s,g,{code:'ROLLOUT_BLOCKED',deviceId:r.device_id,dedupe:`${r.rollout_id}:${day}`,
+        detail:`rollout ${r.rollout_id} awaiting_approval`}))queued++;
+  }
+  // DEVICE_OFFLINE: contactが閾値超ないactive端末。日次で再通知。
+  const offline=await rows(repo,`SELECT device_id FROM devices WHERE tenant_id=? AND installation_id=? AND environment=? AND state='active'
+    AND COALESCE(last_contact_at,0)<=? AND COALESCE(last_contact_at,0)>0 ORDER BY device_id LIMIT 25`,[s.tenant,s.installation,s.environment,now-offlineMs]);
+  for(const d of offline)
+    if(await queueSystemNotice(repo,env,s,g,{code:'DEVICE_OFFLINE',deviceId:d.device_id,dedupe:`${d.device_id}:${day}`,detail:'device offline >24h'}))queued++;
+  return {queued};
 }

@@ -1,5 +1,5 @@
 import { createPlatformLogObserver, reportPlatformFailure } from './diagnostics/platform-logs.js';
-import { HttpError, readJSON, exactFields, digest } from '../src/security.js';
+import { HttpError, readJSON, exactFields, digest, strictJSON } from '../src/security.js';
 import { FleetRepository } from './repository.js';
 import { boundary, scope, response, uuid, keyFormat, version, randomHex, encryptKey, verifyDevice, bytes } from './crypto.js';
 import { receiveInventory, cleanupInventory } from './inventory.js';
@@ -10,7 +10,11 @@ import { reconcileTenantStop, runRetention } from './retention.js';
 import { AutoRepository } from './releases/auto/repository.js';
 import { reconcileOrphanedStarts } from './releases/auto/releases.js';
 import { detectRolloutAutoPause, reconcileRolloutWaves } from './releases/auto/rollout.js';
-import { runNotifications } from './notifications.js';
+import { runNotifications, notifyLifecycleEvents } from './notifications.js';
+import { createNotificationAdapter } from './notification-adapter.js';
+import { auditChainSweep, auditDigestSweep } from './audit-integrity.js';
+import { integritySweep } from './integrity.js';
+import { createBeaconForwarder } from './diagnostics/beacon.js';
 import { provisionDeviceRequest } from './provision.js';
 
 export const CONSENT='sdc-self-monitoring-v1';
@@ -155,6 +159,19 @@ async function rotation(path,b,env,s,repo,auth,id,now) {
   return {rotation_id:b.rotation_id,key_id:keyId,state:result};
 }
 
+// env由来の静的配送設定(NOTIFY_CHANNELS JSON: {"tenant/target_id":{url,secret}})から
+// 実adapterを構築する。関数を持つenvオブジェクト(env.NOTIFIER等)は絶対に採用しない。
+function adapterFromEnv(env,fetcher) {
+  if(typeof env.NOTIFY_CHANNELS!=='string'||env.NOTIFY_CHANNELS.length===0||env.NOTIFY_CHANNELS.length>16384)return null;
+  try {return createNotificationAdapter({fetcher,channels:strictJSON(env.NOTIFY_CHANNELS)});}catch {return null;}
+}
+// observer未注入でもBEACON_URL+BEACON_KEYがあれば独立beaconへ転送する(ERR-05)。
+function observerFromEnv(env,observer,fetcher) {
+  if(observer)return observer;
+  const write=createBeaconForwarder({url:env.BEACON_URL,key:env.BEACON_KEY,fetcher});
+  return write?createPlatformLogObserver(write):null;
+}
+
 export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,notifier,observer=null}={}) {
   const detection=createDetection({clock,fetcher});
   return {
@@ -192,7 +209,7 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
         }
         return response(200,data,id);
       } catch(e) {
-        await reportPlatformFailure(observer,'ingest',e,env,clock());
+        await reportPlatformFailure(observerFromEnv(env,observer,fetcher),'ingest',e,env,clock());
         return response(e instanceof HttpError?e.status:503,{code:e instanceof HttpError?e.code:'STORAGE_UNAVAILABLE'},id);
       }
     },
@@ -225,11 +242,21 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
         if(s.tenant==='self'){try{await detectRolloutAutoPause(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch{failures++;failedScopes.push(`${s.tenant}/${s.installation}:auto_pause`);}try{await reconcileRolloutWaves(new AutoRepository(env.FLEET_DB,clock,{tenant:s.tenant}),s.tenant,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:rollout_waves`);}}
         try {const result=await detection.refresh(env,s,repo);if(result.code==='partial'||result.code==='storage_unavailable'){failures++;failedScopes.push(`${s.tenant}/${s.installation}:detection`);}}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:detection`);}
       }
+      // 基盤イベント(rollout pause/blocked・端末offline)を同じconsent経路でqueueする。
+      if(env.NOTIFICATIONS_ENABLED==='true')for(const {s,repo}of contexts)
+        try {await notifyLifecycleEvents(env,s,repo,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:lifecycle_notifications`);}
       // Even when new sends are disabled, independently reconcile previously started notices.
+      const delivery=notifier??adapterFromEnv(env,fetcher);
       for(const {s,repo}of contexts)try {
-        const result=await runNotifications(env,s,repo,{notifier});
+        const result=await runNotifications(env,s,repo,{notifier:delivery});
         if(result.code==='notifications_partial'||result.conflicts>0||result.failed>0||result.unknown>0||result.unavailable>0){failures++;failedScopes.push(`${s.tenant}/${s.installation}:notifications`);}
       }catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:notifications`);}
+      // 監査hash chain・署名digest・integrity sweep(静的artifactのhash再検証)。
+      for(const {s,repo}of contexts) {
+        try {await auditChainSweep(repo,s.tenant,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:audit_chain`);}
+        try {await auditDigestSweep(repo,env,s.tenant,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:audit_digest`);}
+        try {const swept=await integritySweep(repo,s.tenant,clock());if(swept.mismatch>0){failures++;failedScopes.push(`${s.tenant}/${s.installation}:integrity`);}}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:integrity`);}
+      }
       if(failures) {
         // 失敗したscope・段階を監査へ残す(503コードのみでは原因追跡できないため)。
         try {
@@ -240,7 +267,7 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
       }
       return {code:'complete',scopes:contexts.length};
       } catch(error) {
-        await reportPlatformFailure(observer,'retention',error,env,clock());
+        await reportPlatformFailure(observerFromEnv(env,observer,fetcher),'retention',error,env,clock());
         throw error;
       }
     },

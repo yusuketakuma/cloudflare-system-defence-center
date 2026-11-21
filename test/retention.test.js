@@ -193,7 +193,7 @@ test('R3 retention uses DB time preserves latest and last complete inventory and
   snapshot(x.db,'tenant-a',x.a.device,1,'rejected');const other=snapshot(x.db,'tenant-b',x.b.device,100);
   for(const [tenant,device]of [['tenant-a',x.a.device],['tenant-b',x.b.device]]) {
     sql(x.db,'INSERT INTO heartbeat_transitions VALUES(?,?,?,?,?,?,?,?)',tenant,device,crypto.randomUUID(),crypto.randomUUID(),NOW-40*DAY,NOW-40*DAY,'{}','synthetic_hash');
-    sql(x.db,"INSERT INTO audit_events VALUES(?,?,'system','synthetic','SYNTHETIC_EVENT','synthetic',NULL,'ok',?)",tenant,crypto.randomUUID(),NOW-181*DAY);
+    sql(x.db,"INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,epoch,result,created_at) VALUES(?,?,'system','synthetic','SYNTHETIC_EVENT','synthetic',NULL,'ok',?)",tenant,crypto.randomUUID(),NOW-181*DAY);
     for(const [id,resolution,resolved]of [['fixed','fixed_verified',NOW-181*DAY],['open','open',null],['reopened','open',NOW-181*DAY],['recent','withdrawn',NOW-179*DAY]])
       sql(x.db,'INSERT INTO vulnerability_findings VALUES(?,?,?,?,?,?)',tenant,device,id,JSON.stringify({resolution}),NOW-181*DAY,resolved);
   }
@@ -211,7 +211,7 @@ test('R3 retention uses DB time preserves latest and last complete inventory and
 
 test('R3 self audit default is ninety days while customer contract overrides remain authoritative',async t=>{
   const x=await setup(t);
-  for(const tenant of ['self','tenant-a'])sql(x.db,"INSERT INTO audit_events VALUES(?,?,'system','synthetic','SYNTHETIC_EVENT','synthetic',NULL,'ok',?)",tenant,crypto.randomUUID(),NOW-91*DAY);
+  for(const tenant of ['self','tenant-a'])sql(x.db,"INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,epoch,result,created_at) VALUES(?,?,'system','synthetic','SYNTHETIC_EVENT','synthetic',NULL,'ok',?)",tenant,crypto.randomUUID(),NOW-91*DAY);
   await runRetention(x.env,{tenant:'self',installation:'self',environment:'synthetic'},new FleetRepository(x.db));
   assert.equal(count(x.db,'audit_events','self'),0);assert.equal(count(x.db,'audit_events','tenant-a'),1);
   sql(x.db,"UPDATE tenant_contracts SET audit_days=60 WHERE tenant_id='tenant-a'");
