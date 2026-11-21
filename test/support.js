@@ -47,6 +47,7 @@ export class D1 {
     this.sqlite.exec(readFileSync(new URL('../migrations/0002_safety.sql', import.meta.url), 'utf8'));
     this.sqlite.exec(readFileSync(new URL('../migrations/0003_reconciliation_proofs.sql', import.meta.url), 'utf8'));
     this.sqlite.exec(readFileSync(new URL('../migrations/0004_outbox_evaluated.sql', import.meta.url), 'utf8'));
+    this.sqlite.exec(readFileSync(new URL('../migrations/0005_add_intent_inflight.sql', import.meta.url), 'utf8'));
   }
   prepare(sql) { return new Statement(this, sql, []); }
   async batch(statements) {

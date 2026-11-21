@@ -45,15 +45,20 @@ export async function planLease(db, input, now = Date.now()) {
     FROM source_permissions s CROSS JOIN safety_policy p
     WHERE s.source=? AND s.allowed=1 AND p.singleton=1 AND p.mode='enforce'`, input.source).first();
   if (!perm) return null;
-  const replan = await statement(db, `UPDATE leases SET lease_id=?,source=?,account_id=?,list_id=?,policy_epoch=?,
+  // lease_idはreceiptとauditが指すため終端行でも変更しない(外部キー違反を避ける)。
+  // remove_requestedはstopPolicy/revokeSourceで立ったまま残るので、再計画で戻す。
+  const terminal = await statement(db, `SELECT lease_id FROM leases WHERE ip=?
+    AND state IN ('canceled','expired','confirmed_absent','manual_conflict')`, ip).first();
+  if (!terminal) return null;
+  const replan = await statement(db, `UPDATE leases SET source=?,account_id=?,list_id=?,policy_epoch=?,
     state='planned',expires_at=?,action_expires_at=?,owner_comment=NULL,claim_token=NULL,
-    owned_observed=0,add_terminal=0,last_code=NULL,updated_at=?
-    WHERE ip=? AND state IN ('canceled','expired','confirmed_absent','manual_conflict')
+    owned_observed=0,add_terminal=0,remove_requested=0,last_code=NULL,updated_at=?
+    WHERE lease_id=? AND state IN ('canceled','expired','confirmed_absent','manual_conflict')
     AND (SELECT COUNT(*) FROM leases l WHERE l.account_id=?
       AND l.state NOT IN ('canceled','expired','confirmed_absent')) < ?`,
-  leaseId, input.source, perm.account_id, perm.list_id, perm.epoch,
-  input.expiresAt, input.actionExpiresAt, now, ip, perm.account_id, perm.max_active).run();
-  return changed(replan) ? leaseId : null;
+  input.source, perm.account_id, perm.list_id, perm.epoch,
+  input.expiresAt, input.actionExpiresAt, now, terminal.lease_id, perm.account_id, perm.max_active).run();
+  return changed(replan) ? terminal.lease_id : null;
 }
 
 async function setCode(db, leaseId, code, now) {
