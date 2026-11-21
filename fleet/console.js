@@ -450,6 +450,8 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
   identity.guard=device?readGuard:guard(permission,devices[0]?{device:devices[0].device_id}:{deviceScopeAny:true});
   await repo.commit(s.tenant,id,now,'read','1=1',[],[],{admin:identity,audit:{action:'CONSOLE_VIEWED',resource:device??prefix+relative}});
   const csrf=await csrfToken(env,identity,now,s.tenant),nonce=crypto.randomUUID(),render=(title,content,active)=>page(title,content,csrf,nonce,prefix,{env,active,updatedAt:jst(now)});
+  // tenant集計はinstallation scopeで読めるmemberだけへ。device-scopeのみのmemberは端末cardと要確認のみ。
+  const installScope=async permission=>{try{await lookupMembership(env.FLEET_DB,s,identity,env,{permission});return true;}catch(error){if(error?.status===403)return false;throw error;}};
   if(relative==='/export'||match?.[2]==='export') {
     const data=[];
     for(const row of devices) {
@@ -471,8 +473,7 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
     const deviceRead=guard('fleet.read',{resourceAlias:'d'}),installRead=guard('fleet.read');
     const pending=await repo.rows(s.tenant,`SELECT e.alias,e.state,e.issued_at FROM enrollments e WHERE e.tenant_id=? AND e.installation_id=? AND e.environment=? AND e.state IN ('issued','claimed','admin_approved')
       AND ((e.device_id IS NULL AND (${installRead.sql})) OR EXISTS(SELECT 1 FROM devices d WHERE d.tenant_id=e.tenant_id AND d.device_id=e.device_id AND (${deviceRead.sql}))) ORDER BY e.issued_at DESC LIMIT 20`,[s.installation,s.environment,...installRead.args,...deviceRead.args]);
-    // tenant集計パネルはinstallation scopeで読めるmemberだけへ。device-scopeのみのmemberは端末cardと要確認のみ。
-    const installScope=async permission=>{try{await lookupMembership(env.FLEET_DB,s,identity,env,{permission});return true;}catch(error){if(error?.status===403)return false;throw error;}};
+
     const support=env.SUPPORT_ENABLED==='true'&&await installScope('support.read');
     const countStates=async tableName=>Object.fromEntries((await repo.rows(s.tenant,`SELECT state,count(*) AS n FROM ${tableName} WHERE tenant_id=? AND installation_id=? AND environment=? GROUP BY state`,[s.installation,s.environment])).map(r=>[r.state,r.n]));
     const [cases,ops]=support?await Promise.all([countStates('support_cases'),countStates('support_operations')]):[{},{}];
@@ -529,7 +530,7 @@ ${auditRead?panel('最近の監査（10件）',`${table({caption:'最近の監�
     const audits=await repo.rows(s.tenant,`SELECT a.action,a.resource_id,a.result,a.created_at FROM audit_events a WHERE a.tenant_id=? AND (
       EXISTS(SELECT 1 FROM devices d WHERE d.tenant_id=a.tenant_id AND (d.device_id=a.resource_id OR EXISTS(SELECT 1 FROM enrollments e WHERE e.tenant_id=d.tenant_id AND e.device_id=d.device_id AND e.enrollment_id=a.resource_id)) AND (${auditDevice.sql}))
       OR (substr(a.resource_id,1,?)=? AND (${installationAudit.sql}))) ORDER BY a.created_at DESC LIMIT 100`,[...auditDevice.args,(prefix+'/').length,prefix+'/',...installationAudit.args]);
-    const integrity=await auditIntegrityView(repo,s.tenant).catch(()=>null);
+    const integrity=await installScope('audit.read')?await auditIntegrityView(repo,s.tenant).catch(()=>null):null;
     const integrityPanel=integrity?panel('監査の整合',facts([['chain head（sha256）',{html:`<code>${escapeHTML(integrity.chain?.head_hash??'未連鎖')}</code>`}],['chain seq',integrity.chain?.seq??'—'],['未連鎖の行',integrity.pending_unlinked],['最新の署名digest',integrity.latest_digest?{html:`<code>${escapeHTML(integrity.latest_digest.head_hash)}</code>`}:'未発行']]),{id:'integrity'}):'';
     return render('監査',`<p>許可対象の最新100件です。日本時間（JST）で表示します。</p>${integrityPanel}<div class="scroll"><table><tr><th>時刻</th><th>操作</th><th>対象</th><th>結果</th></tr>${audits.map(a=>`<tr><td>${escapeHTML(jst(a.created_at))}</td><td>${escapeHTML(a.action)}</td><td>${escapeHTML(a.resource_id)}</td><td>${escapeHTML(a.result)}</td></tr>`).join('')}</table></div>`,'audit');
   }
