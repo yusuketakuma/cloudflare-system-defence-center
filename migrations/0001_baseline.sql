@@ -13,7 +13,7 @@ CREATE INDEX events_window ON events(source, ip, received_at, kind);
 CREATE TABLE telemetry_outbox (
   source TEXT NOT NULL,
   event_id TEXT NOT NULL,
-  state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending', 'sent', 'evaluated')),
+  state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending', 'sent')),
   PRIMARY KEY(source, event_id),
   FOREIGN KEY(source, event_id) REFERENCES events(source, event_id)
 );
