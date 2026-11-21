@@ -10,8 +10,8 @@ const check=(ok,status=400,code='INVALID_EVIDENCE')=>{if(!ok)throw new HttpError
 const one=(repo,sql,args=[])=>repo.db.prepare(sql).bind(...args).first();
 const rows=async(repo,sql,args=[])=>(await repo.db.prepare(sql).bind(...args).all()).results;
 const all=(...guards)=>({sql:guards.map(g=>`(${g.sql})`).join(' AND '),args:guards.flatMap(g=>g.args)});
-const roles=s=>({sql:`EXISTS(SELECT 1 FROM admin_memberships m WHERE m.tenant_id=? AND m.issuer=? AND m.subject=? AND m.active=1 AND
-  (m.tenant_id='self' AND m.role='operator_owner' OR m.tenant_id!='self' AND m.role IN ('tenant_admin','support_operator','auditor')))`,args:[s.tenant]});
+const roles=(s,admin)=>({sql:`EXISTS(SELECT 1 FROM admin_memberships m WHERE m.tenant_id=? AND m.issuer=? AND m.subject=? AND m.active=1 AND
+  (m.tenant_id='self' AND m.role='operator_owner' OR m.tenant_id!='self' AND m.role IN ('tenant_admin','support_operator','auditor')))`,args:[s.tenant,admin.issuer,admin.subject]});
 
 // 署名付きエビデンスパック: consent/approval/receipt/監査の現行スナップショットを
 // manifestへ束ねてPS256で署名し、顧客・監査が独立検証できる形でexportする。
@@ -35,7 +35,7 @@ export async function exportEvidencePack(body,env,s,repo,admin,id,now,{signing}=
   check(env.SUPPORT_ENABLED==='true'&&typeof env.REALM_EPOCH==='string',403,'SCOPE_DENIED');
   check(signing&&typeof signing.kid==='string',503,'SUPPORT_SIGNING_UNAVAILABLE');
   repo.tenant(s.tenant);
-  const guard=all(adminScopeGuard(env,s,admin,{permission:'support.read',device:body.device_id}),roles(s),
+  const guard=all(adminScopeGuard(env,s,admin,{permission:'support.read',device:body.device_id}),roles(s,admin),
     caseGuard(env,s,{caseId:body.case_id,deviceId:body.device_id,actor:admin,permission:'case.read'}));
   const c=await one(repo,`SELECT c.* FROM support_cases c WHERE c.tenant_id=? AND c.case_id=? AND c.device_id=? AND (${guard.sql})`,[s.tenant,body.case_id,body.device_id,...guard.args]);
   check(c,403,'SCOPE_DENIED');
