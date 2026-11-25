@@ -8,7 +8,7 @@
 
 ## 進行中
 
-2026-11-25のR7中央縦切り: migration 0006でtenant/asset/environment/list/IP scope、asset registry、browser-only ingest、pilot gate、shared-host停止、誤検知停止/再開条件、反映別statusを合成実装した。`test/r7-waf.test.js` 16件と全Node suiteを確認。実asset登録・実route分類・実Cloudflare/edge・独立scheduler・顧客reviewは未受入のまま[実装台帳](docs/release/implementation-matrix.md)と[結果](docs/release/r7-waf-synthetic-results.json)で追跡する。
+2026-11-25のR7中央縦切り: migration 0006でtenant/asset/environment/list/IP scope、asset registry、browser-only ingest、pilot gate、shared-host停止、誤検知停止/再開条件、反映別statusを合成実装した。`test/r7-waf.test.js` 17件と全Node suiteを確認。実asset登録・実route分類・実Cloudflare/edge・独立scheduler・顧客reviewは未受入のまま[実装台帳](docs/release/implementation-matrix.md)と[結果](docs/release/r7-waf-synthetic-results.json)で追跡する。
 
 2026-10-24の新指示：**全該当阻害を解消してから現在の自社Cloudflare＋自社Mac1台へ本番適用**。条件付き配備承認は受領済み。ドメイン/月額追加費用上限はユーザーが後決めとし、依存しない実装・検証を継続する。[ADR-0010](docs/decisions/0010-conditional-production-acceptance.md)、[本番阻害台帳](docs/release/production-gates.md)を正本にし、未測定や検証時の逸脱を本番合格へ置き換えない。
 
