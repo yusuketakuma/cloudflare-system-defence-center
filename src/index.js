@@ -10,11 +10,23 @@ export async function acceptEvent(request, env, now) {
   try { keys = JSON.parse(env.SOURCE_KEYS_JSON ?? '{}'); }
   catch { throw new HttpError(503, 'AUTH_UNAVAILABLE'); }
   const auth = await authenticateV1(request, raw, Object.hasOwn(keys, sourceHeader) ? keys[sourceHeader] : null, now);
-  exactFields(body, ['event_id', 'kind', 'ip', 'subject_hash']);
+  const eventFields = ['event_id', 'kind', 'ip', 'subject_hash', 'tenant_id', 'asset_id', 'environment', 'route_class'];
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      ['event_id', 'kind', 'ip', 'subject_hash'].some(key => !Object.hasOwn(body, key)) ||
+      Object.keys(body).some(key => !eventFields.includes(key))) throw new HttpError(400, 'INVALID_FIELDS');
   if (typeof body.event_id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.event_id) ||
       !['auth_failure', 'auth_success'].includes(body.kind) ||
       typeof body.subject_hash !== 'string' || !/^[0-9a-f]{64}$/.test(body.subject_hash)) throw new HttpError(400, 'INVALID_EVENT');
   const ip = normalizeIP(body.ip);
+  const scopeKeys = ['tenant_id', 'asset_id', 'environment', 'route_class'];
+  const scoped = scopeKeys.every(key => body[key] !== undefined);
+  if (!scoped && scopeKeys.some(key => body[key] !== undefined)) throw new HttpError(400, 'INVALID_EVENT');
+  if (scoped) {
+    for (const key of scopeKeys.slice(0, 3)) {
+      if (typeof body[key] !== 'string' || !/^[A-Za-z0-9:_-]{1,100}$/.test(body[key])) throw new HttpError(400, 'INVALID_EVENT');
+    }
+    if (body.route_class !== 'browser') throw new HttpError(400, 'INVALID_EVENT');
+  }
   const permission = await env.DB.prepare('SELECT allowed FROM source_permissions WHERE source=?').bind(auth.source).first();
   if (!permission?.allowed) throw new HttpError(403, 'SOURCE_DISABLED');
   const results = await env.DB.batch([
@@ -22,10 +34,12 @@ export async function acceptEvent(request, env, now) {
     env.DB.prepare(`INSERT OR IGNORE INTO ingest_nonces(source,nonce,request_hash,expires_at)
       SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM source_permissions WHERE source=? AND allowed=1)`)
       .bind(auth.source, auth.nonce, auth.requestHash, now + 600000, auth.source),
-    env.DB.prepare(`INSERT OR IGNORE INTO events(source,event_id,kind,ip,subject_hash,received_at,body_hash)
-      SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ingest_nonces WHERE source=? AND nonce=? AND request_hash=?)
+    env.DB.prepare(`INSERT OR IGNORE INTO events(source,event_id,kind,ip,subject_hash,received_at,body_hash,tenant_id,asset_id,environment,route_class)
+      SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ingest_nonces WHERE source=? AND nonce=? AND request_hash=?)
       AND EXISTS(SELECT 1 FROM source_permissions WHERE source=? AND allowed=1)`)
-      .bind(auth.source, body.event_id, body.kind, ip, body.subject_hash, now, auth.bodyHash, auth.source, auth.nonce, auth.requestHash, auth.source),
+      .bind(auth.source, body.event_id, body.kind, ip, body.subject_hash, now, auth.bodyHash,
+        body.tenant_id ?? null, body.asset_id ?? null, body.environment ?? null, body.route_class ?? null,
+        auth.source, auth.nonce, auth.requestHash, auth.source),
     env.DB.prepare(`INSERT OR IGNORE INTO telemetry_outbox(source,event_id)
       SELECT source,event_id FROM events WHERE source=? AND event_id=? AND body_hash=?
       AND EXISTS(SELECT 1 FROM ingest_nonces WHERE source=? AND nonce=? AND request_hash=?)

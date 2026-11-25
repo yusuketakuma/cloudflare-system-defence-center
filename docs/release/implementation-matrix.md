@@ -25,7 +25,7 @@
 | R5a | R4c-2 | 純契約/検証部品（全体1014、[結果](r5a-contract-results.json)）と中央の耐久state・読取り配布（全体1028で受入・最新1030、[結果](r5a-central-results.json)、既定OFF）を合成で受入 | 製品の取得/検証・bundle検査と既存Git owner、真正root配布、実D1適用、実機OpenSSL、DB復元後の回復経路 |
 | R5b | R5a | 未実装 | 既存updateowner承認適用/実行版canary復旧 |
 | R6 | R3 | 中央＋Console60合成／製品・実環境未接続 | 現配置1認証境界/製品outbox/登録資格/実受入 |
-| R7 | R0, R6 | 未実装 | 独立assetExecutor/解除/対象planと7日100正常login実gate |
+| R7 | R0, R6 | 中央asset scope・pilot gate・解除連携を合成実装 | 実asset登録・route分類・Cloudflare/edge・独立scheduler・運用reviewは未受入 |
 | R8a | R4a, R4b | 未実装 | 30分端末deadline/所有session終了/SSH実機 |
 | R8b | R8a | 未実装 | Mac権限情報取扱い別受入/録画clipboard転送OFF |
 
@@ -132,11 +132,11 @@ R3の `implementation_complete` は既存ソフトウェア機能の完了を示
 | UPDATE-RECOVERY | R5b | codeとDB復旧別 | 未実装 |
 | UPDATE-CANARY | R5b | 小batchcanary | 未実装 |
 | WEB-OBSERVE | R6 | 1appとoutbox | 中央部分実装／製品・実受入待ち |
-| WAF-SCOPE | R7 | asset付き独立Executor | 未実装 |
-| WAF-QUEUE | R7 | account調停と解除優先 | 未実装 |
-| WAF-ROUTES | R7 | browserだけの制限 | 未実装 |
-| WAF-PILOT | R7 | pilotと実観測 | 未実装 |
-| WAF-RELEASE | R7 | 実解除と反映別表示 | 未実装 |
+| WAF-SCOPE | R7 | asset付き独立Executor | 中央合成実装／実asset台帳・実環境未受入 |
+| WAF-QUEUE | R7 | account調停と解除優先 | 中央合成実装／実Cloudflare運用未受入 |
+| WAF-ROUTES | R7 | browserだけの制限 | 中央合成実装／実route分類未受入 |
+| WAF-PILOT | R7 | pilotと実観測 | 中央合成実装／実7日観測・review未受入 |
+| WAF-RELEASE | R7 | 実解除と反映別表示 | 中央合成実装／実解除・edge検証未受入 |
 | SSH-AUTH | R8a | MFA承認と非管理者 | 未実装 |
 | SSH-CONNECT | R8a | 接続方式の別条件 | 未実装 |
 | SSH-EXPIRY | R8a | 30分と端末watchdog | 未実装 |
@@ -148,7 +148,7 @@ R3の `implementation_complete` は既存ソフトウェア機能の完了を示
 | OPS-KEY-COMPROMISE | ALL | 鍵侵害復旧 | 一部実装／未受入あり |
 | OPS-AUDIT-FAILURE | ALL | audit不能 | 一部実装／未受入あり |
 | OPS-NOTIFICATION | R3 | 未達と重複通知 | ローカル実装・合成成功 |
-| OPS-FALSE-POSITIVE | R7 | 誤検知の停止解除 | 未実装 |
+| OPS-FALSE-POSITIVE | R7 | 誤検知の停止解除 | 中央合成実装／業務確認・再enable未受入 |
 | OPS-RECOVERY | R3 | 独立復旧演習 | 手順記述／実測未了 |
 | SUP-BOUNDARY | R4a | 独立support権限 | 中央実装・製品合成／実接続・実機未受入 |
 | SUP-CASE | R4a | case同意とgrant | 中央実装・製品合成／実接続・実機未受入 |

@@ -11,7 +11,10 @@ export async function evaluateEvent(db, source, eventId, now = Date.now()) {
     .bind(source, event.ip, event.received_at - 300000, event.received_at).first();
   if (counts.failures < 100 || counts.subjects < 20) return null;
   // action_expires_at must exceed the cron period or a queued lease can never be dispatched.
-  return planLease(db, { source, ip: event.ip, expiresAt: now + 600000, actionExpiresAt: now + 600000 }, now);
+  const scope = event.asset_id ? {
+    tenantId: event.tenant_id, assetId: event.asset_id, environment: event.environment, routeClass: event.route_class,
+  } : {};
+  return planLease(db, { source, ip: event.ip, expiresAt: now + 600000, actionExpiresAt: now + 600000, ...scope }, now);
 }
 
 export async function requeuePending(db, queue) {

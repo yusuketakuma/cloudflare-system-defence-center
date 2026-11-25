@@ -4937,16 +4937,28 @@
         }
       ],
       "acceptance_criteria": "tenantassetenvlistIPlease/登録hostroute、全社IPリスト禁止/共有host顧客識別不能なら限定autoOFF。",
-      "status": "not_implemented",
-      "code": [],
-      "tests": [],
+      "status": "partially_implemented",
+      "code": [
+        "migrations/0006_r7_asset_scope.sql",
+        "src/edge.js",
+        "src/index.js",
+        "src/poller.js"
+      ],
+      "tests": [
+        "test/r7-waf.test.js",
+        "test/safety.test.js",
+        "test/poller.test.js"
+      ],
       "test_ids": [
         "T48",
         "T49"
       ],
-      "evidence": [],
-      "remaining": "対応する機械可読契約・実装・合成テスト・実環境証拠を追加する。",
-      "action": "現在段階の実装を統合し、条件を満たす最小機能と関連する回帰試験を追加する。"
+      "evidence": [
+        "docs/release/r7-waf-synthetic-results.json"
+      ],
+      "remaining": "共有host判定・scope key・独立asset登録は合成実装。真正なasset/host台帳の運用登録、顧客識別不能hostの実 inventory、実Cloudflare list/edge確認は未受入。",
+      "action": "実asset/host登録、実Cloudflare/edge検証、独立scheduler配線、運用reviewを個別gateとして閉じる。",
+      "latest_scope_note": "migration 0006でlease主キーをtenant/asset/environment/list/IPへ変更し、asset登録・shared host停止を合成固定。"
     },
     {
       "id": "WAF-QUEUE",
@@ -4963,15 +4975,27 @@
         }
       ],
       "acceptance_criteria": "reservedunknown上限算入、tokenblast/現planlist確認、単一list権限と仮定しない。",
-      "status": "not_implemented",
-      "code": [],
-      "tests": [],
+      "status": "partially_implemented",
+      "code": [
+        "migrations/0006_r7_asset_scope.sql",
+        "src/edge.js",
+        "src/index.js",
+        "src/poller.js"
+      ],
+      "tests": [
+        "test/r7-waf.test.js",
+        "test/safety.test.js",
+        "test/poller.test.js"
+      ],
       "test_ids": [
         "T49"
       ],
-      "evidence": [],
-      "remaining": "対応する機械可読契約・実装・合成テスト・実環境証拠を追加する。",
-      "action": "現在段階の実装を統合し、条件を満たす最小機能と関連する回帰試験を追加する。"
+      "evidence": [
+        "docs/release/r7-waf-synthetic-results.json"
+      ],
+      "remaining": "account単位のin-flight拒否・reserved/unknown上限算入・解除優先は中央合成実装。実Cloudflare token blast radius、運用時のlist権限確認、並行ワーカー実環境証拠は未受入。",
+      "action": "実asset/host登録、実Cloudflare/edge検証、独立scheduler配線、運用reviewを個別gateとして閉じる。",
+      "latest_scope_note": "既存mutation receipt調停をasset executorにも適用し、release sweepをremove_requested優先へ変更。"
     },
     {
       "id": "WAF-ROUTES",
@@ -4988,15 +5012,27 @@
         }
       ],
       "acceptance_criteria": "APIWebhookmobilehealth医療callbackchallenge禁止、共有NAT誤検知、認証WAF緩和なし/APIは別rate認証。",
-      "status": "not_implemented",
-      "code": [],
-      "tests": [],
+      "status": "partially_implemented",
+      "code": [
+        "migrations/0006_r7_asset_scope.sql",
+        "src/edge.js",
+        "src/index.js",
+        "src/poller.js"
+      ],
+      "tests": [
+        "test/r7-waf.test.js",
+        "test/safety.test.js",
+        "test/poller.test.js"
+      ],
       "test_ids": [
         "T48"
       ],
-      "evidence": [],
-      "remaining": "対応する機械可読契約・実装・合成テスト・実環境証拠を追加する。",
-      "action": "現在段階の実装を統合し、条件を満たす最小機能と関連する回帰試験を追加する。"
+      "evidence": [
+        "docs/release/r7-waf-synthetic-results.json"
+      ],
+      "remaining": "scope quartetはbrowserのみ受付、api/webhook拒否を合成固定。実製品のroute分類、mobile/health/医療callbackの実配線、共有NATの実観測は未受入。",
+      "action": "実asset/host登録、実Cloudflare/edge検証、独立scheduler配線、運用reviewを個別gateとして閉じる。",
+      "latest_scope_note": "ingestはR7 scope quartetをclosed validationし、browser以外を拒否。"
     },
     {
       "id": "WAF-PILOT",
@@ -5013,15 +5049,27 @@
         }
       ],
       "acceptance_criteria": "旧閾値未校正、1asset/5同時IP/日5追加/lease≤10分、7日＋正常100loginreview/不足延長。",
-      "status": "not_implemented",
-      "code": [],
-      "tests": [],
+      "status": "partially_implemented",
+      "code": [
+        "migrations/0006_r7_asset_scope.sql",
+        "src/edge.js",
+        "src/index.js",
+        "src/poller.js"
+      ],
+      "tests": [
+        "test/r7-waf.test.js",
+        "test/safety.test.js",
+        "test/poller.test.js"
+      ],
       "test_ids": [
         "T48"
       ],
-      "evidence": [],
-      "remaining": "対応する機械可読契約・実装・合成テスト・実環境証拠を追加する。",
-      "action": "現在段階の実装を統合し、条件を満たす最小機能と関連する回帰試験を追加する。"
+      "evidence": [
+        "docs/release/r7-waf-synthetic-results.json"
+      ],
+      "remaining": "7日+100正常login gate・1asset向け5同時/5日次既定は合成実装。実観測期間・review・不足延長・顧客ごとのpilot承認は未受入。",
+      "action": "実asset/host登録、実Cloudflare/edge検証、独立scheduler配線、運用reviewを個別gateとして閉じる。",
+      "latest_scope_note": "auth_successが登録assetの正常login数へ原子的に近い形で接続され、pilot gateを合成固定。"
     },
     {
       "id": "WAF-RELEASE",
@@ -5038,15 +5086,27 @@
         }
       ],
       "acceptance_criteria": "R0receiptunknown/独立Cron/lateADD残留手動drift実機、APIaccepted-listobserved-edgeverified別/即時保証なし。",
-      "status": "not_implemented",
-      "code": [],
-      "tests": [],
+      "status": "partially_implemented",
+      "code": [
+        "migrations/0006_r7_asset_scope.sql",
+        "src/edge.js",
+        "src/index.js",
+        "src/poller.js"
+      ],
+      "tests": [
+        "test/r7-waf.test.js",
+        "test/safety.test.js",
+        "test/poller.test.js"
+      ],
       "test_ids": [
         "T49"
       ],
-      "evidence": [],
-      "remaining": "対応する機械可読契約・実装・合成テスト・実環境証拠を追加する。",
-      "action": "現在段階の実装を統合し、条件を満たす最小機能と関連する回帰試験を追加する。"
+      "evidence": [
+        "docs/release/r7-waf-synthetic-results.json"
+      ],
+      "remaining": "receipt/unknown/独立maintenance/反映別statusは合成実装。実Cloudflare API accepted/list observed/edge behavior verified、残留通知・手動解除・late ADD実機driftは未受入。",
+      "action": "実asset/host登録、実Cloudflare/edge検証、独立scheduler配線、運用reviewを個別gateとして閉じる。",
+      "latest_scope_note": "wafLeaseStatusがAPI受付・list観測・edge検証を分離し、edge検証は常に未証明として返す。"
     },
     {
       "id": "SSH-AUTH",
@@ -5454,16 +5514,28 @@
         }
       ],
       "acceptance_criteria": "対象asset新規停止/既存解除/業務確認/根拠再enable条件。",
-      "status": "not_implemented",
-      "code": [],
-      "tests": [],
+      "status": "partially_implemented",
+      "code": [
+        "migrations/0006_r7_asset_scope.sql",
+        "src/edge.js",
+        "src/index.js",
+        "src/poller.js"
+      ],
+      "tests": [
+        "test/r7-waf.test.js",
+        "test/safety.test.js",
+        "test/poller.test.js"
+      ],
       "test_ids": [
         "T48",
         "T49"
       ],
-      "evidence": [],
-      "remaining": "対応する機械可読契約・実装・合成テスト・実環境証拠を追加する。",
-      "action": "現在段階の実装を統合し、条件を満たす最小機能と関連する回帰試験を追加する。"
+      "evidence": [
+        "docs/release/r7-waf-synthetic-results.json"
+      ],
+      "remaining": "誤検知flagで新規停止・既存revokeを合成固定。業務確認、根拠記録、再enable条件、顧客通知・実機解除は未受入。",
+      "action": "実asset/host登録、実Cloudflare/edge検証、独立scheduler配線、運用reviewを個別gateとして閉じる。",
+      "latest_scope_note": "markWafFalsePositiveがassetをfalse_positive化し、既存leaseを取消/解除要求へ遷移。"
     },
     {
       "id": "OPS-RECOVERY",

@@ -54,10 +54,10 @@ test('maintain: 24h超event/outbox・終端lease・90d超auditを保持削除',a
   const d=db();const old=NOW-86400001;
   insertEvent(d,{eventId:'e-old',at:old});outbox(d,{eventId:'e-old'});
   insertEvent(d,{eventId:'e-new',at:NOW});outbox(d,{eventId:'e-new'});
-  d.sqlite.prepare("INSERT INTO leases(ip,lease_id,source,account_id,list_id,policy_epoch,state,expires_at,action_expires_at,updated_at) VALUES('1.2.3.4','l1','s','a','l',1,'expired',?, ?, ?)")
+  d.sqlite.prepare("INSERT INTO leases(tenant_id,asset_id,environment,route_class,ip,lease_id,source,account_id,list_id,policy_epoch,state,expires_at,action_expires_at,updated_at) VALUES('legacy','legacy','legacy','browser','1.2.3.4','l1','s','a','l',1,'expired',?, ?, ?)")
     .run(old,old,old);
   d.sqlite.prepare("INSERT INTO mutation_receipts(mutation_id,lease_id,kind,state,created_at,updated_at) VALUES('m1','l1','ADD','completed',?,?)").run(old,old);
-  d.sqlite.prepare("INSERT INTO leases(ip,lease_id,source,account_id,list_id,policy_epoch,state,expires_at,action_expires_at,updated_at) VALUES('1.2.3.5','l2','s','a','l',1,'pending',?, ?, ?)")
+  d.sqlite.prepare("INSERT INTO leases(tenant_id,asset_id,environment,route_class,ip,lease_id,source,account_id,list_id,policy_epoch,state,expires_at,action_expires_at,updated_at) VALUES('legacy','legacy','legacy','browser','1.2.3.5','l2','s','a','l',1,'pending',?, ?, ?)")
     .run(NOW+600000,NOW+600000,NOW);
   d.sqlite.prepare('INSERT INTO audit_events(action,resource_id,result,created_at) VALUES(?,?,?,?)').run('A','r','ok',NOW-91*86400000);
   d.sqlite.prepare('INSERT INTO audit_events(action,resource_id,result,created_at) VALUES(?,?,?,?)').run('A','r','ok',NOW);

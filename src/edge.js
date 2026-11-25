@@ -25,38 +25,137 @@ export async function revokeSource(db, source, now = Date.now()) {
   ]);
 }
 
+const fixedToken = (value, name, max = 100) => {
+  if (typeof value !== 'string' || value.length > max || !/^[A-Za-z0-9:_-]+$/.test(value)) throw new Error('INVALID_' + name);
+  return value;
+};
+const hostName = value => {
+  if (typeof value !== 'string' || value.length > 253 || !/^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(value) || value.includes('..'))
+    throw new Error('INVALID_HOST');
+  return value;
+};
+const legacyScope = () => ({ tenantId: 'legacy', assetId: 'legacy', environment: 'legacy', routeClass: 'browser' });
+
+export async function registerWafAsset(db, input, now = Date.now()) {
+  const asset = {
+    asset_id: fixedToken(input.assetId, 'ASSET_ID'),
+    tenant_id: fixedToken(input.tenantId, 'TENANT'),
+    environment: fixedToken(input.environment, 'ENVIRONMENT'),
+    host: hostName(input.host),
+    source: fixedToken(input.source, 'SOURCE'),
+    account_id: fixedToken(input.accountId, 'ACCOUNT', 128),
+    list_id: fixedToken(input.listId, 'LIST', 128),
+    mode: 'observe', policy_epoch: 1, observation_started_at: now,
+    created_at: now, updated_at: now,
+  };
+  if (!Number.isSafeInteger(now) || now < 0) throw new Error('INVALID_TIME');
+  const result = await statement(db, `INSERT OR IGNORE INTO waf_assets
+    (asset_id,tenant_id,environment,host,source,account_id,list_id,route_class,mode,policy_epoch,
+     normal_login_count,observation_started_at,false_positive,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,'browser','observe',1,0,?,0,?,?)`,
+    asset.asset_id, asset.tenant_id, asset.environment, asset.host, asset.source, asset.account_id,
+    asset.list_id, now, now, now).run();
+  return changed(result) === 1;
+}
+
+export async function recordWafNormalLogin(db, assetId, now = Date.now()) {
+  const result = await statement(db, `UPDATE waf_assets SET normal_login_count=normal_login_count+1,updated_at=?
+    WHERE asset_id=? AND mode='observe' AND false_positive=0`, now, fixedToken(assetId, 'ASSET_ID')).run();
+  return changed(result) === 1;
+}
+
+export async function enableWafPilot(db, assetId, now = Date.now()) {
+  const result = await statement(db, `UPDATE waf_assets SET mode='pilot',pilot_enabled_at=?,updated_at=?
+    WHERE asset_id=? AND mode='observe' AND false_positive=0 AND normal_login_count>=100
+    AND observation_started_at<=?`, now, now, fixedToken(assetId, 'ASSET_ID'), now - 7 * 86400000).run();
+  return changed(result) === 1;
+}
+
+export async function markWafFalsePositive(db, assetId, now = Date.now(), details = {}) {
+  const id = fixedToken(assetId, 'ASSET_ID');
+  const reason = typeof details.reason === 'string' && details.reason.length <= 500 ? details.reason : null;
+  const conditions = typeof details.reenableConditions === 'string' && details.reenableConditions.length <= 500 ? details.reenableConditions : null;
+  await db.batch([
+    statement(db, `UPDATE waf_assets SET mode='false_positive',false_positive=1,policy_epoch=policy_epoch+1,
+      false_positive_reason=?,reenable_conditions=?,business_operation_confirmed_at=NULL,updated_at=?
+      WHERE asset_id=?`, reason, conditions, now, id),
+    statement(db, `UPDATE leases SET state=CASE WHEN state='planned' THEN 'canceled' ELSE 'revoke_requested' END,
+      remove_requested=1,updated_at=? WHERE asset_id=? AND state NOT IN ('canceled','expired','confirmed_absent','manual_conflict')`, now, id),
+    statement(db, `INSERT INTO audit_events(action,resource_id,result,created_at) VALUES('WAF_FALSE_POSITIVE_STOP',?,'ACCEPTED',?)`, id, now),
+  ]);
+}
+
+export async function confirmWafBusinessOperation(db, assetId, now = Date.now()) {
+  const result = await statement(db, `UPDATE waf_assets SET business_operation_confirmed_at=?,updated_at=?
+    WHERE asset_id=? AND mode='false_positive'`, now, now, fixedToken(assetId, 'ASSET_ID')).run();
+  return changed(result) === 1;
+}
+
+export async function reenableWafAsset(db, assetId, now = Date.now()) {
+  const result = await statement(db, `UPDATE waf_assets SET mode='observe',false_positive=0,policy_epoch=policy_epoch+1,
+    normal_login_count=0,observation_started_at=?,pilot_enabled_at=NULL,updated_at=?
+    WHERE asset_id=? AND mode='false_positive' AND business_operation_confirmed_at IS NOT NULL
+    AND reenable_conditions IS NOT NULL`, now, now, fixedToken(assetId, 'ASSET_ID')).run();
+  return changed(result) === 1;
+}
+
+function assetPermission(perm) {
+  return {
+    source: perm.source, account_id: perm.account_id, list_id: perm.list_id, epoch: perm.policy_epoch,
+    max_active: perm.max_active, tenantId: perm.tenant_id, assetId: perm.asset_id,
+    environment: perm.environment, routeClass: 'browser',
+  };
+}
+
+async function leasePermission(db, input, now) {
+  if (input.assetId !== undefined) {
+    const tenantId = fixedToken(input.tenantId, 'TENANT');
+    const environment = fixedToken(input.environment, 'ENVIRONMENT');
+    const assetId = fixedToken(input.assetId, 'ASSET_ID');
+    if (input.routeClass !== 'browser') return null;
+    const asset = await statement(db, `SELECT * FROM waf_assets WHERE asset_id=? AND tenant_id=? AND environment=? AND source=?
+      AND mode IN ('pilot','enforce') AND false_positive=0 AND route_class='browser'`, assetId, tenantId, environment, input.source).first();
+    if (!asset) return null;
+    const shared = await statement(db, `SELECT 1 FROM waf_assets WHERE host=? AND tenant_id!=? LIMIT 1`, asset.host, tenantId).first();
+    return shared ? null : assetPermission(asset);
+  }
+  const perm = await statement(db, `SELECT s.source,s.account_id,s.list_id,p.epoch AS policy_epoch,p.max_active,p.max_daily
+    FROM source_permissions s CROSS JOIN safety_policy p
+    WHERE s.source=? AND s.allowed=1 AND p.singleton=1 AND p.mode='enforce'`, input.source).first();
+  return perm ? { ...perm, epoch: perm.policy_epoch, ...legacyScope() } : null;
+}
+
 export async function planLease(db, input, now = Date.now()) {
   const ip = normalizeIP(input.ip);
   const leaseId = crypto.randomUUID();
   if (!Number.isSafeInteger(input.expiresAt) || !Number.isSafeInteger(input.actionExpiresAt) ||
       input.expiresAt <= now || input.actionExpiresAt <= now) return null;
-  const result = await statement(db, `INSERT OR IGNORE INTO leases
-    (ip,lease_id,source,account_id,list_id,policy_epoch,state,expires_at,action_expires_at,updated_at)
-    SELECT ?,?,s.source,s.account_id,s.list_id,p.epoch,'planned',?,?,?
-    FROM source_permissions s CROSS JOIN safety_policy p
-    WHERE s.source=? AND s.allowed=1 AND p.singleton=1 AND p.mode='enforce'
-    AND (SELECT COUNT(*) FROM leases l WHERE l.account_id=s.account_id
-      AND l.state NOT IN ('canceled','expired','confirmed_absent')) < p.max_active`,
-  ip, leaseId, input.expiresAt, input.actionExpiresAt, now, input.source).run();
-  if (changed(result)) return leaseId;
-  // The ip-keyed row stays after a terminal state (stops are never deleted);
-  // replanning reuses that row so a re-attacking ip is not permanently locked out.
-  const perm = await statement(db, `SELECT s.account_id,s.list_id,p.epoch AS epoch,p.max_active
-    FROM source_permissions s CROSS JOIN safety_policy p
-    WHERE s.source=? AND s.allowed=1 AND p.singleton=1 AND p.mode='enforce'`, input.source).first();
+  const perm = await leasePermission(db, input, now);
   if (!perm) return null;
+  const result = await statement(db, `INSERT OR IGNORE INTO leases
+    (tenant_id,asset_id,environment,route_class,ip,lease_id,source,account_id,list_id,policy_epoch,state,expires_at,action_expires_at,updated_at)
+    SELECT ?,?,?,?,?,?,?,?,?,?,'planned',?,?,?
+    WHERE (SELECT COUNT(*) FROM leases l WHERE l.account_id=?
+      AND l.state NOT IN ('canceled','expired','confirmed_absent')) < ?`,
+    perm.tenantId, perm.assetId, perm.environment, perm.routeClass, ip, leaseId, perm.source,
+    perm.account_id, perm.list_id, perm.epoch, input.expiresAt, input.actionExpiresAt, now,
+    perm.account_id, perm.max_active).run();
+  if (changed(result)) return leaseId;
+  // The scoped ip-keyed row stays after a terminal state (stops are never deleted);
+  // replanning reuses that row so a re-attacking ip is not permanently locked out.
+  const terminal = await statement(db, `SELECT lease_id FROM leases WHERE tenant_id=? AND asset_id=? AND environment=?
+    AND list_id=? AND ip=? AND state IN ('canceled','expired','confirmed_absent','manual_conflict')`,
+    perm.tenantId, perm.assetId, perm.environment, perm.list_id, ip).first();
+  if (!terminal) return null;
   // lease_idはreceiptとauditが指すため終端行でも変更しない(外部キー違反を避ける)。
   // remove_requestedはstopPolicy/revokeSourceで立ったまま残るので、再計画で戻す。
-  const terminal = await statement(db, `SELECT lease_id FROM leases WHERE ip=?
-    AND state IN ('canceled','expired','confirmed_absent','manual_conflict')`, ip).first();
-  if (!terminal) return null;
   const replan = await statement(db, `UPDATE leases SET source=?,account_id=?,list_id=?,policy_epoch=?,
     state='planned',expires_at=?,action_expires_at=?,owner_comment=NULL,claim_token=NULL,
     owned_observed=0,add_terminal=0,remove_requested=0,last_code=NULL,updated_at=?
     WHERE lease_id=? AND state IN ('canceled','expired','confirmed_absent','manual_conflict')
     AND (SELECT COUNT(*) FROM leases l WHERE l.account_id=?
       AND l.state NOT IN ('canceled','expired','confirmed_absent')) < ?`,
-  input.source, perm.account_id, perm.list_id, perm.epoch,
+  perm.source, perm.account_id, perm.list_id, perm.epoch,
   input.expiresAt, input.actionExpiresAt, now, terminal.lease_id, perm.account_id, perm.max_active).run();
   return changed(replan) ? terminal.lease_id : null;
 }
@@ -75,17 +174,29 @@ export async function authorizeAndClaim(db, lease, comment, env, now) {
     statement(db, `UPDATE leases SET state='dispatching',claim_token=?,owner_comment=?,updated_at=?
       WHERE lease_id=? AND state='planned' AND remove_requested=0 AND expires_at>? AND action_expires_at>?
       AND source=? AND account_id=? AND list_id=? AND policy_epoch=?
-      AND EXISTS(SELECT 1 FROM safety_policy p JOIN source_permissions s ON s.source=leases.source
-        WHERE p.singleton=1 AND p.mode='enforce' AND p.epoch=leases.policy_epoch AND s.allowed=1
-        AND s.account_id=leases.account_id AND s.list_id=leases.list_id
-        AND (SELECT COUNT(*) FROM leases l WHERE l.account_id=leases.account_id
-          AND l.state NOT IN ('canceled','expired','confirmed_absent')) <= p.max_active
-        AND (SELECT COUNT(*) FROM mutation_receipts r JOIN leases l ON l.lease_id=r.lease_id
-          WHERE l.account_id=leases.account_id AND r.kind='ADD' AND r.created_at>=?
-          AND r.state!='not_sent') < p.max_daily)
+      AND (
+        (leases.asset_id='legacy' AND EXISTS(SELECT 1 FROM safety_policy p JOIN source_permissions s ON s.source=leases.source
+          WHERE p.singleton=1 AND p.mode='enforce' AND p.epoch=leases.policy_epoch AND s.allowed=1
+          AND s.account_id=leases.account_id AND s.list_id=leases.list_id
+          AND (SELECT COUNT(*) FROM leases l WHERE l.account_id=leases.account_id
+            AND l.state NOT IN ('canceled','expired','confirmed_absent')) <= p.max_active
+          AND (SELECT COUNT(*) FROM mutation_receipts r JOIN leases l ON l.lease_id=r.lease_id
+            WHERE l.account_id=leases.account_id AND r.kind='ADD' AND r.created_at>=?
+            AND r.state!='not_sent') < p.max_daily))
+        OR
+        (leases.asset_id!='legacy' AND EXISTS(SELECT 1 FROM waf_assets a
+          WHERE a.asset_id=leases.asset_id AND a.tenant_id=leases.tenant_id AND a.environment=leases.environment
+          AND a.policy_epoch=leases.policy_epoch AND a.mode IN ('pilot','enforce') AND a.false_positive=0
+          AND a.source=leases.source AND a.account_id=leases.account_id AND a.list_id=leases.list_id
+          AND (SELECT COUNT(*) FROM leases l WHERE l.account_id=leases.account_id
+            AND l.state NOT IN ('canceled','expired','confirmed_absent')) <= a.max_active
+          AND (SELECT COUNT(*) FROM mutation_receipts r JOIN leases l ON l.lease_id=r.lease_id
+            WHERE l.account_id=leases.account_id AND r.kind='ADD' AND r.created_at>=?
+            AND r.state!='not_sent') < a.max_daily))
+      )
       AND NOT EXISTS(SELECT 1 FROM mutation_receipts r JOIN leases l ON l.lease_id=r.lease_id
         WHERE l.account_id=leases.account_id AND r.state IN ('dispatching','submitted','outcome_unknown'))`,
-    token, comment, now, lease.lease_id, now, now, lease.source, lease.account_id, lease.list_id, lease.policy_epoch, dayStart),
+    token, comment, now, lease.lease_id, now, now, lease.source, lease.account_id, lease.list_id, lease.policy_epoch, dayStart, dayStart),
     statement(db, `INSERT INTO mutation_receipts(mutation_id,lease_id,kind,state,created_at,updated_at)
       SELECT ?,lease_id,'ADD','dispatching',?,? FROM leases WHERE lease_id=? AND claim_token=? AND state='dispatching'`,
     mutationId, now, now, lease.lease_id, token),
@@ -179,10 +290,15 @@ export async function reconcileLease(db, leaseId, provider, clock = Date.now) {
   await pollReceipts(db, lease, provider, clock());
   lease = await statement(db, 'SELECT * FROM leases WHERE lease_id=?', leaseId).first();
   if (!lease || TERMINAL.includes(lease.state)) return;
-  const permission = await statement(db, `SELECT p.mode,p.epoch,s.allowed,s.account_id,s.list_id
-    FROM safety_policy p LEFT JOIN source_permissions s ON s.source=? WHERE p.singleton=1`, lease.source).first();
+  const permission = lease.asset_id === 'legacy'
+    ? await statement(db, `SELECT p.mode,p.epoch,s.allowed,s.account_id,s.list_id
+      FROM safety_policy p LEFT JOIN source_permissions s ON s.source=? WHERE p.singleton=1`, lease.source).first()
+    : await statement(db, `SELECT a.mode,a.policy_epoch AS epoch,1 AS allowed,a.account_id,a.list_id
+      FROM waf_assets a WHERE a.asset_id=? AND a.tenant_id=? AND a.environment=? AND a.false_positive=0`,
+      lease.asset_id, lease.tenant_id, lease.environment).first();
+  const validModes = lease.asset_id === 'legacy' ? ['enforce'] : ['pilot', 'enforce'];
   const revoke = lease.expires_at <= clock() || lease.action_expires_at <= clock() || lease.remove_requested === 1 ||
-    !permission || permission.mode !== 'enforce' || permission.epoch !== lease.policy_epoch || !permission.allowed ||
+    !permission || !validModes.includes(permission.mode) || permission.epoch !== lease.policy_epoch || !permission.allowed ||
     permission.account_id !== lease.account_id || permission.list_id !== lease.list_id;
   if (revoke) {
     const result = await statement(db, `UPDATE leases SET state='revoke_requested',remove_requested=1,updated_at=?
@@ -248,7 +364,7 @@ export async function reconcileLease(db, leaseId, provider, clock = Date.now) {
 export async function releaseSweep(db, provider, clock = Date.now) {
   const leases = await all(db.prepare(`SELECT * FROM leases
     WHERE state NOT IN ('canceled','expired','confirmed_absent','manual_conflict')
-    ORDER BY expires_at LIMIT 100`));
+    ORDER BY remove_requested DESC, expires_at LIMIT 100`));
   const errors = [];
   for (const lease of leases) {
     try {
@@ -270,4 +386,18 @@ export async function dispatchPlanned(db, provider, env, clock = Date.now) {
     catch { errors.push('DISPATCH_LEASE_FAILED'); }
   }
   return errors;
+}
+
+export async function wafLeaseStatus(db, leaseId) {
+  const lease = await statement(db, 'SELECT lease_id,asset_id,state,owned_observed,last_code FROM leases WHERE lease_id=?', leaseId).first();
+  if (!lease) return null;
+  const receipt = await statement(db, `SELECT state FROM mutation_receipts WHERE lease_id=? AND kind='ADD'
+    ORDER BY created_at DESC LIMIT 1`, leaseId).first();
+  return {
+    api_accepted: ['submitted', 'completed'].includes(receipt?.state),
+    list_observed: lease.owned_observed === 1,
+    edge_behavior_verified: false,
+    lease_state: lease.state,
+    last_code: lease.last_code,
+  };
 }
