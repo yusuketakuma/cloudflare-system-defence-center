@@ -231,8 +231,8 @@ R3の `implementation_complete` は既存ソフトウェア機能の完了を示
 | T45 | R5 | 更新中断とDB互換性 | 純契約の正負vectorは補助証拠／効果シナリオ未実行 |
 | T46 | R5 | runtime/canary | 純契約の正負vectorは補助証拠／効果シナリオ未実行 |
 | T47 | R6 | trusted IPと遅配 | 中央の該当境界は合成済み／製品・実受入未完 |
-| T48 | R7 | API/共有NATと誤検知 | 未実装 |
-| T49 | R7 | 解除独立とdrift | 未実装 |
+| T48 | R7 | API/共有NATと誤検知 | 中央合成一部／実NAT・実誤検知受入未了 |
+| T49 | R7 | 解除独立とdrift | 中央合成一部／実drift・残留通知未受入 |
 | T50 | R8 | SSH期限と画面権限 | 未実装 |
 | SUP-T01 | R4c-1 | 顧客AがBのcase／artifactを指定 | 中央transfer部分は763票／製品・全条件未受入 |
 | SUP-T02 | R4c-1 | 同じ顧客内の別端末・別環境 | 中央transfer部分は763票／製品・全条件未受入 |

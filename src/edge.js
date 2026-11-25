@@ -67,7 +67,7 @@ export async function recordWafNormalLogin(db, assetId, now = Date.now()) {
 export async function enableWafPilot(db, assetId, now = Date.now()) {
   const result = await statement(db, `UPDATE waf_assets SET mode='pilot',pilot_enabled_at=?,updated_at=?
     WHERE asset_id=? AND mode='observe' AND false_positive=0 AND normal_login_count>=100
-    AND observation_started_at<=?`, now, now, fixedToken(assetId, 'ASSET_ID'), now - 7 * 86400000).run();
+    AND observation_started_at<=? AND NOT EXISTS(SELECT 1 FROM waf_assets x WHERE x.mode='pilot' AND x.asset_id!=waf_assets.asset_id)`, now, now, fixedToken(assetId, 'ASSET_ID'), now - 7 * 86400000).run();
   return changed(result) === 1;
 }
 
@@ -113,8 +113,10 @@ async function leasePermission(db, input, now) {
     const environment = fixedToken(input.environment, 'ENVIRONMENT');
     const assetId = fixedToken(input.assetId, 'ASSET_ID');
     if (input.routeClass !== 'browser') return null;
-    const asset = await statement(db, `SELECT * FROM waf_assets WHERE asset_id=? AND tenant_id=? AND environment=? AND source=?
-      AND mode IN ('pilot','enforce') AND false_positive=0 AND route_class='browser'`, assetId, tenantId, environment, input.source).first();
+    const asset = await statement(db, `SELECT a.* FROM waf_assets a CROSS JOIN safety_policy p
+      JOIN source_permissions sp ON sp.source=a.source AND sp.allowed=1
+      WHERE a.asset_id=? AND a.tenant_id=? AND a.environment=? AND a.source=?
+      AND p.singleton=1 AND p.mode='enforce' AND a.mode IN ('pilot','enforce') AND a.false_positive=0 AND a.route_class='browser'`, assetId, tenantId, environment, input.source).first();
     if (!asset) return null;
     const shared = await statement(db, `SELECT 1 FROM waf_assets WHERE host=? AND tenant_id!=? LIMIT 1`, asset.host, tenantId).first();
     return shared ? null : assetPermission(asset);
@@ -188,6 +190,9 @@ export async function authorizeAndClaim(db, lease, comment, env, now) {
           WHERE a.asset_id=leases.asset_id AND a.tenant_id=leases.tenant_id AND a.environment=leases.environment
           AND a.policy_epoch=leases.policy_epoch AND a.mode IN ('pilot','enforce') AND a.false_positive=0
           AND a.source=leases.source AND a.account_id=leases.account_id AND a.list_id=leases.list_id
+          AND EXISTS(SELECT 1 FROM safety_policy p JOIN source_permissions sp ON sp.source=a.source
+            WHERE p.singleton=1 AND p.mode='enforce' AND sp.allowed=1)
+          AND NOT EXISTS(SELECT 1 FROM waf_assets o WHERE o.host=a.host AND o.tenant_id!=a.tenant_id)
           AND (SELECT COUNT(*) FROM leases l WHERE l.account_id=leases.account_id
             AND l.state NOT IN ('canceled','expired','confirmed_absent')) <= a.max_active
           AND (SELECT COUNT(*) FROM mutation_receipts r JOIN leases l ON l.lease_id=r.lease_id
@@ -294,7 +299,9 @@ export async function reconcileLease(db, leaseId, provider, clock = Date.now) {
     ? await statement(db, `SELECT p.mode,p.epoch,s.allowed,s.account_id,s.list_id
       FROM safety_policy p LEFT JOIN source_permissions s ON s.source=? WHERE p.singleton=1`, lease.source).first()
     : await statement(db, `SELECT a.mode,a.policy_epoch AS epoch,1 AS allowed,a.account_id,a.list_id
-      FROM waf_assets a WHERE a.asset_id=? AND a.tenant_id=? AND a.environment=? AND a.false_positive=0`,
+      FROM waf_assets a WHERE a.asset_id=? AND a.tenant_id=? AND a.environment=? AND a.false_positive=0
+      AND EXISTS(SELECT 1 FROM safety_policy p JOIN source_permissions sp ON sp.source=a.source WHERE p.singleton=1 AND p.mode='enforce' AND sp.allowed=1)
+      AND NOT EXISTS(SELECT 1 FROM waf_assets o WHERE o.host=a.host AND o.tenant_id!=a.tenant_id)`,
       lease.asset_id, lease.tenant_id, lease.environment).first();
   const validModes = lease.asset_id === 'legacy' ? ['enforce'] : ['pilot', 'enforce'];
   const revoke = lease.expires_at <= clock() || lease.action_expires_at <= clock() || lease.remove_requested === 1 ||
@@ -394,7 +401,7 @@ export async function wafLeaseStatus(db, leaseId) {
   const receipt = await statement(db, `SELECT state FROM mutation_receipts WHERE lease_id=? AND kind='ADD'
     ORDER BY created_at DESC LIMIT 1`, leaseId).first();
   return {
-    api_accepted: ['submitted', 'completed'].includes(receipt?.state),
+    api_accepted: lease.state !== 'planned' && ['submitted', 'completed'].includes(receipt?.state),
     list_observed: lease.owned_observed === 1,
     edge_behavior_verified: false,
     lease_state: lease.state,

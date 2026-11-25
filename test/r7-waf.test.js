@@ -191,3 +191,40 @@ test('R7 normal login observation helper is closed to observing assets', async (
   assert.equal(await recordWafNormalLogin(db, 'asset_observe', NOW + 1), false);
   db.close();
 });
+
+test('R7 daily cap denies a sixth admitted ADD after terminal cleanup', async () => {
+  const db = database();
+  await pilotAsset(db, 'daily');
+  const provider = new Provider();
+  for (let index = 0; index < 5; index += 1) {
+    const leaseId = await planLease(db, { ...scopedPlan('daily'), ip: `192.0.2.${10 + index}` }, NOW);
+    assert.equal(await dispatchLease(db, leaseId, provider, ENV, () => NOW), 'SUBMITTED');
+    await reconcileLease(db, leaseId, provider, () => NOW + 1);
+    db.sqlite.exec(`UPDATE leases SET state='confirmed_absent' WHERE lease_id='${leaseId}'`);
+  }
+  const sixth = await planLease(db, { ...scopedPlan('daily'), ip: '192.0.2.99' }, NOW);
+  assert.ok(sixth);
+  assert.equal(await dispatchLease(db, sixth, provider, ENV, () => NOW), 'DENIED');
+  db.close();
+});
+
+test('R7 shared host discovered after planning denies dispatch', async () => {
+  const db = database();
+  await pilotAsset(db, 'late_shared');
+  const leaseId = await planLease(db, scopedPlan('late_shared'), NOW);
+  assert.ok(leaseId);
+  assert.equal(await registerWafAsset(db, { ...assetInput('other_tenant'), host: 'app-late-shared.example.jp' }, NOW), true);
+  assert.equal(await dispatchLease(db, leaseId, new Provider(), ENV, () => NOW), 'DENIED');
+  db.close();
+});
+
+test('R7 only one asset can enter pilot at a time', async () => {
+  const db = database();
+  for (const suffix of ['pilot_one', 'pilot_two']) {
+    assert.equal(await registerWafAsset(db, assetInput(suffix), NOW - 8 * 86400000), true);
+    db.sqlite.exec(`UPDATE waf_assets SET normal_login_count=100 WHERE asset_id='asset_${suffix}'`);
+  }
+  assert.equal(await enableWafPilot(db, 'asset_pilot_one', NOW), true);
+  assert.equal(await enableWafPilot(db, 'asset_pilot_two', NOW), false);
+  db.close();
+});

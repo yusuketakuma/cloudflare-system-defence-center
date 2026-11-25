@@ -5,12 +5,12 @@
   "result": "passed",
   "tests": {
     "r7_waf": {
-      "passed": 11,
+      "passed": 14,
       "failed": 0,
       "file": "test/r7-waf.test.js"
     },
     "full_node_suite": {
-      "passed": 1274,
+      "passed": 1277,
       "failed": 0,
       "command": "npm test"
     },
@@ -32,7 +32,10 @@
     "pilot caps of five concurrent nonterminal leases and five daily additions by default",
     "false-positive stop revoking an owned restriction through the existing receipt lifecycle",
     "API accepted/list observed/edge behavior verified status separation",
-    "false-positive re-enable blocked until business confirmation and recorded conditions"
+    "false-positive re-enable blocked until business confirmation and recorded conditions",
+    "same-scope-only failure aggregation",
+    "shared host discovered after planning denies dispatch",
+    "one-at-a-time pilot enablement"
   ],
   "not_covered": [
     "real Cloudflare API/list/edge behavior",

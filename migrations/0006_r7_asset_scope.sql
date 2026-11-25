@@ -30,9 +30,25 @@ SELECT 'legacy','legacy','legacy','browser',ip,lease_id,source,account_id,list_i
   expires_at,action_expires_at,owner_comment,claim_token,owned_observed,add_terminal,last_code,updated_at,
   remove_requested,absence_proof
 FROM leases;
+CREATE TABLE mutation_receipts_preservation AS SELECT * FROM mutation_receipts;
+DROP TABLE mutation_receipts;
 DROP TABLE leases;
 ALTER TABLE leases_r7 RENAME TO leases;
 CREATE INDEX leases_sweep ON leases(state, expires_at);
+CREATE TABLE mutation_receipts (
+  mutation_id TEXT PRIMARY KEY,
+  lease_id TEXT NOT NULL REFERENCES leases(lease_id),
+  kind TEXT NOT NULL CHECK(kind IN ('ADD', 'DELETE')),
+  state TEXT NOT NULL CHECK(state IN ('dispatching', 'submitted', 'completed', 'failed', 'outcome_unknown', 'not_sent')),
+  provider_operation_id TEXT,
+  item_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+INSERT INTO mutation_receipts SELECT * FROM mutation_receipts_preservation;
+DROP TABLE mutation_receipts_preservation;
+CREATE UNIQUE INDEX one_add_intent ON mutation_receipts(lease_id) WHERE kind = 'ADD';
+CREATE INDEX mutation_poll ON mutation_receipts(lease_id, kind, state);
 
 ALTER TABLE events ADD COLUMN tenant_id TEXT;
 ALTER TABLE events ADD COLUMN asset_id TEXT;
