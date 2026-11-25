@@ -269,3 +269,20 @@ test('R7 replan waits for in-flight receipts of the old generation', async () =>
   assert.equal(await planLease(db, scopedPlan('inflight'), NOW + 3), first);
   db.close();
 });
+
+test('R7 releaseSweep collects receipts of terminal leases', async () => {
+  const db = database();
+  await pilotAsset(db, 'sweep');
+  const provider = new Provider();
+  provider.delayAdd = true;
+  const first = await planLease(db, scopedPlan('sweep'), NOW);
+  assert.equal(await dispatchLease(db, first, provider, ENV, () => NOW), 'SUBMITTED');
+  db.sqlite.exec(`UPDATE leases SET state='confirmed_absent' WHERE lease_id='${first}'`);
+  provider.settleAdd();
+  const { releaseSweep } = await import('../src/edge.js');
+  await releaseSweep(db, provider, () => NOW + 1);
+  const receipt = db.sqlite.prepare(`SELECT state FROM mutation_receipts WHERE lease_id=?`).get(first);
+  assert.equal(receipt.state, 'completed');
+  assert.equal(await planLease(db, scopedPlan('sweep'), NOW + 2), first);
+  db.close();
+});

@@ -5,12 +5,12 @@
   "result": "passed",
   "tests": {
     "r7_waf": {
-      "passed": 17,
+      "passed": 18,
       "failed": 0,
       "file": "test/r7-waf.test.js"
     },
     "full_node_suite": {
-      "passed": 1280,
+      "passed": 1281,
       "failed": 0,
       "command": "npm test"
     },
@@ -38,7 +38,8 @@
     "one-at-a-time pilot enablement",
     "replanned lease admits a new ADD generation",
     "shared host cannot occupy the pilot slot",
-    "replan waits for in-flight receipts of the old generation"
+    "replan waits for in-flight receipts of the old generation",
+    "releaseSweep collects receipts of terminal leases"
   ],
   "not_covered": [
     "real Cloudflare API/list/edge behavior",
