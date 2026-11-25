@@ -39,6 +39,12 @@ R4c-2 の設定差分は、中央の API・migration 0017・Console と、R4a/R4
 
 両方とも既定OFFです。例示configは実配備設定ではなく、真正issuer/channel/pin、外部復元基線、診断の独立観測先は未受入です。
 
+## 現行の追加機能と境界
+
+現行mainには、v3自動更新の中央route・artifact chunk store・publication finalize/register・GitHub再照合・rollout/policy管理、通知delivery adapter、監査整合sweep、KEV修復proposal、支援evidence pack、diagnostics beacon、customer Console dashboardが含まれます。いずれも既定OFFまたは合成検証単位であり、実環境で利用できる状態とは別です。特にv3自動更新は、MCS側のowner tick起動接続・consent wire・RuntimeController観測・standalone drain・trusted recovery driver・`contract_digests`仕様確定が残り、end-to-endの端末更新はまだ有効化できません。
+
+R7 WAF限定防御とR8 SSH/画面共有は実装が確認できず、R6 Web観測は中央実装と製品outboxの接続が残っています。現行の有効化判断は[production-gates.public.json](docs/release/production-gates.public.json)を正本にし、2026-10-24時点の実装台帳や2026-11-11時点のv3 acceptance ledgerを現行完了率として使わないでください。
+
 ## 本番適用
 
 ユーザーは現在の自社Cloudflareアカウントと自社Mac1台、既存workers.dev環境の利用を指定済みです。候補を自動配備せず、FileVault・専用OSユーザー、性能・障害/復旧・鍵交換・撤去、Access/MFA、費用条件を該当段階ごとに確認します。[Macの具体的な準備手順](docs/runbooks/mac-production-preparation.md)を参照してください。新しい有料資源・プラン変更の許可は含みません。

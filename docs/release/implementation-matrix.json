@@ -2,6 +2,7 @@
   "schema_version": "sdc.implementation-matrix.v1",
   "recorded_at": "2026-10-24T13:02:59.934054+00:00",
   "purpose": "仕様v2.0+追加v2.1の実装台帳。全機能完了や本番顧客受入証明ではない。",
+  "current_use_note": "このJSONの個別statusはrecorded_at時点のsnapshot。R5b以降・v3自動更新・publisher/MCS clientの後続実装を反映しないため、現行の有効化判断はdocs/release/production-gates.public.jsonを正本とする。",
   "snapshot_notice": "現在：最新の固定中央一括は、R5a中央の専用試験2件（release経路の415/EMPTY_BODY、同一epochのv3）を加えた1030/1030（失敗・skip・中断0）・196path前後manifest一致と比較receipt保存（docs/release/r5a-central-results.json の latest_suite）。R5a中央は、署名済みmetadataの検証後保存、不変binding、逐次current CAS、commit時の鮮度と現在権限のCAS、読取り専用の配布を、合成で受入（RELEASE_ENABLED既定false）。R5a中央の受入時の正式一括は1028/1028（tree f8c6272e…）で、その初回の全体実行は固定認証source（src/security.js）の変更で1件失敗し、復元後に再実行した（run1の失敗証跡を保持）。R5aで未受入なのは、実D1への0018適用、配備・有効化、製品側の取得と検証（download/git-bundle-v2検査）、既存owner、署名秘密隔離の実環境、真正root配布と鍵ceremony、DB復元後の回復経路、適用・runtime・canary・復元（R5b）、実機。R4c-2は中央API/0017/Console・共通未解決枠を合成受入したが、製品ownerの適用/復帰・真正pin/登録・実D1・実機・有効化は未受入。MCS所有者報告の合成結果は中央と合算しない。実機/本番/全仕様完了はfalse。履歴（当時の記述、現在の状態ではない）：R5a純契約の時点では、1014/1014・191pathが最新で、耐久anti-rollback/current CASは未実装だった（docs/release/r5a-contract-results.json）。それ以前の904/184path（R4c-2中央、VERIFY4）、VERIFY3の894/184path、793/169path（R4c-2純契約まで）、763/161path（R4c-1中央）も履歴として保持する。",
   "specifications": [
     {

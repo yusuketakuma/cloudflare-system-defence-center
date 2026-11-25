@@ -20,13 +20,15 @@ def source_files(root):
                 raise RuntimeError('SOURCE_SYMLINK')
             if path.is_file() and path.suffix in ('.js', '.sql', '.json', '.md'):
                 yield path
-    # Route-contract tests read only these exact, non-secret documents.
-    for name in ('restart-openapi.yaml', 'restart-registration-openapi.yaml', 'provision-openapi.yaml', 'diagnostics-openapi.yaml', 'transfer-openapi.yaml', 'configuration-openapi.yaml'):
-        api = root / 'docs/api' / name
-        if api.is_symlink():
+    # Route-contract and release-gate tests read only these exact, non-secret documents.
+    exact = [root / '.gitignore']
+    exact += [root / 'docs/api' / name for name in ('restart-openapi.yaml', 'restart-registration-openapi.yaml', 'provision-openapi.yaml', 'diagnostics-openapi.yaml', 'transfer-openapi.yaml', 'configuration-openapi.yaml')]
+    exact += [root / 'docs/release' / name for name in ('production-gates.public.json', 'production-gates.md', 'implementation-matrix.json', 'mcs-autoupdate-v3-acceptance-ledger.json')]
+    for path in exact:
+        if path.is_symlink():
             raise RuntimeError('SOURCE_SYMLINK')
-        if api.is_file():
-            yield api
+        if path.is_file():
+            yield path
 
 CONTROL = """
 import fs from 'node:fs';

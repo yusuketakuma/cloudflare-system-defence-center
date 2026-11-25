@@ -2,6 +2,8 @@
 
 機械可読正本は [implementation-matrix.json](implementation-matrix.json)。全139要件（必須138・後続任意1）、v2.0の51試験・v2.1の18試験、24所見と全41章の参照を保持する。要約で原仕様の条件を任意化しない。
 
+**時点注意:** この台帳の個別statusは `recorded_at` 2026-10-24時点のsnapshotである。R5b・R6以降・v3自動更新・publisher/MCS clientの後続実装を反映しないため、現行の有効化判断は[本番gate](production-gates.md)と[production-gates.public.json](production-gates.public.json)を正本とする。以下の「未実装」表示を現行コードの断定へ直接使わない。
+
 最新の固定中央一括は[1030/1030成功](r5a-central-results.json)（R5a中央の専用試験2件＝release経路の415/EMPTY_BODYと同一epochのv3を追加、196path前後manifest一致・比較receipt保存）。その前の1028/1028成功（R5a中央の耐久state・読取り配布の14件を追加、196path前後hash一致。初回の全体実行は、固定された認証source（`src/security.js`）を変更したため1件失敗した。復元後に再実行し、失敗の証跡も保持）。その前の[1014/1014成功](r5a-contract-results.json)（R5a純契約/検証部品110件を追加、191path前後hash一致）。その前の[904/904成功](r4c-configuration-central-results.json)（R4c-2中央API/0017/Console・共通未解決枠、Consoleの公開policy分離、R4c-1転送のBroker署名を含む、失敗・skip・中断0、初回通過）、184path前後hash一致（tree `013ff2f9…`）。VERIFY3の894/184path（tree `645a5daa…`）は当時の固定sourceの成功として履歴に保持する。旧[793件・169path](r4c-configuration-contract-results.json)、R4c-1中央の[763件・161path](r4c-central-results.json)、初回provision・追加承認ERRの[660件](provision-results.json)、[全体レビュー559件](full-review-20261024.json)は履歴として保持する。R4c-2は純契約・専用署名部品に加え、中央API/0017/Console・共通未解決枠を独立review・VERIFY3で合成受入。製品設定owner・適用/復帰・真正pin/登録・実D1は未接続。実機受入・本番適用・顧客有効化・全仕様完了はfalse。R0/R1の開発継続受入と未測定項目は維持する。
 
 中央API・共通契約・vectorはCSDC/Codexが所有。製品Connector・storage・CLI・tests・serviceは同じHerdrのMCS/Codexが `~/.mcs-wt/v1.1.0` で引継ぎ受領済み。独立clone `hermes-mcs-sdc` は416件候補として凍結し、CSDC側から並行編集しない。

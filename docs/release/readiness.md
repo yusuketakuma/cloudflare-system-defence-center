@@ -1,6 +1,6 @@
 # MVP リリース準備状況
 
-更新: 2026-10-24。**本番適用は全該当阻害解消を条件に承認済み。現在は未準備・未適用。R0 enforce OFF。**
+更新: 2026-11-25。**本番適用は全該当阻害解消を条件に承認済み。現在は未準備・未適用。R0 enforce OFF。** 個別の過去証拠は記載日のsnapshotであり、現行の有効化判断は[production-gates.public.json](production-gates.public.json)を正本とする。
 
 条件付き適用の基本方針は[ADR-0010](../decisions/0010-conditional-production-acceptance.md)。初回対象は現在の自社Cloudflareアカウントと自社Mac1台。後続のユーザー指示で既存のworkers.dev検証環境を本番先に確定した。月額追加費用上限は未指定で、新しい有料資源・プラン変更は行わない。[本番阻害台帳](production-gates.md)を現在の有効化判断の正本とし、下の各段階の過去証拠はその候補・範囲に限定して再利用する。
 
@@ -27,7 +27,7 @@
 | R4c-1 | 型付き資料転送の中央ローカル実装（[ADR-0013](../decisions/0013-r4c-local-integration.md)） | [部品結果](r4c-storage-results.json)・[中央結果](r4c-central-results.json)、763/763合成 | 中央のみ。MCS provider/保存先・実R2・実鍵/pin配布は未接続 | 未受入 | `SUPPORT_TRANSFER_ENABLED=false`。[運用手順](../runbooks/r4c-transfer.md)の前提と手動対応を満たすまでOFF |
 | R4c-2 | 設定差分（[ADR-0014](../decisions/0014-r4c-configuration-local-integration.md)）。中央API・0017・Console・共通未解決枠まで | [中央結果](r4c-configuration-central-results.json)、904/904合成（[契約結果](r4c-configuration-contract-results.json)は履歴） | 中央のみ。製品ownerの適用/復帰・登録・真正pin配布・実D1 0004〜0017は未接続 | 未受入 | `SUPPORT_CONFIG_ENABLED=false`。PROD-15、[運用手順](../runbooks/r4c-configuration.md) |
 | R5a | 署名付きリリースの純契約と検証部品（[設計](../design/r5-release-updates.md)、[構成](../design/r5a-contract-layout.md)） | [結果](r5a-contract-results.json)、1014/1014合成。中央の耐久state・読取り配布は[結果](r5a-central-results.json)、1028/1028合成で受入・専用試験追加後の最新1030/1030（[中央構成](../design/r5a-central-layout.md)、既定OFF） | 製品の取得/検証・bundle検査と既存owner、真正root配布、実D1適用は未接続 | 未受入 | 更新機能OFF。実鍵・配布・実機の受入まで有効化しない |
-| R5b〜R8 | 全仕様の実装対象。範囲を実装台帳で追跡 | 未実装または部品のみ | 範囲ごとに追跡 | 未受入 | 機能ごとのgateを満たすまでOFF |
+| R5b〜R8 | 全仕様の実装対象。R5b/v3自動更新は中央・製品の多部品が実装済み、R6は中央実装済み、R7/R8は未実装 | v3自動更新・R6は合成部品中心。R7/R8は未実装 | 範囲ごとに追跡。古い台帳だけで現行を判断しない | 未受入 | 機能ごとのgateを満たすまでOFF。v3はW14起動接続・実wire・runtime proof・実機gateが残る |
 
 2026-10-23の半日時点では、13時間50分・168標本の通信継続に異常を観測していない。現在版のConnectorは独立した開発cloneで関連90件成功（Python 3.14.9）。[中間判定と実測値](r1-pr06-midpoint.md)は当時の記録として保持し、後続の開発判断はADR-0003を適用する。
 
