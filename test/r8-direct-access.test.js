@@ -9,7 +9,7 @@ function db(){
  const d=fleetDatabase();
  d.sqlite.exec(`INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self','${ids.device}','self','synthetic','mac','active',1);
  INSERT INTO support_cases(tenant_id,case_id,installation_id,environment,device_id,product,purpose_code,state,case_epoch,policy_epoch,device_epoch,realm_epoch,created_by,creator_issuer,creator_subject,created_at,expires_at,content_expires_at)
- VALUES('self','${ids.case}','self','synthetic','${ids.device}','hermes-mcs','PROCESS_STALL','open',1,1,1,'r','${'a'.repeat(64)}','https://synthetic.cloudflareaccess.com','synthetic-owner',${NOW},${NOW+1800000},${NOW+604800000})`);
+ VALUES('self','${ids.case}','self','synthetic','${ids.device}','hermes-mcs','PROCESS_STALL','open',1,1,1,'r','${'a'.repeat(64)}','https://synthetic.cloudflareaccess.com','synthetic-owner',${NOW},${NOW+7200000},${NOW+10800000})`);
  return d;
 }
 const body=(over={})=>({session_id:ids.session,case_id:ids.case,device_id:ids.device,kind:'ssh',connection_method:'cloudflared_tunnel',operator_ref:'operator',ticket_id:'T-1',purpose:'synthetic support',customer_consent_id:ids.consent,mfa_receipt_id:ids.mfa,starts_at:NOW,expires_at:NOW+1800000,non_admin_account:true,patient_data_read:false,lan_routing:false,allow_root:false,port_forwarding:'disabled',agent_forwarding:false,file_transfer:false,recording_enabled:false,clipboard_enabled:false,screen_view_scope:null,screen_retention:null,...over});

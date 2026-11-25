@@ -37,9 +37,10 @@ function validateCommon(body) {
 export async function requestDirectSession(db, tenant, body, now = Date.now()) {
   validateCommon(body);
   if (body.starts_at > now + MAX_SESSION_MS || body.expires_at <= now) throw new HttpError(400, 'INVALID_DIRECT_WINDOW');
-  const supportCase = await one(db, `SELECT state FROM support_cases WHERE tenant_id=? AND case_id=? AND device_id=?
+  const supportCase = await one(db, `SELECT state,expires_at FROM support_cases WHERE tenant_id=? AND case_id=? AND device_id=?
     AND state='open' AND expires_at>?`, tenant, body.case_id, body.device_id, now);
   if (!supportCase) throw new HttpError(403, 'DIRECT_CASE_DENIED');
+  if (body.expires_at > supportCase.expires_at) throw new HttpError(409, 'DIRECT_CASE_WINDOW_DENIED');
   const result = await run(db, `INSERT OR IGNORE INTO support_direct_sessions
     (tenant_id,session_id,case_id,device_id,kind,connection_method,operator_ref,ticket_id,purpose,customer_consent_id,mfa_receipt_id,
      state,starts_at,expires_at,non_admin_account,patient_data_read,lan_routing,allow_root,port_forwarding,agent_forwarding,file_transfer,
@@ -64,10 +65,13 @@ export async function extendDirectSession(db, tenant, body, now = Date.now()) {
   exactFields(body, ['extension_id','session_id','approval_id','mfa_receipt_id','new_expires_at']);
   if (!uuid(body.extension_id) || !uuid(body.session_id) || !uuid(body.approval_id) || !uuid(body.mfa_receipt_id) ||
       !Number.isSafeInteger(body.new_expires_at) || body.new_expires_at <= now) throw new HttpError(400, 'INVALID_DIRECT_EXTENSION');
-  const session = await one(db, 'SELECT state,expires_at FROM support_direct_sessions WHERE tenant_id=? AND session_id=?', tenant, body.session_id);
+  const session = await one(db, `SELECT s.state,s.expires_at,c.expires_at AS case_expires_at FROM support_direct_sessions s
+    JOIN support_cases c ON c.tenant_id=s.tenant_id AND c.case_id=s.case_id
+    WHERE s.tenant_id=? AND s.session_id=?`, tenant, body.session_id);
   if (!session || !['requested','active'].includes(session.state) || session.expires_at <= now ||
-      body.new_expires_at <= session.expires_at || body.new_expires_at > session.expires_at + MAX_SESSION_MS) throw new HttpError(409, 'DIRECT_EXTENSION_DENIED');
-  await db.batch([
+      body.new_expires_at <= session.expires_at || body.new_expires_at > session.expires_at + MAX_SESSION_MS ||
+      body.new_expires_at > session.case_expires_at) throw new HttpError(409, 'DIRECT_EXTENSION_DENIED');
+  const results = await db.batch([
     db.prepare(`INSERT INTO support_direct_extensions(tenant_id,extension_id,session_id,approval_id,mfa_receipt_id,previous_expires_at,new_expires_at,created_at)
       VALUES (?,?,?,?,?,?,?,?)`).bind(tenant, body.extension_id, body.session_id, body.approval_id, body.mfa_receipt_id, session.expires_at, body.new_expires_at, now),
     db.prepare(`UPDATE support_direct_sessions SET expires_at=?,extension_count=extension_count+1,updated_at=?
@@ -76,6 +80,7 @@ export async function extendDirectSession(db, tenant, body, now = Date.now()) {
     db.prepare(`INSERT INTO support_direct_events(tenant_id,event_id,session_id,action,result,created_at)
       VALUES (?,?,?,'extend','accepted',?)`).bind(tenant, crypto.randomUUID(), body.session_id, now),
   ]);
+  if (!changed(results[1])) throw new HttpError(409, 'DIRECT_EXTENSION_DENIED');
   return true;
 }
 
@@ -95,18 +100,18 @@ export async function completeDirectSession(db, tenant, sessionId, proof, now = 
 }
 
 export async function maintainDirectSessions(db, tenant, now = Date.now()) {
-  const expired = await rows(db, `SELECT session_id,state FROM support_direct_sessions WHERE tenant_id=?
+  const expired = await rows(db, `SELECT session_id,state,expires_at FROM support_direct_sessions WHERE tenant_id=?
     AND state IN ('requested','active') AND expires_at<=? LIMIT 100`, tenant, now);
   const actions = [];
   for (const session of expired) {
     const next = session.state === 'active' ? 'ending' : 'expired';
-    const result = await run(db, `UPDATE support_direct_sessions SET state=?,updated_at=? WHERE tenant_id=? AND session_id=? AND state=?`,
-      next, now, tenant, session.session_id, session.state);
-    if (changed(result)) {
-      actions.push({ session_id: session.session_id, action: next === 'ending' ? 'terminate_required' : 'expired_unstarted' });
-      await run(db, `INSERT INTO support_direct_events(tenant_id,event_id,session_id,action,result,created_at)
-        VALUES (?,?,?,'watchdog',?,?)`, tenant, crypto.randomUUID(), session.session_id, next, now);
-    }
+    const results = await db.batch([
+      db.prepare(`UPDATE support_direct_sessions SET state=?,updated_at=? WHERE tenant_id=? AND session_id=? AND state=? AND expires_at=?`)
+        .bind(next, now, tenant, session.session_id, session.state, session.expires_at),
+      db.prepare(`INSERT INTO support_direct_events(tenant_id,event_id,session_id,action,result,created_at)
+        VALUES (?,?,?,'watchdog',?,?)`).bind(tenant, crypto.randomUUID(), session.session_id, next, now),
+    ]);
+    if (changed(results[0])) actions.push({ session_id: session.session_id, action: next === 'ending' ? 'terminate_required' : 'expired_unstarted' });
   }
   return actions;
 }
