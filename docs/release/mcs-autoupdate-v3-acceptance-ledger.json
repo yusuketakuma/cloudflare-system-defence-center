@@ -8,6 +8,7 @@
   "tests": 150
  },
  "authoritative_note": "statusは実装・試験・固定SHAの実測のみを記録する。synthetic_coveredは完全合成試験の成功を意味し、macos_native_required=trueの16件・G09実機・実D1/R2/Cloudflare受入を代替しない。product_tests_executedはsource documentの値を転記し、本ledgerの合格判定には使わない。",
+ "current_use_note": "recorded_at=2026-11-11のsnapshot。同日以降のpublication finalize/register/GitHub verify、publisher workflow、MCS client owner/deps/consent/status実装を反映しないため、現行完了率やrelease判定にはdocs/release/production-gates.public.jsonを使う。",
  "repositories": {
   "csdc": {
    "worktree": "/Users/yusuke/workspace/csdc-autoupdate-v3",

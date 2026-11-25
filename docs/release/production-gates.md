@@ -1,10 +1,10 @@
 # 本番適用前の阻害台帳
 
-2026-10-24。**本番適用は条件付き承認済み。該当する必須条件が未完のため、現在は配備・有効化しない。**
+更新: 2026-11-25。**本番適用は条件付き承認済みだが、該当する必須条件が未完のため、現在は配備・有効化しない。**
 
 初回対象は現在の自社Cloudflareアカウントと自社Mac 1台。ユーザーは現在の検証環境を本番に使用すると明示した。既存の `sdc-console.phcs.workers.dev` と `sdc-fleet-ingest.phcs.workers.dev` を再利用し、独自ドメイン選定は今回の前提としない。月額追加費用上限は未指定のため、新しい有料資源・プラン変更は行わない。同じ範囲の配備承認を再度求めず、不足する具体的な設定・実施窓だけを確定する。
 
-機械可読正本は [production-gates.json](production-gates.json)。[実装台帳](implementation-matrix.json)の139要件・69試験シナリオ・24所見・41章を保持する。未実装、実機未検証、ユーザー判断待ちを区別し、未完事項を新たに発見したバグとは呼ばない。
+機械可読正本は [production-gates.public.json](production-gates.public.json)。`production-gates.json` は実環境識別子を含め得るローカル観測ファイルとして `.gitignore` されており、公開正本へ機密・復元点・未承認の個別識別子を入れない。[実装台帳](implementation-matrix.json)は2026-10-24時点の139要件・69試験シナリオ・24所見・41章のsnapshotであり、後続のR5b/v3自動更新・publisher・MCS client実装を反映しない。現行の有効化判断はこのファイルとJSONを使い、古い台帳の「未実装」表示だけで現行コードを判断しない。未実装、実機未検証、ユーザー判断待ちを区別し、未完事項を新たに発見したバグとは呼ばない。
 
 | ID | 項目 | 状態 | 担当 |
 | --- | --- | --- | --- |
@@ -21,6 +21,16 @@
 | PROD-11 | 障害・失効・rotation・撤去の実機確認 | pending | CSDC/MCS/user |
 | PROD-12 | backup・復旧・rollback | pending | CSDC/MCS/user |
 | PROD-13 | 公開前の最終差分と受入票 | pending | CSDC/independent reviewer |
+| PROD-14 | R4c-1 型付き資料転送の有効化条件 | blocked | CSDC/MCS/user |
+| PROD-15 | R4c-2 設定差分の有効化条件 | blocked | CSDC/MCS/user |
+
+## 2026-11-25 の現行整理
+
+現行CSDC main `bbdafa1` と参照用hermes-mcs main `7398e4454`を基準に再確認した。監査修正・notification adapter・audit integrity・remediation proposal・support evidence pack・integrity sweep・diagnostics beacon・customer dashboard再構築は入っているが、これらは実環境有効化の証拠ではない。全実行系flagは既定OFFであり、真正な秘密・pin・R2/object store・GitHub verification・実D1・実機受入がなければfail-closedになる。
+
+v3自動更新は、中央のdevice/publisher/admin route、artifact chunk store、publication finalize/register、GitHub再照合、rollout/policyの骨格と、MCS側のowner/deps/consent/status/publisher部品まで実装が進んでいる。一方で、MCS側のW14 owner tick起動接続、consent wire factory、RuntimeControllerによる完了後観測、standalone drain、trusted recovery driver、deployment launcher/pycache配線、`contract_digests`の仕様確定が残る。したがって「部品実装済み」と「端末で自動更新がend-to-end実行できる」は別状態である。
+
+初回releaseの判定は次の範囲で分ける。R1自社監視betaは最も近いが運用gateが残る。顧客監視MVPはcustomer dashboard等があっても、CUSTOMER_ENABLED=false・実配送・同意・実DB/Keychain/backup/費用/MFAの受入がない。遠隔支援と自動更新は製品wire/実機経路が未完。R7 WAFとR8 SSH/画面共有は実装が確認できないため、初回releaseの機能として案内してはいけない。
 
 ## 現在再利用できる証拠
 
