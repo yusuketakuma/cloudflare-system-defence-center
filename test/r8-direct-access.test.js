@@ -30,3 +30,18 @@ test('R8 extension requires fresh approval and watchdog never extends active acc
  await assert.rejects(completeDirectSession(d,'self',ids.session,{sessions_terminated:[],child_processes_terminated:0,authorized_keys_removed:true,tunnel_token_revoked:true,existing_services_untouched:true,residuals:['key']},NOW+3600001),/DIRECT_TEARDOWN_INCOMPLETE/);
  assert.equal(await completeDirectSession(d,'self',ids.session,{sessions_terminated:['s1'],child_processes_terminated:0,authorized_keys_removed:true,tunnel_token_revoked:true,existing_services_untouched:true,residuals:[]},NOW+3600001),true);d.close();
 });
+
+test('R8 case expiry boundary admits exact expiry and denies one millisecond beyond',async()=>{
+ const d=db();
+ d.sqlite.exec(`UPDATE support_cases SET expires_at=${NOW+900000} WHERE case_id='${ids.case}'`);
+ assert.equal((await requestDirectSession(d,'self',body({expires_at:NOW+900000}),NOW)).status,'requested');
+ await assert.rejects(requestDirectSession(d,'self',body({session_id:u(8),expires_at:NOW+900001}),NOW),/DIRECT_CASE_WINDOW_DENIED/);
+ d.close();
+ const e=db();
+ await requestDirectSession(e,'self',body(),NOW);
+ await activateDirectSession(e,'self',ids.session,NOW);
+ for (const [ext,appr,target] of [[ids.ext,ids.approval,NOW+3600000],[u(10),u(11),NOW+5400000],[u(12),u(13),NOW+7200000]])
+  assert.equal(await extendDirectSession(e,'self',{extension_id:ext,session_id:ids.session,approval_id:appr,mfa_receipt_id:u(9),new_expires_at:target},NOW),true);
+ await assert.rejects(extendDirectSession(e,'self',{extension_id:u(14),session_id:ids.session,approval_id:u(15),mfa_receipt_id:u(16),new_expires_at:NOW+7200001},NOW),/DIRECT_EXTENSION_DENIED/);
+ e.close();
+});
