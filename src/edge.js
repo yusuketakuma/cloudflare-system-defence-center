@@ -156,10 +156,13 @@ export async function planLease(db, input, now = Date.now()) {
     state='planned',expires_at=?,action_expires_at=?,owner_comment=NULL,claim_token=NULL,
     owned_observed=0,add_terminal=0,remove_requested=0,last_code=NULL,updated_at=?
     WHERE lease_id=? AND state IN ('canceled','expired','confirmed_absent','manual_conflict')
+    AND NOT EXISTS(SELECT 1 FROM mutation_receipts r WHERE r.lease_id=?
+      AND r.state IN ('dispatching','submitted','outcome_unknown'))
     AND (SELECT COUNT(*) FROM leases l WHERE l.account_id=?
       AND l.state NOT IN ('canceled','expired','confirmed_absent')) < ?`,
   perm.source, perm.account_id, perm.list_id, perm.epoch,
-  input.expiresAt, input.actionExpiresAt, now, terminal.lease_id, perm.account_id, perm.max_active).run();
+  input.expiresAt, input.actionExpiresAt, now, terminal.lease_id, terminal.lease_id,
+  perm.account_id, perm.max_active).run();
   return changed(replan) ? terminal.lease_id : null;
 }
 
@@ -292,8 +295,11 @@ async function markConflict(db, leaseId, now, code = 'OWNERSHIP_CONFLICT') {
 
 export async function reconcileLease(db, leaseId, provider, clock = Date.now) {
   let lease = await statement(db, 'SELECT * FROM leases WHERE lease_id=?', leaseId).first();
-  if (!lease || TERMINAL.includes(lease.state) || lease.state === 'planned') return;
+  if (!lease) return;
+  // 終端leaseのreceiptも回収する。放置するとreplanのin-flight条件を永久に阻害し、
+  // 旧世代の遅延結果が新世代へ混線する。
   await pollReceipts(db, lease, provider, clock());
+  if (TERMINAL.includes(lease.state) || lease.state === 'planned') return;
   lease = await statement(db, 'SELECT * FROM leases WHERE lease_id=?', leaseId).first();
   if (!lease || TERMINAL.includes(lease.state)) return;
   const permission = lease.asset_id === 'legacy'
@@ -372,6 +378,8 @@ export async function reconcileLease(db, leaseId, provider, clock = Date.now) {
 export async function releaseSweep(db, provider, clock = Date.now) {
   const leases = await all(db.prepare(`SELECT * FROM leases
     WHERE state NOT IN ('canceled','expired','confirmed_absent','manual_conflict')
+    OR EXISTS(SELECT 1 FROM mutation_receipts r WHERE r.lease_id=leases.lease_id
+      AND r.state IN ('dispatching','submitted','outcome_unknown'))
     ORDER BY remove_requested DESC, expires_at LIMIT 100`));
   const errors = [];
   for (const lease of leases) {

@@ -252,3 +252,20 @@ test('R7 shared host cannot occupy the single pilot slot', async () => {
   assert.equal(await enableWafPilot(db, 'asset_shared_slot_a', NOW), false);
   db.close();
 });
+
+test('R7 replan waits for in-flight receipts of the old generation', async () => {
+  const db = database();
+  await pilotAsset(db, 'inflight');
+  const provider = new Provider();
+  provider.delayAdd = true;
+  const first = await planLease(db, scopedPlan('inflight'), NOW);
+  assert.equal(await dispatchLease(db, first, provider, ENV, () => NOW), 'SUBMITTED');
+  db.sqlite.exec(`UPDATE leases SET state='confirmed_absent' WHERE lease_id='${first}'`);
+  assert.equal(await planLease(db, scopedPlan('inflight'), NOW + 1), null);
+  provider.settleAdd();
+  await reconcileLease(db, first, provider, () => NOW + 2);
+  const receipt = db.sqlite.prepare(`SELECT state FROM mutation_receipts WHERE lease_id=?`).get(first);
+  assert.equal(receipt.state, 'completed');
+  assert.equal(await planLease(db, scopedPlan('inflight'), NOW + 3), first);
+  db.close();
+});
