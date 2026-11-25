@@ -8,6 +8,8 @@
 
 ## 進行中
 
+2026-11-25のR7中央縦切り: migration 0006でtenant/asset/environment/list/IP scope、asset registry、browser-only ingest、pilot gate、shared-host停止、誤検知停止/再開条件、反映別statusを合成実装した。`test/r7-waf.test.js` 18件と全Node suiteを確認。実asset登録・実route分類・実Cloudflare/edge・独立scheduler・顧客reviewは未受入のまま[実装台帳](docs/release/implementation-matrix.md)と[結果](docs/release/r7-waf-synthetic-results.json)で追跡する。
+
 2026-10-24の新指示：**全該当阻害を解消してから現在の自社Cloudflare＋自社Mac1台へ本番適用**。条件付き配備承認は受領済み。ドメイン/月額追加費用上限はユーザーが後決めとし、依存しない実装・検証を継続する。[ADR-0010](docs/decisions/0010-conditional-production-acceptance.md)、[本番阻害台帳](docs/release/production-gates.md)を正本にし、未測定や検証時の逸脱を本番合格へ置き換えない。
 
 現在は**R4b中央API・DB・個別変更同意・現在許可CASを接続し、523件の合成成功**を[固定結果](docs/release/r4b-central-results.json)に記録した。R4a製品runner/watchはMCS所有者の固定候補43f624b1で1333件成功との報告を受領済み。次は分離MCSのR4b既存Runtime接続。実HTTP相互接続・実機受入・配備・顧客有効化は未完了。R3の旧結果は履歴として保持する。中央234件・Connector416件が成功（失敗/skip各0）、最終sourceの53path/25path hash一致を[最終結果](docs/release/r3-results.json)に記録した。R3のソフトウェア完了と実運用の受入は別であり、実環境受入・顧客有効化はfalse。

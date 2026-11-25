@@ -6,12 +6,20 @@ export async function evaluateEvent(db, source, eventId, now = Date.now()) {
   // (up to one cron period later) evaluation time, and stale events are given
   // a full lease length of queue slack before being skipped.
   if (!event || event.kind !== 'auth_failure' || event.received_at < now - 600000) return null;
-  const counts = await db.prepare(`SELECT COUNT(*) AS failures,COUNT(DISTINCT subject_hash) AS subjects
-    FROM events WHERE source=? AND ip=? AND kind='auth_failure' AND received_at>=? AND received_at<=?`)
-    .bind(source, event.ip, event.received_at - 300000, event.received_at).first();
+  const counts = event.asset_id
+    ? await db.prepare(`SELECT COUNT(*) AS failures,COUNT(DISTINCT subject_hash) AS subjects
+      FROM events WHERE source=? AND ip=? AND kind='auth_failure' AND received_at>=? AND received_at<=?
+      AND tenant_id=? AND asset_id=? AND environment=? AND route_class=?`)
+      .bind(source, event.ip, event.received_at - 300000, event.received_at, event.tenant_id, event.asset_id, event.environment, event.route_class).first()
+    : await db.prepare(`SELECT COUNT(*) AS failures,COUNT(DISTINCT subject_hash) AS subjects
+      FROM events WHERE source=? AND ip=? AND kind='auth_failure' AND received_at>=? AND received_at<=? AND asset_id IS NULL`)
+      .bind(source, event.ip, event.received_at - 300000, event.received_at).first();
   if (counts.failures < 100 || counts.subjects < 20) return null;
   // action_expires_at must exceed the cron period or a queued lease can never be dispatched.
-  return planLease(db, { source, ip: event.ip, expiresAt: now + 600000, actionExpiresAt: now + 600000 }, now);
+  const scope = event.asset_id ? {
+    tenantId: event.tenant_id, assetId: event.asset_id, environment: event.environment, routeClass: event.route_class,
+  } : {};
+  return planLease(db, { source, ip: event.ip, expiresAt: now + 600000, actionExpiresAt: now + 600000, ...scope }, now);
 }
 
 export async function requeuePending(db, queue) {

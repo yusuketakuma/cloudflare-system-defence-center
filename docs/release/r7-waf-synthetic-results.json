@@ -1,0 +1,51 @@
+{
+  "schema_version": "r7-waf-synthetic-results/v1",
+  "recorded_at": "2026-11-25",
+  "scope": "R7 central asset-scoped lease lifecycle; synthetic D1/provider only",
+  "result": "passed",
+  "tests": {
+    "r7_waf": {
+      "passed": 18,
+      "failed": 0,
+      "file": "test/r7-waf.test.js"
+    },
+    "full_node_suite": {
+      "passed": 1281,
+      "failed": 0,
+      "command": "npm test"
+    },
+    "syntax": {
+      "command": "npm run check",
+      "result": "passed"
+    },
+    "sandbox": {
+      "command": "python3 test/run_sandbox.py",
+      "result": "not_run",
+      "reason": "docker command is unavailable in the execution environment"
+    }
+  },
+  "covered": [
+    "tenant/asset/environment/list/IP scoped lease uniqueness",
+    "browser-only scoped admission and API/webhook rejection",
+    "cross-tenant shared-host automatic restriction disablement",
+    "seven-day plus one-hundred-normal-login pilot gate",
+    "pilot caps of five concurrent nonterminal leases and five daily additions by default",
+    "false-positive stop revoking an owned restriction through the existing receipt lifecycle",
+    "API accepted/list observed/edge behavior verified status separation",
+    "false-positive re-enable blocked until business confirmation and recorded conditions",
+    "same-scope-only failure aggregation",
+    "shared host discovered after planning denies dispatch",
+    "one-at-a-time pilot enablement",
+    "replanned lease admits a new ADD generation",
+    "shared host cannot occupy the pilot slot",
+    "replan waits for in-flight receipts of the old generation",
+    "releaseSweep collects receipts of terminal leases"
+  ],
+  "not_covered": [
+    "real Cloudflare API/list/edge behavior",
+    "real customer assets, operators, shared-host inventory, and route classification",
+    "independent production scheduler/cron deployment",
+    "manual residual-removal notification and business-operation confirmation",
+    "real-device or production false-positive re-enable approval"
+  ]
+}
