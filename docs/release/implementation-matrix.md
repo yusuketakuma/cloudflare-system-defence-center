@@ -26,8 +26,8 @@
 | R5b | R5a | 未実装 | 既存updateowner承認適用/実行版canary復旧 |
 | R6 | R3 | 中央＋Console60合成／製品・実環境未接続 | 現配置1認証境界/製品outbox/登録資格/実受入 |
 | R7 | R0, R6 | 中央asset scope・pilot gate・解除連携を合成実装 | 実asset登録・route分類・Cloudflare/edge・独立scheduler・運用reviewは未受入 |
-| R8a | R4a, R4b | 未実装 | 30分端末deadline/所有session終了/SSH実機 |
-| R8b | R8a | 未実装 | Mac権限情報取扱い別受入/録画clipboard転送OFF |
+| R8a | R4a, R4b | 中央session境界の合成実装 | 端末agent・30分watchdog実機・SSH実接続は未受入 |
+| R8b | R8a | 中央別契約の合成実装 | Mac権限・VNC互換・情報取扱い実機は未受入 |
 
 R3の `implementation_complete` は既存ソフトウェア機能の完了を示す。`operational_criteria_complete`・`real_environment_accepted`・`customer_enabled` はfalse。実D1 migration 0004〜0007、実Keychain、通知delivery、顧客同意・有効化、独立backupのRPO/RTO、費用・platform log・MFAは未受入。診断7日保持はR4a中央で実装・合成確認済。artifact/R2の中央transfer経路はR4c-1で763合成に固定した。製品経路・実R2保持/削除/復元は別に受け入れる。
 
@@ -137,11 +137,11 @@ R3の `implementation_complete` は既存ソフトウェア機能の完了を示
 | WAF-ROUTES | R7 | browserだけの制限 | 中央合成実装／実route分類未受入 |
 | WAF-PILOT | R7 | pilotと実観測 | 中央合成実装／実7日観測・review未受入 |
 | WAF-RELEASE | R7 | 実解除と反映別表示 | 中央合成実装／実解除・edge検証未受入 |
-| SSH-AUTH | R8a | MFA承認と非管理者 | 未実装 |
-| SSH-CONNECT | R8a | 接続方式の別条件 | 未実装 |
-| SSH-EXPIRY | R8a | 30分と端末watchdog | 未実装 |
-| SSH-TEARDOWN | R8a | 終了後残留確認 | 未実装 |
-| SCREEN-ACCEPT | R8b | 画面共有別契約 | 未実装 |
+| SSH-AUTH | R8a | MFA承認と非管理者 | 中央合成実装／実MFA・実機未受入 |
+| SSH-CONNECT | R8a | 接続方式の別条件 | 中央合成実装／Tunnel/Access実接続未受入 |
+| SSH-EXPIRY | R8a | 30分と端末watchdog | 中央合成実装／端末watchdog未接続 |
+| SSH-TEARDOWN | R8a | 終了後残留確認 | 中央合成実装／実機残留確認未受入 |
+| SCREEN-ACCEPT | R8b | 画面共有別契約 | 中央合成実装／Mac権限・実機未受入 |
 | PRODUCT-REGISTRY | ALL | 製品別接続台帳 | 一部実装／未受入あり |
 | PRODUCT-PRIVACY | ALL | 製品data境界 | 一部実装／未受入あり |
 | OPS-FAILURE | ALL | 障害時安全優先 | 一部実装／未受入あり |
