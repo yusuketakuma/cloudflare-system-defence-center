@@ -5,12 +5,12 @@
   "result": "passed",
   "tests": {
     "r7_waf": {
-      "passed": 14,
+      "passed": 16,
       "failed": 0,
       "file": "test/r7-waf.test.js"
     },
     "full_node_suite": {
-      "passed": 1277,
+      "passed": 1279,
       "failed": 0,
       "command": "npm test"
     },
@@ -35,7 +35,9 @@
     "false-positive re-enable blocked until business confirmation and recorded conditions",
     "same-scope-only failure aggregation",
     "shared host discovered after planning denies dispatch",
-    "one-at-a-time pilot enablement"
+    "one-at-a-time pilot enablement",
+    "replanned lease admits a new ADD generation",
+    "shared host cannot occupy the pilot slot"
   ],
   "not_covered": [
     "real Cloudflare API/list/edge behavior",

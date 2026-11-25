@@ -47,7 +47,6 @@ CREATE TABLE mutation_receipts (
 );
 INSERT INTO mutation_receipts SELECT * FROM mutation_receipts_preservation;
 DROP TABLE mutation_receipts_preservation;
-CREATE UNIQUE INDEX one_add_intent ON mutation_receipts(lease_id) WHERE kind = 'ADD';
 CREATE INDEX mutation_poll ON mutation_receipts(lease_id, kind, state);
 
 ALTER TABLE events ADD COLUMN tenant_id TEXT;

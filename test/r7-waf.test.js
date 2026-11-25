@@ -228,3 +228,27 @@ test('R7 only one asset can enter pilot at a time', async () => {
   assert.equal(await enableWafPilot(db, 'asset_pilot_two', NOW), false);
   db.close();
 });
+
+test('R7 replanned lease can admit a new ADD generation', async () => {
+  const db = database();
+  await pilotAsset(db, 'replan_add');
+  const provider = new Provider();
+  const first = await planLease(db, scopedPlan('replan_add'), NOW);
+  assert.equal(await dispatchLease(db, first, provider, ENV, () => NOW), 'SUBMITTED');
+  await reconcileLease(db, first, provider, () => NOW + 1);
+  db.sqlite.exec(`UPDATE leases SET state='confirmed_absent' WHERE lease_id='${first}'`);
+  provider.items = [];
+  const second = await planLease(db, scopedPlan('replan_add'), NOW + 2);
+  assert.equal(second, first);
+  assert.equal(await dispatchLease(db, second, provider, ENV, () => NOW + 3), 'SUBMITTED');
+  db.close();
+});
+
+test('R7 shared host cannot occupy the single pilot slot', async () => {
+  const db = database();
+  assert.equal(await registerWafAsset(db, assetInput('shared_slot_a'), NOW - 8 * 86400000), true);
+  assert.equal(await registerWafAsset(db, { ...assetInput('shared_slot_b'), host: 'app-shared-slot-a.example.jp' }, NOW - 8 * 86400000), true);
+  db.sqlite.exec("UPDATE waf_assets SET normal_login_count=100 WHERE asset_id IN ('asset_shared_slot_a','asset_shared_slot_b')");
+  assert.equal(await enableWafPilot(db, 'asset_shared_slot_a', NOW), false);
+  db.close();
+});

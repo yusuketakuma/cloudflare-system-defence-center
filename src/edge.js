@@ -67,7 +67,8 @@ export async function recordWafNormalLogin(db, assetId, now = Date.now()) {
 export async function enableWafPilot(db, assetId, now = Date.now()) {
   const result = await statement(db, `UPDATE waf_assets SET mode='pilot',pilot_enabled_at=?,updated_at=?
     WHERE asset_id=? AND mode='observe' AND false_positive=0 AND normal_login_count>=100
-    AND observation_started_at<=? AND NOT EXISTS(SELECT 1 FROM waf_assets x WHERE x.mode='pilot' AND x.asset_id!=waf_assets.asset_id)`, now, now, fixedToken(assetId, 'ASSET_ID'), now - 7 * 86400000).run();
+    AND observation_started_at<=? AND NOT EXISTS(SELECT 1 FROM waf_assets x WHERE x.mode='pilot' AND x.asset_id!=waf_assets.asset_id)
+    AND NOT EXISTS(SELECT 1 FROM waf_assets shared WHERE shared.host=waf_assets.host AND shared.tenant_id!=waf_assets.tenant_id)`, now, now, fixedToken(assetId, 'ASSET_ID'), now - 7 * 86400000).run();
   return changed(result) === 1;
 }
 
