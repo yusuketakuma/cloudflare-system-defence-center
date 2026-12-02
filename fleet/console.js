@@ -6,7 +6,7 @@ import { accessIdentity, verifiedAccessIdentity, csrfToken, verifyCSRF } from '.
 import { CONSENT, CUSTOMER_CONSENT } from './ingest.js';
 import { inventoryView, setInventoryPolicy, INVENTORY_CONSENT } from './inventory.js';
 import { telemetryView, telemetryEnabled } from './telemetry.js';
-import { historyView, HISTORY_DAYS, ONLINE_MS } from './history.js';
+import { historyView, ongoingGap, HISTORY_DAYS, ONLINE_MS } from './history.js';
 import { normalizeAliases } from './intelligence.js';
 import { adminScopeGuard, fleetHealthGuard, lookupMembership } from './tenancy.js';
 import { requestTenantStop } from './retention.js';
@@ -507,7 +507,8 @@ function installationSummary(tenant,installation,views,{expires=null,truncated=f
 /**
  * 全顧客の稼働（ADR-0017）。fleet.health.read を現在持たなければ null を返し、呼び出し側は既定の読み方へ進む。
  * 読むのは稼働の判定に使う列だけで、端末ID・別名・構成・監査は読まない。guardは読取りSQLと閲覧監査のcommitの両方に入れる。
- * 閲覧は自社の監査へ毎回、各顧客の監査へは接続先ごとに、同じ担当者につき1時間に1行残す。
+ * 閲覧は自社の監査へ毎回、各顧客の監査へは読んだ接続先ごとに、同じ担当者につき1時間に1行残す。顧客側の行は読取りの結果から
+ * 作るので、上限で読まなかった接続先には残らず、読取りの後に契約が切れた顧客にも残る。
  */
 async function fleetHealth(env,identity,clock,now) {
   try {
@@ -526,22 +527,25 @@ async function fleetHealth(env,identity,clock,now) {
       WHERE i.tenant_id!='self' AND i.environment=? AND (${guard.sql}) ORDER BY i.tenant_id,i.installation_id LIMIT ?`).bind(now-86400000,env.ENVIRONMENT,...guard.args,FLEET_ROWS+1).all()).results;
     // 自分のgrantがある接続先だけ、詳細への移動先を付ける（移動先でも接続先ごとのguardを通る）。
     const own=new Set((await env.FLEET_DB.prepare(`SELECT DISTINCT g.tenant_id,g.installation_id ${READABLE}`).bind(...readableArgs(env,identity,now)).all()).results.map(g=>`${g.tenant_id}/${g.installation_id}`));
-    // 顧客側の記録は接続先ごと。resourceを接続先のpathにして、顧客の監査画面（接続先scope）に出るようにする。
-    const viewed="'/tenants/'||i.tenant_id||'/'||i.installation_id||'/health'";
-    await new FleetRepository(env.FLEET_DB,clock,{tenant:'self',globalLimits:true}).commit('self',crypto.randomUUID(),now,'read','1=1',[],[
-      [`INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,epoch,result,created_at)
-        SELECT i.tenant_id,lower(hex(randomblob(16))),'admin',?,'FLEET_HEALTH_VIEWED',${viewed},NULL,'read',$TIME FROM installations i JOIN tenant_contracts c ON c.tenant_id=i.tenant_id AND ${contract}
-        WHERE i.tenant_id!='self' AND i.environment=?
-        AND NOT EXISTS(SELECT 1 FROM audit_events a WHERE a.tenant_id=i.tenant_id AND a.created_at>$TIME-3600000 AND a.action='FLEET_HEALTH_VIEWED' AND a.actor_id=? AND a.resource_id=${viewed}) AND $COMMIT`,[identity.subject,env.ENVIRONMENT,identity.subject]],
-    ],{admin:{...identity,guard},audit:{action:'FLEET_HEALTH_VIEWED',resource:'/tenants'}});
-    const groups=new Map();
-    for(const r of found.slice(0,FLEET_ROWS)) {
-      const key=`${r.tenant_id}/${r.installation_id}`,group=groups.get(key)??{tenant:r.tenant_id,installation:r.installation_id,views:[],gaps:0};groups.set(key,group);
+    const groups=new Map(),keyOf=r=>`${r.tenant_id}/${r.installation_id}`,read=found.slice(0,FLEET_ROWS),truncated=found.length>FLEET_ROWS;
+    for(const r of read) {
+      const key=keyOf(r),group=groups.get(key)??{tenant:r.tenant_id,installation:r.installation_id,views:[],gaps:0};groups.set(key,group);
       if(r.state===null)continue;
-      group.gaps+=r.gaps;
+      // 途切れの回数は履歴の画面と同じ数え方: 直近24時間に終わった途切れと、進行中の途切れ。
+      group.gaps+=r.gaps+(ongoingGap(r,now)?1:0);
       group.views.push(deviceView({...r,snapshot:JSON.stringify({installed:{mcs_commit:r.installed_commit},runtime:{mcs_process:r.process??'unknown',loaded_commit:r.loaded_commit}})},now));
     }
-    return {expires:grant.expires,truncated:found.length>FLEET_ROWS,rows:[...groups.values()].map(g=>installationSummary(g.tenant,g.installation,g.views,{linked:own.has(`${g.tenant}/${g.installation}`),gaps:g.gaps}))};
+    // 顧客側の記録は接続先ごと。resourceを接続先のpathにして、顧客の監査画面（接続先scope）に出るようにする。
+    const viewed=JSON.stringify([...groups.values()].map(g=>[g.tenant,`/tenants/${g.tenant}/${g.installation}/health`]));
+    await new FleetRepository(env.FLEET_DB,clock,{tenant:'self',globalLimits:true}).commit('self',crypto.randomUUID(),now,'read','1=1',[],[
+      [`INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,epoch,result,created_at)
+        SELECT json_extract(j.value,'$[0]'),lower(hex(randomblob(16))),'admin',?,'FLEET_HEALTH_VIEWED',json_extract(j.value,'$[1]'),NULL,'read',$TIME FROM json_each(?) j
+        WHERE NOT EXISTS(SELECT 1 FROM audit_events a WHERE a.tenant_id=json_extract(j.value,'$[0]') AND a.created_at>$TIME-3600000 AND a.action='FLEET_HEALTH_VIEWED' AND a.actor_id=?
+          AND a.resource_id=json_extract(j.value,'$[1]')) AND $COMMIT`,[identity.subject,viewed,identity.subject]],
+    ],{admin:{...identity,guard},audit:{action:'FLEET_HEALTH_VIEWED',resource:'/tenants'}});
+    // 上限が接続先の途中に掛かったとき、その接続先は端末の一部しか読んでいない。
+    const partial=truncated&&keyOf(found[FLEET_ROWS])===keyOf(read.at(-1))?keyOf(found[FLEET_ROWS]):null;
+    return {expires:grant.expires,truncated,rows:[...groups].map(([key,g])=>installationSummary(g.tenant,g.installation,g.views,{linked:own.has(key),gaps:g.gaps,truncated:key===partial}))};
   } catch(error){if(error instanceof HttpError&&error.status===403)return null;throw error;}
 }
 // all: 集計に使う接続先、rows: この画面のマップと表に出す接続先。fleet は全顧客の稼働のときだけ渡す。

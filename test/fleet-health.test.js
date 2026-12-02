@@ -95,6 +95,24 @@ test('FLEET-HEALTH each view is audited in self, and once an hour per operator i
   assert.equal(x.audits('self'),3);assert.equal(x.audits('t-a'),2);assert.equal(x.audits('t-b'),2);
 });
 
+test('FLEET-HEALTH audits a customer whose contract ends between the read and the commit, because its health is shown',async t=>{
+  const x=await setup(t,{customers:[['t-a','ok'],['t-b','offline']]});
+  x.db.beforeBatch=()=>x.run("UPDATE tenant_contracts SET state='stopping' WHERE tenant_id='t-b'");
+  const shown=await x.html('/tenants');assert.ok(shown.includes('t-b / main'));assert.equal(x.audits('t-b'),1);assert.equal(x.audits('t-a'),1);
+  x.advance(HOUR+1000);const later=await x.html('/tenants');assert.ok(!later.includes('t-b / main'));assert.equal(x.audits('t-b'),1);assert.equal(x.audits('t-a'),2);
+});
+
+test('FLEET-HEALTH counts an ongoing gap once, the way the history page does',async t=>{
+  const x=await setup(t,{customers:[['t-a','ok'],['t-b','offline'],['t-c','ok']]}),count=(html,name)=>Number(html.match(new RegExp(`${name} / main</t[dh]>.*?<td[^>]*>(\\d+)</td></tr>`,'s'))[1]);
+  x.run('INSERT INTO contact_gaps VALUES(?,?,?,?,?)','t-b',x.devices['t-b'],crypto.randomUUID(),NOW-5*DAY,NOW-3*DAY);
+  x.run('INSERT INTO contact_gaps VALUES(?,?,?,?,?)','t-c',x.devices['t-c'],crypto.randomUUID(),NOW-2*HOUR,NOW-HOUR);
+  x.run("UPDATE devices SET last_contact_at=? WHERE tenant_id='t-c'",NOW-HOUR);
+  const html=await x.html('/tenants');
+  assert.equal(count(html,'t-a'),0,'in contact, no gap');assert.equal(count(html,'t-b'),1,'out of contact for three days: the ongoing gap, not the one that ended earlier');
+  assert.equal(count(html,'t-c'),2,'one gap ended an hour ago and another is ongoing since then');
+  x.run("UPDATE devices SET last_contact_at=? WHERE tenant_id='t-c'",NOW-60000);assert.equal(count(await x.html('/tenants'),'t-c'),1,'back in contact: only the stored gap');
+});
+
 test('FLEET-HEALTH links a customer only where the operator also holds its own fleet.read grant',async t=>{
   const x=await setup(t);
   x.run("INSERT INTO admin_memberships VALUES('t-a',?,?,'support_operator',1)",ISSUER,OWNER);x.run(GRANT,'t-a','read-grant',ISSUER,OWNER,'main','installation',null,'fleet.read',REALM,NOW-1,NOW+HOUR,NOW);
@@ -133,4 +151,12 @@ test('FLEET-HEALTH pages 500 installations at a time and keeps the totals over a
   assert.equal(rows(first),500);assert.equal(rows(second),2);assert.ok(first.includes('接続先（502件中 500件）'));assert.ok(first.includes('次の500件'));assert.ok(second.includes('前の500件'));
   assert.match(first,/<tr data-key="critical"><t[dh][^>]*>z-offline \/ main</);
   for(const html of [first,second])assert.ok(html.includes('全顧客の接続先'));
+});
+
+test('FLEET-HEALTH leaves no customer audit row for installations beyond the row limit',async t=>{
+  const x=await setup(t,{customers:Array.from({length:5001},(_,i)=>[`a${String(i).padStart(4,'0')}`,'none'])}),html=await x.html('/tenants');
+  assert.ok(html.includes('接続先（5000件中 500件・上限まで表示）'));
+  assert.equal(x.get("SELECT COUNT(*) n FROM audit_events WHERE tenant_id!='self' AND action='FLEET_HEALTH_VIEWED'").n,5000);
+  assert.equal(x.audits('a4999'),1);assert.equal(x.audits('a5000'),0,'not read, not shown, not recorded');
+  assert.ok(!(await x.html('/tenants/-/10')).includes('a5000 / main'));
 });
