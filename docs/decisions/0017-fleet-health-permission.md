@@ -18,14 +18,14 @@
 - **読めないもの**: 端末ID、別名、snapshotの他の項目、構成と脆弱性、監査、テレメトリ、診断、サポート案件、export。顧客の画面 `/tenants/{tenant}/{installation}/…` と全ての更新操作は、従来どおり接続先ごとのgrantが要る。`fleet.health.read` は `fleet.read` を含まない。
 - **読み方**: guardを含めた1回のSELECTで読み、閲覧監査のcommitで同じguardを再検査する。commitが通らなければ表示しない。
 - **監査**: 表示のたびに自社の監査へ `FLEET_HEALTH_VIEWED` を1行残す。一覧に出した各顧客の監査にも、接続先ごとに同じactionを残す（resourceは `/tenants/{tenant}/{installation}/health`。顧客の監査画面に出る）。同じ担当者・同じ接続先については1時間に1行までとする。顧客側の行は読取りの結果から作る。上限で読まなかった接続先には残さず、読取りの後に契約が切れた顧客にも残す。
-- **発行と失効**: 自動付与しない。自社Consoleの「全顧客の閲覧権限」（`/access`、`CUSTOMER_ENABLED` のときだけ）で、自社の `operator_owner` が自分自身に期限付きで発行し、失効する（[`fleet/health-grants.js`](../../fleet/health-grants.js)）。期間は8時間・24時間・7日・30日から選ぶ。発行は置き換えで、有効なgrantは1人1行になる。他の担当者への発行と、他の担当者のgrantの失効はできない。発行・失効はAccess・CSRF・`operator_owner` のguardを受付のcommitで確かめ、自社の監査へ `FLEET_HEALTH_GRANTED` / `FLEET_HEALTH_GRANT_REVOKED` を残す。realmが初期化済みで隔離中でなく、policy epochの基準になる自社契約の行（`tenant_contracts` の `self`）があることが前提で、欠けていれば画面はその状態を出して発行させない。この画面は自社契約の行を作らない。realmの隔離とgrantの失効は既存の経路がそのまま効く。
+- **発行と失効**: 自動付与しない。自社Consoleの「全顧客の閲覧権限」（`/access`、`CUSTOMER_ENABLED` のときだけ）で、自社の `operator_owner` が自分自身に期限付きで発行し、失効する（[`fleet/health-grants.js`](../../fleet/health-grants.js)）。期間は8時間・24時間・7日・30日から選ぶ。発行は置き換えで、有効なgrantは1人1行になる。他の担当者への発行と、他の担当者のgrantの失効はできない。発行・失効はAccess・CSRF・`operator_owner` のguardを受付のcommitで確かめ、自社の監査へ `FLEET_HEALTH_GRANTED` / `FLEET_HEALTH_GRANT_REVOKED` を残す。realmが初期化済みで隔離中でなく（自社Console全体の前提で、満たさなければ画面自体が開かない）、policy epochの基準になる自社契約の行（`tenant_contracts` の `self`）があることが前提で、自社契約の行が欠けていれば画面はその状態を出して発行させない。この画面は自社契約の行を作らない。realmの隔離とgrantの失効は既存の経路がそのまま効く。
 
 接続先一覧は、このgrantがあれば全顧客の稼働を出し、なければ従来の読み方（接続先ごとのgrant）へ進む。全顧客の稼働では1画面500接続先、端末行は5000件までを読み、超えた場合は表の見出しに出す。自分のgrantがある接続先だけ、顧客の画面へのlinkを付ける。
 
 ## 結果
 
 - 運用者は顧客ごとのgrantを持たなくても、全顧客の稼働を1画面で把握できる。D1の呼び出しは顧客数によらず4回になる。
-- 稼働に限っては、顧客ごとのgrantなしで自社の担当者が読めるようになる。顧客側の監査で、誰がいつ見たかを確認できる。顧客との契約がこの閲覧を含むことは、grantを発行する側が発行前に確かめる。
+- 稼働に限っては、顧客ごとのgrantなしで自社の担当者が読めるようになる。顧客側の監査で、どの接続先の稼働がいつ見られたかを確認できる（顧客の監査画面は操作者を出さない）。見た担当者は自社の監査（`FLEET_HEALTH_VIEWED`）に残る。顧客との契約がこの閲覧を含むことは、grantを発行する側が発行前に確かめる。
 - `admin_scope_grants` を再構築するため、配備はmigration 0041をcodeより先に適用する。未適用のままでも `fleet.health.read` の行が存在できないので、画面は従来の読み方で動く。
 - この権限は職務の分離ではない。`operator_owner` は自分に発行できるので、効くのは期限・失効・監査（自社と各顧客）である。
 - 諦めたもの: 顧客ごとの閲覧範囲の絞り込み（このgrantは全顧客が対象）、5000端末行を超える規模での全件表示、端末単位の表示。必要になった時点で別の判断として扱う。

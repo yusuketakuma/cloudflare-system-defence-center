@@ -176,7 +176,7 @@ form:has(button.danger){border-color:var(--critical-line);background:var(--criti
 article{border:1px solid var(--line);border-radius:.5rem;padding:1rem;margin:.75rem 0;background:var(--surface)}article>h3:first-child{margin-top:0}
 .scroll{border:1px solid var(--line);border-radius:.5rem}.scroll table tr:last-child>td{border-bottom:0}.scroll caption{padding:.6rem .7rem .4rem}
 table tr:first-child>th{background:var(--surface-2);font-size:.88rem;color:var(--ink-2)}
-:root[data-wide] .side{display:none}:root[data-wide] .app{grid-template-columns:1fr}
+@media (min-width:64rem){:root[data-wide] .side{display:none}:root[data-wide] .app{grid-template-columns:1fr}}
 .flow>*{break-inside:avoid}.flow>*:has(th:nth-child(5)),.flow>*:has(.river),.flow>.grid-2{column-span:all}
 @media (min-width:92rem){.flow{columns:2;column-gap:1rem}}
 @media (min-width:76rem){:root[data-wide] .flow{columns:2;column-gap:1rem}}
@@ -298,7 +298,9 @@ function consoleRuntime() {
   const val=td=>td?(td.dataset.sort??td.textContent.trim()):'';
   for(const table of $$('table[data-sortable]')){const ths=$$('thead th',table);ths.forEach((th,col)=>{const b=document.createElement('button');b.type='button';b.className='sort';b.append(...th.childNodes);th.append(b);
     b.addEventListener('click',()=>{const dir=th.getAttribute('aria-sort')==='ascending'?'descending':'ascending';ths.forEach(h=>h.removeAttribute('aria-sort'));th.setAttribute('aria-sort',dir);const body=table.tBodies[0];
-      const rows=[...body.rows].sort((a,c)=>{const x=val(a.cells[col]),y=val(c.cells[col]),nx=Number(x.replaceAll(',','')),ny=Number(y.replaceAll(',',''));const r=x!==''&&y!==''&&Number.isFinite(nx)&&Number.isFinite(ny)?nx-ny:x.localeCompare(y,'ja',{numeric:true});return dir==='ascending'?r:-r;});body.append(...rows);});});}
+      // 比べ方は列ごとに1つ: 空でない値がすべて数値なら数値、そうでなければ版番号も扱える文字列比較。
+      const num=v=>Number(v.replaceAll(',','')),values=[...body.rows].map(r=>val(r.cells[col])),numeric=values.every(v=>v===''||Number.isFinite(num(v)));
+      const rows=[...body.rows].sort((a,c)=>{const x=val(a.cells[col]),y=val(c.cells[col]);const r=numeric?(x===''?-Infinity:num(x))-(y===''?-Infinity:num(y))||0:x.localeCompare(y,'ja',{numeric:true});return dir==='ascending'?r:-r;});body.append(...rows);});});}
   // Filters: narrow rows/cards/items of the target in place and announce the count.
   for(const input of $$('input[data-filter]')){const target=document.getElementById(input.dataset.filter),out=input.closest('.filter')?.querySelector('output');if(!target)continue;
     const items=()=>$$('tbody tr, .device-card, ul.attention > li, ul.tiles > li',target);
@@ -308,8 +310,8 @@ function consoleRuntime() {
     for(const chip of chips)chip.addEventListener('click',()=>{key=key===chip.dataset.filterKey?'':chip.dataset.filterKey;chips.forEach(c=>c.setAttribute('aria-pressed',String(c.dataset.filterKey===key)));apply();});}
   // CSV of the rows currently shown (after sort and filter). Cells that a spreadsheet would run as a formula are quoted as text.
   document.addEventListener('click',e=>{const b=e.target.closest('[data-csv]');if(!b)return;const table=b.closest('.table-tools')?.previousElementSibling?.querySelector('table');if(!table)return;
-    const read=n=>n.nodeType===3?n.nodeValue:n.nodeType!==1||n.getAttribute('aria-hidden')==='true'?'':[...n.childNodes].map(read).join('');
-    const text=c=>{const v=(read(c).trim()||c.querySelector('[aria-label]')?.getAttribute('aria-label')||'').replace(/\s+/g,' ');return '"'+(/^[=+\-@]/.test(v)?"'"+v:v).replaceAll('"','""')+'"';};
+    const read=n=>n.nodeType===3?n.nodeValue:n.nodeType!==1||n.getAttribute('aria-hidden')==='true'?'':n.nodeName==='BR'?'\n':[...n.childNodes].map(read).join('');
+    const text=c=>{const v=read(c).trim()||c.querySelector('[aria-label]')?.getAttribute('aria-label')||'';return '"'+(/^[=+\-@]/.test(v)?"'"+v:v).replaceAll('"','""')+'"';};
     const lines=[[...table.tHead.rows[0].cells],...[...table.tBodies[0].rows].filter(r=>!r.hidden).map(r=>[...r.cells])].map(r=>r.map(text).join(','));
     const link=document.createElement('a'),url=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')+'\r\n'],{type:'text/csv'}));link.href=url;link.download='csdc-'+(table.parentElement.id||'table')+'-'+new Date().toISOString().slice(0,10)+'.csv';link.hidden=true;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);});
   // Age of this view: the page never refreshes itself (each load is an audited read), so show how old it is and offer a reload.

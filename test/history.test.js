@@ -57,7 +57,7 @@ test('HISTORY page shows the strip, totals and events under the Console CSP and 
   await x.beat();x.advance(26*HOUR);await x.beat({mcs_process:'stopped'});x.advance(5*MIN);await x.beat();
   const before=x.db.sqlite.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='CONSOLE_VIEWED'").get().n;
   const r=await x.view(`/devices/${device}/history`);assert.equal(r.status,200);const html=await r.text();
-  for(const text of ['端末の履歴','接続率（30日）','途切れの合計','1日2時間','プロセス: 稼働中 → 停止中','プロセス: 停止中 → 稼働中','class="chart strip"','aria-current="page">履歴'])assert.ok(html.includes(text),text);
+  for(const text of ['端末の履歴','接続率（1日）','途切れの合計','1日2時間','プロセス: 稼働中 → 停止中','プロセス: 停止中 → 稼働中','class="chart strip"','aria-current="page">履歴'])assert.ok(html.includes(text),text);
   assert.match(html,/<rect class="mark-critical"/,'a gap over a day is marked as serious');assert.doesNotMatch(html,/style="|<img|data:/);
   assert.ok(r.headers.get('content-security-policy').includes("default-src 'none'"));assert.equal(r.headers.get('cache-control'),'no-store');
   assert.equal(x.db.sqlite.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='CONSOLE_VIEWED'").get().n,before+1);
@@ -70,4 +70,27 @@ test('HISTORY time strip keeps short spans visible, clamps to its range and esca
   const strip=timeStrip({key:'t',title:evil,from:0,to:1000,spans:[{from:-50,to:1,tone:'warning',label:evil},{from:999,to:2000,tone:'bogus',label:'b'}],ticks:[{at:500,label:evil}]});
   assert.ok(!strip.includes('<script>'));assert.match(strip,/<rect class="mark-warning" x="0\.0" y="0" width="3\.0"/);assert.match(strip,/<rect class="mark-neutral" x="597\.0"/);
   assert.match(timeStrip({key:'t',title:'t',from:5,to:5,spans:[]}),/class="empty"/);
+});
+
+test('HISTORY totals count every stored gap past the 200-row listing, and the period follows retention',async t=>{
+  const x=await setup(t),device=x.identity.device_id,repo=new FleetRepository(x.db,x.time);
+  await x.beat();x.advance(29*24*HOUR);await x.beat();x.db.sqlite.exec('DELETE FROM contact_gaps');
+  // 2時間おきに1時間の途切れを300件。表の上限（200件）を超える。
+  const insert=x.db.sqlite.prepare('INSERT INTO contact_gaps VALUES(?,?,?,?,?)'),end=x.time()-HOUR;
+  for(let i=0;i<300;i++)insert.run('self',device,crypto.randomUUID(),end-i*2*HOUR-HOUR,end-i*2*HOUR);
+  const row=await repo.device('self',device),h=await historyView({tenant:'self'},repo,device,row,x.time());
+  assert.ok(h.truncated);assert.equal(h.gaps.length,200);assert.equal(h.gapCount,300);assert.equal(h.downMs,300*HOUR);assert.equal(h.longestMs,HOUR);
+  assert.ok(Math.abs(h.availability-(1-300*HOUR/(x.time()-h.from)))<1e-9);
+  // 保持が7日の契約では、7日より前の途切れが消えているので、集計も7日に揃える。
+  x.db.sqlite.prepare("INSERT INTO tenant_contracts(tenant_id,heartbeat_days,created_at,updated_at) VALUES('self',7,?,?)").run(x.time(),x.time());
+  const week=await historyView({tenant:'self'},repo,device,row,x.time());
+  assert.equal(week.from,x.time()-7*24*HOUR);assert.equal(week.gapCount,84);
+});
+
+test('HISTORY shows no connection rate for a device that has never reported',async t=>{
+  const x=await setup(t),device=x.identity.device_id,repo=new FleetRepository(x.db,x.time);
+  x.db.sqlite.prepare('UPDATE devices SET last_contact_at=NULL WHERE device_id=?').run(device);
+  const row=await repo.device('self',device);
+  const h=await historyView({tenant:'self'},repo,device,row,x.time());assert.equal(h.availability,null);assert.equal(h.gapCount,0);
+  const html=await(await x.view(`/devices/${device}/history`)).text();assert.match(html,/接続率（1時間）/);assert.match(html,/接続率（1時間）[\s\S]{0,400}未接続/);
 });

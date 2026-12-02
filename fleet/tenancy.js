@@ -35,6 +35,17 @@ export function tenantRealmGuard(env,s,{lifecycle=false}={}) {
 }
 
 /** Only pass a JWT identity after its signature, fixed issuer/audience and token times were verified. */
+/**
+ * 読んだ端末をcommit時に再検査するguard。読んだ端末がすべて同じpermissionで今も読めることを要求する。
+ * 0台のときは、scope内のinstallation grantかdevice grantが今もあることだけを見る。
+ */
+export function adminReadGuard(env,s,verifiedIdentity,permission,deviceIds) {
+  const base=adminScopeGuard(env,s,verifiedIdentity,{permission,deviceScopeAny:true});
+  if(!deviceIds.length)return base;
+  const rows=adminScopeGuard(env,s,verifiedIdentity,{permission,resourceAlias:'d'});
+  return {sql:`(${base.sql}) AND (SELECT COUNT(*) FROM devices d WHERE d.tenant_id=? AND d.device_id IN (SELECT value FROM json_each(?)) AND (${rows.sql}))=?`,
+    args:[...base.args,s.tenant,JSON.stringify(deviceIds),...rows.args,deviceIds.length]};
+}
 export function adminScopeGuard(env,s,verifiedIdentity,{permission='fleet.read',device=null,resourceAlias=null,deviceScopeAny=false}={}) {
   identity(verifiedIdentity);scope(s);
   if(!TENANT_PERMISSIONS.includes(permission)||device!==null&&!uuid(device)||resourceAlias!==null&&!['d','device','devices'].includes(resourceAlias)||(deviceScopeAny&&(device!==null||resourceAlias!==null)))deny();

@@ -8,7 +8,7 @@ import { inventoryView, setInventoryPolicy, INVENTORY_CONSENT } from './inventor
 import { telemetryView, telemetryEnabled } from './telemetry.js';
 import { historyView, ongoingGap, HISTORY_DAYS, ONLINE_MS } from './history.js';
 import { normalizeAliases } from './intelligence.js';
-import { adminScopeGuard, fleetHealthGuard, lookupMembership } from './tenancy.js';
+import { adminScopeGuard, fleetHealthGuard, lookupMembership, adminReadGuard } from './tenancy.js';
 import { requestTenantStop } from './retention.js';
 import { healthGrantView, healthGrantMutation, HEALTH_GRANT_DURATIONS } from './health-grants.js';
 import { setNotificationPolicy, NOTIFICATION_CONSENT } from './notifications.js';
@@ -398,8 +398,8 @@ function historyContent(hub,h,now) {
   const rows=h.events.map(e=>e.kind==='gap'
     ?[whenCell(e.started_at,now),{html:pill(serious(e)?'critical':'warning',e.open?'途切れ（継続中）':'途切れ')},period(e),{text:duration(e.to-e.started_at),sort:e.to-e.started_at}]
     :[whenCell(e.at,now),{html:e.first?pill('neutral','記録開始'):pill(changeTone(e),e.changes.map(c=>c.label).join('・'))},e.first?'':e.changes.map(c=>`${c.label}: ${value(c.from)} → ${value(c.to)}`).join(' / '),{text:'',sort:0}]);
-  const rate=(h.availability*100).toFixed(h.availability>=.9995?0:1);
-  return `${hub}${kpiRow([{label:`接続率（${HISTORY_DAYS}日）`,value:rate,unit:'%',tone:h.availability>=.995?'good':h.availability>=.95?'warning':'critical',icon:'signal'},{label:'途切れ',value:h.gapCount,unit:'回',tone:h.gapCount?'warning':'good',icon:'alert'},
+  const rate=h.availability===null?{value:'未接続',unit:'',tone:'neutral'}:{value:(h.availability*100).toFixed(h.availability>=.9995?0:1),unit:'%',tone:h.availability>=.995?'good':h.availability>=.95?'warning':'critical'};
+  return `${hub}${kpiRow([{label:`接続率（${h.to-h.from>=86400000?`${Math.floor((h.to-h.from)/86400000)}日`:`${Math.max(1,Math.floor((h.to-h.from)/3600000))}時間`}）`,...rate,icon:'signal'},{label:'途切れ',value:h.gapCount,unit:'回',tone:h.gapCount?'warning':'good',icon:'alert'},
     {label:'途切れの合計',value:h.downMs?duration(h.downMs):'0分',tone:h.downMs?'warning':'good',icon:'clock'},{label:'最長の途切れ',value:h.longestMs?duration(h.longestMs):'0分',tone:h.longestMs>86400000?'critical':h.longestMs?'warning':'good',icon:'clock'}])}
 ${panel('接続の推移',timeStrip({key:'uptime',title:`接続の途切れ（${jst(h.from).slice(5,10)}〜現在）`,from:h.from,to:h.to,ticks,spans:h.gaps.map(g=>({from:g.from,to:g.to,tone:serious(g)?'critical':'warning',label:`${period(g)}（${duration(g.to-g.started_at)}）`}))}),{id:'uptime',icon:'signal'})}
 ${panel('状態変化',`${rows.length>8?filterBox({target:'history-events',label:'履歴を絞り込み',placeholder:'途切れ・プロセス・版'}):''}${table({caption:`途切れと状態の変化（${rows.length}件${h.truncated?'・古い記録は省略':''}）`,id:'history-events',sortable:true,columns:[{label:'時刻'},{label:'種別'},{label:'内容'},{label:'長さ'}],rows,empty:'この期間の途切れ・状態変化はありません。'})}`,{id:'events',icon:'clock'})}`;
@@ -485,7 +485,7 @@ const findingTable=rows=>`${rows.length>5?filterBox({target:'findings',label:'�
 // 全顧客の閲覧権限（/access）: 自分の fleet.health.read の状態、発行・失効、履歴。
 function healthGrantContent(v,now) {
   const STATE={active:['good','有効'],scheduled:['info','開始前'],expired:['neutral','期限切れ'],revoked:['neutral','失効'],stale:['warning','無効（epoch変更）']};
-  const c=v.current,missing=[...(v.ready.realm?[]:['realmが未初期化・隔離中・epoch不一致']),...(v.ready.contract?[]:['自社契約の行なし'])];
+  const c=v.current,missing=v.ready.contract?[]:['自社契約の行なし'];
   const issue=form('/admin/v1/access/health-grants',`<label>期間 <select name="duration">${Object.entries(HEALTH_GRANT_DURATIONS).map(([key,[text]])=>`<option value="${key}">${text}</option>`).join('')}</select></label>`,c?'発行し直す':'発行する');
   return `${entityHeader({title:'全顧客の稼働',pills:[c?['good','有効']:['neutral','権限なし'],...(c?[[c.expires_at-now<86400000?'warning':'info',remaining(c.expires_at,now)]]:[]),...missing.map(m=>['critical',m])],
     meta:c?{html:`<a href="/tenants">接続先一覧 ${icon('arrow')}</a> · 期限 ${escapeHTML(jst(c.expires_at))}`}:''})}
@@ -533,7 +533,8 @@ async function fleetHealth(env,identity,clock,now) {
     const reported=path=>`CASE WHEN json_valid(d.snapshot) THEN json_extract(d.snapshot,'${path}') END`;
     const found=(await env.FLEET_DB.prepare(`SELECT i.tenant_id,i.installation_id,d.state,d.last_contact_at,d.last_observed_at,d.last_clock_status,d.observation_status,
         ${reported('$.runtime.mcs_process')} AS process,${reported('$.installed.mcs_commit')} AS installed_commit,${reported('$.runtime.loaded_commit')} AS loaded_commit,
-        (SELECT COUNT(*) FROM contact_gaps x WHERE x.tenant_id=d.tenant_id AND x.device_id=d.device_id AND x.ended_at>?) AS gaps
+        (SELECT COUNT(*) FROM contact_gaps x JOIN devices dx ON dx.tenant_id=x.tenant_id AND dx.device_id=x.device_id
+          WHERE x.tenant_id=i.tenant_id AND dx.installation_id=i.installation_id AND dx.environment=i.environment AND x.ended_at>?) AS gaps
       FROM installations i JOIN tenant_contracts c ON c.tenant_id=i.tenant_id AND ${contract}
       LEFT JOIN devices d ON d.tenant_id=i.tenant_id AND d.installation_id=i.installation_id AND d.environment=i.environment AND d.state IN ('active','pending')
       WHERE i.tenant_id!='self' AND i.environment=? AND (${guard.sql}) ORDER BY i.tenant_id,i.installation_id LIMIT ?`).bind(now-86400000,env.ENVIRONMENT,...guard.args,FLEET_ROWS+1).all()).results;
@@ -541,10 +542,10 @@ async function fleetHealth(env,identity,clock,now) {
     const own=new Set((await env.FLEET_DB.prepare(`SELECT DISTINCT g.tenant_id,g.installation_id ${READABLE}`).bind(...readableArgs(env,identity,now)).all()).results.map(g=>`${g.tenant_id}/${g.installation_id}`));
     const groups=new Map(),keyOf=r=>`${r.tenant_id}/${r.installation_id}`,read=found.slice(0,FLEET_ROWS),truncated=found.length>FLEET_ROWS;
     for(const r of read) {
-      const key=keyOf(r),group=groups.get(key)??{tenant:r.tenant_id,installation:r.installation_id,views:[],gaps:0};groups.set(key,group);
+      // 途切れの回数は履歴の画面と同じ数え方: 直近24時間に終わった途切れ（端末の今の状態によらない）と、進行中の途切れ。
+      const key=keyOf(r),group=groups.get(key)??{tenant:r.tenant_id,installation:r.installation_id,views:[],gaps:r.gaps};groups.set(key,group);
       if(r.state===null)continue;
-      // 途切れの回数は履歴の画面と同じ数え方: 直近24時間に終わった途切れと、進行中の途切れ。
-      group.gaps+=r.gaps+(ongoingGap(r,now)?1:0);
+      group.gaps+=ongoingGap(r,now)?1:0;
       group.views.push(deviceView({...r,snapshot:JSON.stringify({installed:{mcs_commit:r.installed_commit},runtime:{mcs_process:r.process??'unknown',loaded_commit:r.loaded_commit}})},now));
     }
     // 顧客側の記録は接続先ごと。resourceを接続先のpathにして、顧客の監査画面（接続先scope）に出るようにする。
@@ -594,23 +595,30 @@ async function tenantPortfolio(request,env,clock,fetcher,pageNo) {
     const all=fleet.rows.sort(worstFirst);
     return portfolioPage(env,all,all.slice((pageNo-1)*FLEET_PAGE,pageNo*FLEET_PAGE),{now,pageNo,size:FLEET_PAGE,more:all.length>pageNo*FLEET_PAGE,self:true,fleet});
   }
-  // 候補の列挙。現在のmembership・契約・grantを同じSQLで確かめ、全ページを通して重い順に並べる。重さは並び順にだけ使い、
-  // 表示する状態は下で接続先ごとに読んだ端末から求める。device grantは、そのgrantが指す端末だけを重さに数える。
+  // 候補の列挙。現在のmembership・契約・grantを同じSQLで確かめ、全ページを通して重い順に並べる。重さは表示の区分
+  // （installationSummary の tone）と同じ判定で、端末の表示（deviceView・needsAttention）をSQLで写したもの。表示する状態は
+  // 下で接続先ごとに読んだ端末から求める。device grantは、そのgrantが指す端末だけを重さに数える。
+  // 閲覧期限は、grantの期限と契約の同意期限の早い方。
+  const process="COALESCE(CASE WHEN json_valid(d.snapshot) THEN json_extract(d.snapshot,'$.runtime.mcs_process') END,'unknown')";
   const candidates=(await env.FLEET_DB.prepare(`SELECT tenant_id,installation_id,MAX(expires_at) AS expires_at,MAX(severity) AS severity FROM (
-    SELECT g.tenant_id,g.installation_id,g.expires_at,COALESCE((SELECT MAX(CASE
-        WHEN d.state='active' AND (d.last_contact_at<? OR json_valid(d.snapshot) AND json_extract(d.snapshot,'$.runtime.mcs_process')='stopped') THEN 3
-        WHEN d.state='pending' OR d.state='active' AND (d.last_contact_at IS NULL OR d.last_contact_at<? OR COALESCE(d.last_clock_status,'unknown')!='ok') THEN 2 ELSE 0 END)
-      FROM devices d WHERE d.tenant_id=g.tenant_id AND d.installation_id=g.installation_id AND d.environment=g.environment AND (g.scope_kind='installation' OR d.device_id=g.device_id)),1) AS severity
+    SELECT g.tenant_id,g.installation_id,MIN(g.expires_at,c.consent_expires_at) AS expires_at,COALESCE((SELECT MAX(CASE
+        WHEN d.state='pending' THEN 2
+        WHEN d.last_contact_at<? OR ${process}='stopped' THEN 3
+        WHEN d.last_contact_at IS NULL OR d.last_contact_at<? OR COALESCE(d.last_clock_status,'unknown')!='ok' OR ${process}!='running'
+          OR CASE WHEN d.observation_status IS NOT NULL AND d.observation_status!='normal' THEN d.observation_status NOT IN ('online','unknown') ELSE d.last_observed_at<? END THEN 2
+        ELSE 0 END)
+      FROM devices d WHERE d.tenant_id=g.tenant_id AND d.installation_id=g.installation_id AND d.environment=g.environment AND d.state IN ('active','pending')
+        AND (g.scope_kind='installation' OR d.device_id=g.device_id)),1) AS severity
     ${READABLE})
     GROUP BY tenant_id,installation_id ORDER BY severity DESC,tenant_id,installation_id LIMIT ? OFFSET ?`)
-    .bind(now-86400000,now-ONLINE_MS,...readableArgs(env,identity,now),PORTFOLIO_PAGE+1,(pageNo-1)*PORTFOLIO_PAGE).all()).results;
+    .bind(now-86400000,now-ONLINE_MS,now-ONLINE_MS,...readableArgs(env,identity,now),PORTFOLIO_PAGE+1,(pageNo-1)*PORTFOLIO_PAGE).all()).results;
   const summarize=async({tenant_id:tenant,installation_id:installation,expires_at:expires})=>{
     const s={tenant,installation,environment:env.ENVIRONMENT},repo=new FleetRepository(env.FLEET_DB,clock,{tenant,globalLimits:true});
     try {
       const rowGuard=adminScopeGuard(env,s,identity,{permission:'fleet.read',resourceAlias:'d'});
       const devices=await repo.rows(tenant,`SELECT d.* FROM devices d WHERE d.tenant_id=? AND (${rowGuard.sql}) ORDER BY d.created_at DESC LIMIT 100`,rowGuard.args);
-      // 接続先の概要と同じ閲覧監査。commit時に同じguardを再検査し、通らない接続先は一覧に出さない。
-      const guard=adminScopeGuard(env,s,identity,{permission:'fleet.read',...(devices[0]?{device:devices[0].device_id}:{deviceScopeAny:true})});
+      // 接続先の概要と同じ閲覧監査。読んだ端末すべてをcommit時に再検査し、通らない接続先は一覧に出さない。
+      const guard=adminReadGuard(env,s,identity,'fleet.read',devices.map(d=>d.device_id));
       await repo.commit(tenant,crypto.randomUUID(),now,'read','1=1',[],[],{admin:{...identity,guard},audit:{action:'CONSOLE_VIEWED',resource:`/tenants/${tenant}/${installation}/summary`}});
       return installationSummary(tenant,installation,devices.map(row=>deviceView(row,now)),{expires,truncated:devices.length===100});
     } catch(error){if(error instanceof HttpError&&error.status===403)return null;throw error;}
@@ -713,9 +721,8 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
   const rowGuard=guard(permission,{resourceAlias:'d'});
   const devices=await repo.rows(s.tenant,`SELECT d.* FROM devices d WHERE d.tenant_id=? AND (${rowGuard.sql})${device?' AND d.device_id=?':''} ORDER BY d.created_at DESC LIMIT 100`,[...rowGuard.args,...(device?[device]:[])]);
   if(device&&!devices.length)throw new HttpError(403,'SCOPE_DENIED');
-  // 可視deviceが0台のmember(device-scope grantのみ)でも role() 通過済みなら閲覧監査を記録する。
-  // deviceScopeAnyは「scope内の既存deviceへのdevice grant」を許すので、admission後のmembership/grant失効は依然403になる。
-  identity.guard=device?readGuard:guard(permission,devices[0]?{device:devices[0].device_id}:{deviceScopeAny:true});
+  // 閲覧監査のcommitで、読んだ端末すべてのgrantを再検査する。可視deviceが0台でもscope内のgrantの失効は403になる。
+  identity.guard=device?readGuard:adminReadGuard(env,s,identity,permission,devices.map(d=>d.device_id));
   await repo.commit(s.tenant,id,now,'read','1=1',[],[],{admin:identity,audit:{action:'CONSOLE_VIEWED',resource:device??prefix+relative}});
   const csrf=await csrfToken(env,identity,now,s.tenant),nonce=crypto.randomUUID(),render=(title,content,active)=>page(title,content,csrf,nonce,prefix,{env,active,updatedAt:jst(now)});
   // tenant集計はinstallation scopeで読めるmemberだけへ。device-scopeのみのmemberは端末cardと要確認のみ。
