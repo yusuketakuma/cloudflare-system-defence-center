@@ -4,6 +4,8 @@ import { NOW, KEY, fleetDatabase, fleetEnv, fleetRequest, accessFixture } from '
 import { createIngest } from '../fleet/ingest.js';
 import { createConsole } from '../fleet/console.js';
 import { encryptKey, scope } from '../fleet/crypto.js';
+import { FleetRepository } from '../fleet/repository.js';
+import { runRetention } from '../fleet/retention.js';
 import { digest } from '../src/security.js';
 
 const hw={schema_version:'sdc.telemetry.hardware.v1',chip:'Apple M4',model:'Mac16,1',memory_bytes:17179869184,os_name:'macOS',os_version:'15.1'};
@@ -88,6 +90,15 @@ test('reports older than the retention window are purged on receive',async t=>{
   assert.equal((await x.send(report())).status,200);
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports WHERE report_id=?').get(old).n,0);
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports').get().n,1);
+});
+
+test('retention deletes expired telemetry even after sending stops',async t=>{
+  const x=await setup(t),old=crypto.randomUUID(),recent=crypto.randomUUID();
+  const insert=(id,at)=>x.db.sqlite.prepare("INSERT INTO device_telemetry_reports(tenant_id,device_id,report_id,sequence,observed_at,received_at,body_hash,sections) VALUES('self',?,?,1,?,?,?,'{}')").run(x.identity.device_id,id,at,at,'0'.repeat(64));
+  insert(old,NOW-8*86400000);insert(recent,NOW-86400000);
+  await runRetention(x.env,scope(x.env),new FleetRepository(x.db,()=>NOW));
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports WHERE report_id=?').get(old).n,0);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports WHERE report_id=?').get(recent).n,1);
 });
 
 test('telemetry requires device authentication',async t=>{
