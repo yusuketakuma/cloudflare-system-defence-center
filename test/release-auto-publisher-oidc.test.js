@@ -87,3 +87,16 @@ test('oidc: 署名不正・alg違い・JWKS未取得・closure不一致・設定
   // Authorization header欠落/非Bearerは401
   await assert.rejects(() => verifyPublisherOidc(new Request('https://x.invalid/', { method: 'POST' }), f.env, NOW, opts), e => e.status === 401);
 });
+
+test('oidc: MCS_PUBLISHER_WORKFLOW_REFSを設定すると一致するworkflow_refだけを許可する', async () => {
+  const f = await fixture();
+  const opts = { fetcher: f.fetcher, resolveWorkflowDigest: async () => CLOSURE };
+  const pinned = { ...f.env, MCS_PUBLISHER_WORKFLOW_REFS: 'owner/repo/.github/workflows/other.yml@refs/heads/main, ' + f.claims.workflow_ref };
+  assert.equal((await verifyPublisherOidc(f.req(await f.token()), pinned, NOW, opts)).claims.workflow_ref, f.claims.workflow_ref);
+  for (const workflow_ref of ['owner/repo/.github/workflows/side.yml@refs/heads/main', f.claims.workflow_ref + 'x', 'owner/repo/.github/workflows/release.yml@refs/heads/feature']) {
+    const t = await f.token({ workflow_ref });
+    await assert.rejects(() => verifyPublisherOidc(f.req(t), pinned, NOW, opts), e => e.status === 401, workflow_ref);
+    // 未設定の環境は従来どおりworkflow_refを固定しない(既存配備を変えない)。
+    assert.equal((await verifyPublisherOidc(f.req(t), f.env, NOW, opts)).claims.workflow_ref, workflow_ref);
+  }
+});

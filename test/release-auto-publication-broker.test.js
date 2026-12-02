@@ -137,3 +137,17 @@ test('publication broker: manifest→chunk PUT→verifyがOIDC経路で完結し
   assert.notEqual(fin.status, 404);
   assert.notEqual(fin.status, 401);
 });
+
+test('publication broker: content-lengthのないchunk PUTは上限を超えた時点で読取りを打ち切る', async t => {
+  const x = await setup(t);
+  const piece = new Uint8Array(1048576); let sent = 0, cancelled = false;
+  const body = new ReadableStream({ pull(c) { if (sent >= 24 * piece.length) return c.close(); sent += piece.length; c.enqueue(piece); }, cancel() { cancelled = true; } }, { highWaterMark: 0 });
+  const r = await x.broker.fetch(new Request(`https://support.invalid/v3/mcs/publications/objects/${'a'.repeat(64)}/chunks/0`, {
+    method: 'PUT', body, duplex: 'half', headers: { authorization: 'Bearer ' + await x.oidc.token(),
+      'x-mcs-request-id': uuid(), 'x-mcs-publication-id': uuid(), 'x-mcs-fencing-token': '1', 'x-mcs-object-manifest-sha256': 'b'.repeat(64) } }), x.env);
+  assert.equal(r.status, 413);
+  assert.equal((await r.json()).code, 'CHUNK_SIZE');
+  assert.ok(cancelled, 'the unbounded body must be cancelled');
+  assert.ok(sent <= 18 * 1048576, `read ${sent} bytes past the 16 MiB cap`);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM mcs_auto_oidc_jti').get().n, 0);
+});
