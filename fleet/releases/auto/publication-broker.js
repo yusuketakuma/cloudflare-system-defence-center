@@ -76,6 +76,24 @@ const OPERATIONS = {
   '/v3/mcs/publications/register': 'register_publication',
 };
 
+// content-lengthの宣言がない・実際より小さい要求でも上限を超えて溜めない: 読みながら数え、超えた時点で打ち切る。
+async function readChunk(request) {
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader(), parts = []; let length = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > CHUNK_BYTES) { reader.cancel().catch(() => {}); throw new HttpError(413, 'CHUNK_SIZE'); }
+      parts.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(length); let offset = 0;
+  for (const part of parts) { bytes.set(part, offset); offset += part.length; }
+  return bytes;
+}
+
 export function createPublicationBroker(clock = () => Date.now(), { observer = createPlatformLogObserver(), fetcher = fetch } = {}) {
   return { async fetch(request, env) {
     const id = crypto.randomUUID();
@@ -97,7 +115,7 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
         // 上限検査より先に全量バッファしない: 宣言されたcontent-lengthが上限超なら早期413を返す。
         const declared = request.headers.get('content-length');
         check(declared === null || (Number.isFinite(Number(declared)) && Number(declared) >= 1 && Number(declared) <= CHUNK_BYTES), 413, 'CHUNK_SIZE');
-        const bytes = new Uint8Array(await request.arrayBuffer());
+        const bytes = await readChunk(request);
         const manifestSha = request.headers.get('x-mcs-object-manifest-sha256');
         const pubId = request.headers.get('x-mcs-publication-id');
         const fencing = request.headers.get('x-mcs-fencing-token');

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { NOW, fleetDatabase, fleetEnv, accessFixture } from './support.js';
 import { digest } from '../src/security.js';
@@ -31,9 +32,11 @@ function rolloutPolicy(revision = 1) {
   };
 }
 
-async function setup(t, { grant = true, role = 'operator_owner', flags = true } = {}) {
+async function setup(t, { grant = true, role = 'operator_owner', flags = true, rollout = false } = {}) {
   const db = fleetDatabase(); t.after(() => db.close());
-  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql']) db.sqlite.exec(sql(m));
+  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql',
+    // rolloutの評価と操作まで通す試験だけが使う。
+    ...(rollout ? ['0026_mcs_auto_rollout_create.sql', '0029_mcs_auto_rollout_actions.sql', '0036_mcs_auto_rollout_scope.sql'] : [])]) db.sqlite.exec(sql(m));
   db.sqlite.prepare('UPDATE realm_settings SET initialized=1,quarantine=0,realm_epoch=?').run(REALM);
   db.sqlite.prepare("INSERT INTO tenant_contracts(tenant_id,created_at,updated_at) VALUES('self',?,?)").run(NOW, NOW);
   const env = { ...fleetEnv(db), REALM_EPOCH: REALM };
@@ -134,8 +137,8 @@ function seedAutoEnrollment(db, { tenant = 'self', installation = 'self', device
     .run(tenant, installation, device, realm, PROFILE.profile_sha256, canonical(PROFILE), NOW);
 }
 
-async function seedAutoPolicy(db) {
-  const policy = rolloutPolicy(1);
+async function seedAutoPolicy(db, over = {}) {
+  const policy = { ...rolloutPolicy(1), ...over };
   const sha = await hashAutoV3('rollout-policy', policy);
   db.sqlite.prepare(`INSERT INTO mcs_auto_policy_versions(policy_id,policy_revision,policy_raw,policy_sha256,approved_actor_ref,approval_receipt_sha256,valid_from,valid_until,active)
     VALUES(?,1,?,?,?,?,?,NULL,1)`)
@@ -301,4 +304,120 @@ test('console: 概要がrollout状態・未解決operation・要確認を集約�
   assert.equal(res.status, 200);
   const html = await res.text();
   for (const text of ['自動更新の段階配信', '一時停止', '未解決の更新operation', '承認待ち・停止・中止処理中', 'href="/rollouts"']) assert.ok(html.includes(text), text);
+});
+
+// 画面が配る実行時scriptをそのまま動かし、rolloutフォームの送信を実経路で確かめる。
+// サーバー側の経路試験はcsrfと経路を自前で組むため、フォーム側の退行を検出できない。
+const consoleHeaders = x => ({ 'cf-access-jwt-assertion': x.jwt.jwt, origin: 'https://console.invalid' });
+const rolloutHTML = async (x, rolloutId) =>
+  (await x.worker.fetch(new Request('https://console.invalid/rollouts/' + rolloutId, { headers: consoleHeaders(x) }), x.env)).text();
+const rolloutForm = (html, action) => [...html.matchAll(/<form[^>]*data-rollout="([^"]*)"[^>]*>/g)].find(m => m[1] === action)?.[0];
+
+async function submitRolloutForm(x, html, action) {
+  const formTag = rolloutForm(html, action);
+  assert.ok(formTag, `${action} form is rendered`);
+  const dataset = Object.fromEntries([...formTag.matchAll(/data-([a-z-]+)="([^"]*)"/g)].map(m => [m[1].replace(/-(.)/g, (_, c) => c.toUpperCase()), m[2]]));
+  // 送信はsubmit handlerの外で進むので、最後の応答を受けた後の結果表示を待つ。
+  const button = { disabled: false }, listeners = {}, sent = [];
+  let shown = '', settle; const settled = new Promise(resolve => { settle = resolve; });
+  const output = { get textContent() { return shown; }, set textContent(value) { shown = value; if (sent.length) settle(); }, scrollIntoView() {} };
+  const form = { dataset, querySelector: () => button, querySelectorAll: () => [] };
+  const document = {
+    addEventListener: (type, fn) => (listeners[type] ??= []).push(fn),
+    getElementById: id => id === 'result' ? output : null,
+    querySelector: selector => selector === 'meta[name="csrf"]' ? { content: /<meta name="csrf" content="([^"]*)"/.exec(html)[1] } : null,
+    querySelectorAll: () => [],
+  };
+  const fetch = async (route, init) => {
+    const response = await x.worker.fetch(new Request(new URL(route, 'https://console.invalid/'), { ...init, headers: { ...init.headers, ...consoleHeaders(x) } }), x.env);
+    sent.push({ route, status: response.status, code: (await response.clone().json()).code });
+    return response;
+  };
+  const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(html)[1];
+  vm.runInNewContext(script, { document, fetch, crypto, FormData, URL, Blob, WeakMap, Date, JSON, Number, Object, Array, Uint8Array, Error,
+    setTimeout: () => 0, location: { reload() {} }, window: {}, console });
+  for (const fn of listeners.submit) await fn({ target: form, preventDefault() {} });
+  await settled;
+  return { sent, shown, dataset };
+}
+
+function seedConsoleRollout(x, { stage, status, policySha = H }) {
+  const rolloutId = uuid(), publicationId = uuid();
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,
+    repo_id,tag,tag_oid,source_commit,request_id,request_hash,publisher_policy_sha256,publisher_identity,
+    acceptance_sha256,phase,revision,fencing_token,code_seq,core_digest,target_digest,asset_set_sha256,
+    github_release_id,lease_expires_at,created_at,updated_at)
+    VALUES(?, 'hermes-mcs','td','synthetic','st', 1,'v1.0.0', ?, ?, ?, ?, ?, 'publisher', ?, 'registered',1,1,1, ?,?,?, NULL,?,?,?)`)
+    .run(publicationId, 'b'.repeat(40), 'b'.repeat(40), uuid(), H, H, H, 'c'.repeat(64), 'c'.repeat(64), 'c'.repeat(64), NOW, NOW, NOW);
+  x.db.sqlite.prepare(`INSERT INTO mcs_rollouts(rollout_id,product,trust_domain,environment,stream_id,
+    publication_id,target_release_id,rollout_policy_id,rollout_policy_revision,rollout_policy_sha256,
+    cohort_id,cohort_sha256,cohort_sealed,cohort_size,current_stage,status,revision,
+    authorization_epoch,allocation_epoch,health_revision,freeze_at,pause_reason,
+    requires_manual_advance,created_at,updated_at)
+    VALUES(?, 'hermes-mcs','td','synthetic','st', ?, ?, ?,1,?, ?, ?,1,4,?,?,1,1,1,1,?,NULL,1,?,?)`)
+    .run(rolloutId, publicationId, H, POLICY_ID, policySha, uuid(), H, stage, status, NOW, NOW, NOW);
+  return rolloutId;
+}
+const rolloutState = (x, rolloutId) => x.db.sqlite.prepare('SELECT current_stage,status FROM mcs_rollouts WHERE rollout_id=?').get(rolloutId);
+
+test('console: rolloutフォームは画面のscriptからCSRF付きで送信される', { timeout: 20000 }, async t => {
+  const x = await setup(t);
+  const rolloutId = seedConsoleRollout(x, { stage: 'pilot', status: 'active' });
+  const { sent, shown } = await submitRolloutForm(x, await rolloutHTML(x, rolloutId), 'pause');
+  assert.equal(sent.length, 1, shown);
+  assert.equal(sent[0].route, '/admin/v3/mcs/rollouts/pause');
+  assert.notEqual(sent[0].code, 'CSRF_DENIED', 'the form must send the page CSRF token');
+  // このfixtureは承認済みpolicyを持たないので、CSRFと権限の検査を通った後にrollout handlerが409で断る。
+  assert.deepEqual({ status: sent[0].status, code: sent[0].code }, { status: 409, code: 'POLICY_MISMATCH' });
+});
+
+// actionの契約名(activate_self)と管理APIの経路名(activate)は違う。画面から下書きを開始できることを確かめる。
+test('console: 下書きrolloutは画面のscriptからself stageを開始できる', { timeout: 20000 }, async t => {
+  const x = await setup(t, { rollout: true });
+  const { sha } = await seedAutoPolicy(x.db);
+  const rolloutId = seedConsoleRollout(x, { stage: 'self', status: 'draft', policySha: sha });
+  const { sent, shown } = await submitRolloutForm(x, await rolloutHTML(x, rolloutId), 'activate_self');
+  assert.deepEqual(sent, [
+    { route: '/admin/v3/mcs/rollouts/preview', status: 200, code: undefined },
+    { route: '/admin/v3/mcs/rollouts/activate', status: 200, code: undefined },
+  ], shown);
+  assert.deepEqual({ ...rolloutState(x, rolloutId) }, { current_stage: 'self', status: 'active' });
+});
+
+// 08章: 新規対象0件で新規成功件数だけが足りないstageは、NO_NEW_TARGETSを記録する明示skipでだけ進む。
+const needsNewSuccess = { stages: STAGES.map(x => ({ ...x, min_new_verified: x.stage === 'pct10' ? 1 : 0 })) };
+
+test('console: 新規対象0件のstageは画面からNO_NEW_TARGETSの明示skipで進められる', { timeout: 20000 }, async t => {
+  const x = await setup(t, { rollout: true });
+  const { sha } = await seedAutoPolicy(x.db, needsNewSuccess);
+  const rolloutId = seedConsoleRollout(x, { stage: 'pct10', status: 'active', policySha: sha });
+  const html = await rolloutHTML(x, rolloutId);
+  assert.deepEqual([...html.matchAll(/<li><code>([A-Z_]+)<\/code><\/li>/g)].map(m => m[1]), ['NO_NEW_SUCCESS']);
+  const { sent, shown, dataset } = await submitRolloutForm(x, html, 'advance');
+  assert.equal(dataset.reason, 'NO_NEW_TARGETS');
+  assert.deepEqual(sent.map(r => [r.route, r.status]), [['/admin/v3/mcs/rollouts/preview', 200], ['/admin/v3/mcs/rollouts/advance', 200]], shown);
+  assert.deepEqual({ ...rolloutState(x, rolloutId) }, { current_stage: 'pct10', status: 'awaiting_approval' });
+  assert.equal(x.db.sqlite.prepare('SELECT reason FROM mcs_rollout_actions WHERE rollout_id=?').get(rolloutId).reason, 'NO_NEW_TARGETS');
+});
+
+test('console: 新規対象が残るstageにはskipを出さず、未達のまま進めない', { timeout: 20000 }, async t => {
+  const x = await setup(t, { rollout: true });
+  const { sha } = await seedAutoPolicy(x.db, needsNewSuccess);
+  const rolloutId = seedConsoleRollout(x, { stage: 'pct10', status: 'active', policySha: sha });
+  const device = uuid();
+  x.db.sqlite.prepare('INSERT INTO mcs_rollout_tenants(rollout_id,tenant_id,pilot,rank,rank_sha256) VALUES(?,?,0,0,?)').run(rolloutId, 'tenant-a', H);
+  x.db.sqlite.prepare(`INSERT INTO mcs_rollout_devices(rollout_id,tenant_id,installation_id,device_id,product,trust_domain,environment,stream_id,
+    realm_epoch,scope,profile_sha256,device_rank,eligibility_sha256) VALUES(?,'tenant-a','installation-a',?,'hermes-mcs','td','synthetic','st',?,'{}',?,0,?)`)
+    .run(rolloutId, device, REALM, H, H);
+  // 同意済みの端末にして、阻害要因を新規成功件数の不足だけにする（skipの条件との差は新規対象の有無だけ）。
+  seedAutoEnrollment(x.db, { tenant: 'tenant-a', installation: 'installation-a', device });
+  x.db.sqlite.prepare("UPDATE mcs_auto_enrollments SET state='active',consent_id=?,consent_sha256=?,consent_raw='{}' WHERE device_id=?").run(uuid(), H, device);
+  const html = await rolloutHTML(x, rolloutId);
+  assert.deepEqual([...html.matchAll(/<li><code>([A-Z_]+)<\/code><\/li>/g)].map(m => m[1]), ['NO_NEW_SUCCESS']);
+  assert.ok(!html.includes('NO_NEW_TARGETS'));
+  const { sent, dataset } = await submitRolloutForm(x, html, 'advance');
+  assert.equal(dataset.reason, 'STAGE_ACCEPTED');
+  assert.deepEqual(sent.map(r => [r.route, r.status, r.code]),
+    [['/admin/v3/mcs/rollouts/preview', 200, undefined], ['/admin/v3/mcs/rollouts/advance', 409, 'STAGE_NOT_READY']]);
+  assert.deepEqual({ ...rolloutState(x, rolloutId) }, { current_stage: 'pct10', status: 'active' });
 });
