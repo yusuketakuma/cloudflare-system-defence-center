@@ -507,7 +507,7 @@ function installationSummary(tenant,installation,views,{expires=null,truncated=f
 /**
  * 全顧客の稼働（ADR-0017）。fleet.health.read を現在持たなければ null を返し、呼び出し側は既定の読み方へ進む。
  * 読むのは稼働の判定に使う列だけで、端末ID・別名・構成・監査は読まない。guardは読取りSQLと閲覧監査のcommitの両方に入れる。
- * 閲覧は自社の監査へ毎回、各顧客の監査へは同じ担当者につき1時間に1行残す。
+ * 閲覧は自社の監査へ毎回、各顧客の監査へは接続先ごとに、同じ担当者につき1時間に1行残す。
  */
 async function fleetHealth(env,identity,clock,now) {
   try {
@@ -526,11 +526,13 @@ async function fleetHealth(env,identity,clock,now) {
       WHERE i.tenant_id!='self' AND i.environment=? AND (${guard.sql}) ORDER BY i.tenant_id,i.installation_id LIMIT ?`).bind(now-86400000,env.ENVIRONMENT,...guard.args,FLEET_ROWS+1).all()).results;
     // 自分のgrantがある接続先だけ、詳細への移動先を付ける（移動先でも接続先ごとのguardを通る）。
     const own=new Set((await env.FLEET_DB.prepare(`SELECT DISTINCT g.tenant_id,g.installation_id ${READABLE}`).bind(...readableArgs(env,identity,now)).all()).results.map(g=>`${g.tenant_id}/${g.installation_id}`));
+    // 顧客側の記録は接続先ごと。resourceを接続先のpathにして、顧客の監査画面（接続先scope）に出るようにする。
+    const viewed="'/tenants/'||i.tenant_id||'/'||i.installation_id||'/health'";
     await new FleetRepository(env.FLEET_DB,clock,{tenant:'self',globalLimits:true}).commit('self',crypto.randomUUID(),now,'read','1=1',[],[
       [`INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,epoch,result,created_at)
-        SELECT c.tenant_id,lower(hex(randomblob(16))),'admin',?,'FLEET_HEALTH_VIEWED','/tenants',NULL,'read',$TIME FROM tenant_contracts c
-        WHERE c.tenant_id!='self' AND ${contract} AND EXISTS(SELECT 1 FROM installations i WHERE i.tenant_id=c.tenant_id AND i.environment=?)
-        AND NOT EXISTS(SELECT 1 FROM audit_events a WHERE a.tenant_id=c.tenant_id AND a.created_at>$TIME-3600000 AND a.action='FLEET_HEALTH_VIEWED' AND a.actor_id=?) AND $COMMIT`,[identity.subject,env.ENVIRONMENT,identity.subject]],
+        SELECT i.tenant_id,lower(hex(randomblob(16))),'admin',?,'FLEET_HEALTH_VIEWED',${viewed},NULL,'read',$TIME FROM installations i JOIN tenant_contracts c ON c.tenant_id=i.tenant_id AND ${contract}
+        WHERE i.tenant_id!='self' AND i.environment=?
+        AND NOT EXISTS(SELECT 1 FROM audit_events a WHERE a.tenant_id=i.tenant_id AND a.created_at>$TIME-3600000 AND a.action='FLEET_HEALTH_VIEWED' AND a.actor_id=? AND a.resource_id=${viewed}) AND $COMMIT`,[identity.subject,env.ENVIRONMENT,identity.subject]],
     ],{admin:{...identity,guard},audit:{action:'FLEET_HEALTH_VIEWED',resource:'/tenants'}});
     const groups=new Map();
     for(const r of found.slice(0,FLEET_ROWS)) {

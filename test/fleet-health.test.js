@@ -29,7 +29,7 @@ async function setup(t,{grant=true,customers=[['t-a','ok'],['t-b','offline'],['t
   }
   if(grant)run(GRANT,'self','health-grant',ISSUER,OWNER,'self','installation',null,'fleet.health.read',REALM,NOW-1,NOW+8*HOUR,NOW);
   const jwt=await accessFixture(env),controller=createConsole(()=>now,jwt.fetcher);
-  const view=async(path='/tenants',e=env)=>controller.fetch(new Request('https://console.invalid'+path,{headers:{'cf-access-jwt-assertion':await jwt.token({exp:Math.floor(now/1000)+3600,nbf:Math.floor(now/1000)-1})}}),e);
+  const view=async(path='/tenants',e=env)=>{const sub=typeof e==='string'?e:OWNER;return controller.fetch(new Request('https://console.invalid'+path,{headers:{'cf-access-jwt-assertion':await jwt.token({sub,exp:Math.floor(now/1000)+3600,nbf:Math.floor(now/1000)-1})}}),typeof e==='string'?env:e);};
   const html=async(path,e)=>{const r=await view(path,e);assert.equal(r.status,200);return r.text();};
   const audits=tenant=>get("SELECT COUNT(*) n FROM audit_events WHERE tenant_id=? AND action='FLEET_HEALTH_VIEWED'",tenant).n;
   return {db,env,run,get,view,html,audits,devices,advance:ms=>{now+=ms;}};
@@ -87,7 +87,10 @@ test('FLEET-HEALTH each view is audited in self, and once an hour per operator i
   const x=await setup(t,{customers:[['t-a','ok'],['t-b','offline'],['t-stopped','ok']]});x.run("UPDATE tenant_contracts SET state='stopping' WHERE tenant_id='t-stopped'");
   await x.html('/tenants');await x.html('/tenants');
   assert.equal(x.audits('self'),2);assert.equal(x.audits('t-a'),1);assert.equal(x.audits('t-b'),1);assert.equal(x.audits('t-stopped'),0);
-  assert.deepEqual({...x.get("SELECT actor_kind,actor_id,resource_id,result FROM audit_events WHERE tenant_id='t-a' AND action='FLEET_HEALTH_VIEWED'")},{actor_kind:'admin',actor_id:OWNER,resource_id:'/tenants',result:'read'});
+  assert.deepEqual({...x.get("SELECT actor_kind,actor_id,resource_id,result FROM audit_events WHERE tenant_id='t-a' AND action='FLEET_HEALTH_VIEWED'")},{actor_kind:'admin',actor_id:OWNER,resource_id:'/tenants/t-a/main/health',result:'read'});
+  // 顧客の監査担当者は、自分の接続先の監査画面でこの記録を読める。
+  x.run("INSERT INTO admin_memberships VALUES('t-a',?,'customer-auditor','auditor',1)",ISSUER);x.run(GRANT,'t-a','audit-grant',ISSUER,'customer-auditor','main','installation',null,'audit.read',REALM,NOW-1,NOW+DAY,NOW);
+  const audit=await x.view('/tenants/t-a/main/audit','customer-auditor');assert.equal(audit.status,200);assert.ok((await audit.text()).includes('FLEET_HEALTH_VIEWED'));
   x.advance(HOUR+1000);await x.html('/tenants');
   assert.equal(x.audits('self'),3);assert.equal(x.audits('t-a'),2);assert.equal(x.audits('t-b'),2);
 });
