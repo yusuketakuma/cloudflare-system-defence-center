@@ -336,6 +336,7 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - publication（`fleet/releases/auto/publication-broker.js`）: chunk PUTの本文を数えながら読み、content-lengthがない要求でも16MiBを超えた時点で打ち切る。
 - 任意の設定（未設定なら従来どおり）: `MCS_PUBLISHER_WORKFLOW_REFS` でpublisherの `workflow_ref` を完全一致で固定。`R0_HOST` でR0 `/v1/events` の受付hostを固定（不一致は `403 ORIGIN_DENIED`、`contracts/r0-v1.md` に追記）。
 - 試験: 回帰試験を7件追加（telemetryの再送上限と拒否パターン12件、rolloutフォームを画面のscriptごと実行する試験、監査推移の範囲、escapeと応答header、chunk上限、workflow_ref、R0 host）。`npm test` 全件pass。
+- PRレビューで判明したrollout画面の不具合（CSRFの修正で送信が通るようになり表面化）: 下書きの開始はactionの契約名 `activate_self` を経路に使い `400 UNKNOWN_ROUTE` になっていた。formの `data-api` を送信先にし、契約名と経路名の対応を1か所に置く。新規対象0件で新規成功件数だけが足りないstageには、`NO_NEW_TARGETS` を記録する明示skipの操作を出す（条件はAPIと共有する `stageSkippable`、サーバー側の再評価は不変）。画面のscriptごと実行する試験を3件追加。
 - 残: Console再構築PRで追加された監査の時間帯ヒートマップの範囲絞り込みは同PR側で対応。試験用Node image（22.16.0）の更新、`npm run check` の対象漏れ5ファイルは未対応。
 
 ## 2026-12-02 telemetry拡張（ errors / performance / jobs / release と fleet集計）

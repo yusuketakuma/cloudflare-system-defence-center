@@ -137,8 +137,8 @@ function seedAutoEnrollment(db, { tenant = 'self', installation = 'self', device
     .run(tenant, installation, device, realm, PROFILE.profile_sha256, canonical(PROFILE), NOW);
 }
 
-async function seedAutoPolicy(db) {
-  const policy = rolloutPolicy(1);
+async function seedAutoPolicy(db, over = {}) {
+  const policy = { ...rolloutPolicy(1), ...over };
   const sha = await hashAutoV3('rollout-policy', policy);
   db.sqlite.prepare(`INSERT INTO mcs_auto_policy_versions(policy_id,policy_revision,policy_raw,policy_sha256,approved_actor_ref,approval_receipt_sha256,valid_from,valid_until,active)
     VALUES(?,1,?,?,?,?,?,NULL,1)`)
@@ -382,4 +382,42 @@ test('console: 下書きrolloutは画面のscriptからself stageを開始でき
     { route: '/admin/v3/mcs/rollouts/activate', status: 200, code: undefined },
   ], shown);
   assert.deepEqual({ ...rolloutState(x, rolloutId) }, { current_stage: 'self', status: 'active' });
+});
+
+// 08章: 新規対象0件で新規成功件数だけが足りないstageは、NO_NEW_TARGETSを記録する明示skipでだけ進む。
+const needsNewSuccess = { stages: STAGES.map(x => ({ ...x, min_new_verified: x.stage === 'pct10' ? 1 : 0 })) };
+
+test('console: 新規対象0件のstageは画面からNO_NEW_TARGETSの明示skipで進められる', { timeout: 20000 }, async t => {
+  const x = await setup(t, { rollout: true });
+  const { sha } = await seedAutoPolicy(x.db, needsNewSuccess);
+  const rolloutId = seedConsoleRollout(x, { stage: 'pct10', status: 'active', policySha: sha });
+  const html = await rolloutHTML(x, rolloutId);
+  assert.deepEqual([...html.matchAll(/<li><code>([A-Z_]+)<\/code><\/li>/g)].map(m => m[1]), ['NO_NEW_SUCCESS']);
+  const { sent, shown, dataset } = await submitRolloutForm(x, html, 'advance');
+  assert.equal(dataset.reason, 'NO_NEW_TARGETS');
+  assert.deepEqual(sent.map(r => [r.route, r.status]), [['/admin/v3/mcs/rollouts/preview', 200], ['/admin/v3/mcs/rollouts/advance', 200]], shown);
+  assert.deepEqual({ ...rolloutState(x, rolloutId) }, { current_stage: 'pct10', status: 'awaiting_approval' });
+  assert.equal(x.db.sqlite.prepare('SELECT reason FROM mcs_rollout_actions WHERE rollout_id=?').get(rolloutId).reason, 'NO_NEW_TARGETS');
+});
+
+test('console: 新規対象が残るstageにはskipを出さず、未達のまま進めない', { timeout: 20000 }, async t => {
+  const x = await setup(t, { rollout: true });
+  const { sha } = await seedAutoPolicy(x.db, needsNewSuccess);
+  const rolloutId = seedConsoleRollout(x, { stage: 'pct10', status: 'active', policySha: sha });
+  const device = uuid();
+  x.db.sqlite.prepare('INSERT INTO mcs_rollout_tenants(rollout_id,tenant_id,pilot,rank,rank_sha256) VALUES(?,?,0,0,?)').run(rolloutId, 'tenant-a', H);
+  x.db.sqlite.prepare(`INSERT INTO mcs_rollout_devices(rollout_id,tenant_id,installation_id,device_id,product,trust_domain,environment,stream_id,
+    realm_epoch,scope,profile_sha256,device_rank,eligibility_sha256) VALUES(?,'tenant-a','installation-a',?,'hermes-mcs','td','synthetic','st',?,'{}',?,0,?)`)
+    .run(rolloutId, device, REALM, H, H);
+  // 同意済みの端末にして、阻害要因を新規成功件数の不足だけにする（skipの条件との差は新規対象の有無だけ）。
+  seedAutoEnrollment(x.db, { tenant: 'tenant-a', installation: 'installation-a', device });
+  x.db.sqlite.prepare("UPDATE mcs_auto_enrollments SET state='active',consent_id=?,consent_sha256=?,consent_raw='{}' WHERE device_id=?").run(uuid(), H, device);
+  const html = await rolloutHTML(x, rolloutId);
+  assert.deepEqual([...html.matchAll(/<li><code>([A-Z_]+)<\/code><\/li>/g)].map(m => m[1]), ['NO_NEW_SUCCESS']);
+  assert.ok(!html.includes('NO_NEW_TARGETS'));
+  const { sent, dataset } = await submitRolloutForm(x, html, 'advance');
+  assert.equal(dataset.reason, 'STAGE_ACCEPTED');
+  assert.deepEqual(sent.map(r => [r.route, r.status, r.code]),
+    [['/admin/v3/mcs/rollouts/preview', 200, undefined], ['/admin/v3/mcs/rollouts/advance', 409, 'STAGE_NOT_READY']]);
+  assert.deepEqual({ ...rolloutState(x, rolloutId) }, { current_stage: 'pct10', status: 'active' });
 });

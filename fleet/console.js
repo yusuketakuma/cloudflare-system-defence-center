@@ -13,7 +13,7 @@ import { setNotificationPolicy, NOTIFICATION_CONSENT } from './notifications.js'
 import { supportAdminMutation } from './support/broker.js';
 import { autoAdminMutation, contractResponse } from './releases/auto/broker.js';
 import { AutoRepository } from './releases/auto/repository.js';
-import { activePolicy, stageEvaluation, pilotMinimumException } from './releases/auto/rollout.js';
+import { activePolicy, stageEvaluation, stageSkippable, pilotMinimumException } from './releases/auto/rollout.js';
 import { caseGuard, readCase } from './support/cases.js';
 import { readOperations } from './support/operations.js';
 import { SUPPORT_CONSENT, DIAGNOSTIC_IDS, PURPOSE_CODES, actorRef } from './support/contracts.js';
@@ -654,11 +654,13 @@ async function rolloutPage(env,s,repo,identity,id,now,csrf,nonce) {
   const stageIdx=ROLLOUT_STAGES.indexOf(row.current_stage),nextStage=stageIdx>=0?ROLLOUT_STAGES[stageIdx+1]??null:null;
   const pilotEx=await pilotMinimumException(auto,id,nextStage);
   const pilotExText=pilotEx?`pilot ${pilotEx.pilot}件が10%下限 ${pilotEx.floor}件を超過（customer tenant ${pilotEx.tenants}件）。pct10の累積対象はpilot集合のみで新規non-pilot追加は0件です。10%厳守ではありません。`:null;
-  const act=(action,label,opts={})=>`<form data-api="/admin/v3/mcs/rollouts/${ROLLOUT_ROUTES[action]??action}" data-rollout="${action}" data-rollout-id="${escapeHTML(id)}" data-rev="${v.revision}" data-hrev="${v.health_revision}" data-epoch="${v.authorization_epoch}" data-reason="${ROLLOUT_REASONS[action]??'STAGE_ACCEPTED'}"${opts.stage?` data-stage="${opts.stage}"`:''}${opts.assignments?` data-assignments="${escapeHTML(opts.assignments)}"`:''}>${opts.extra??''}<button type="submit"${opts.danger?' class="danger"':''}>${label}</button></form>`;
+  const act=(action,label,opts={})=>`<form data-api="/admin/v3/mcs/rollouts/${ROLLOUT_ROUTES[action]??action}" data-rollout="${action}" data-rollout-id="${escapeHTML(id)}" data-rev="${v.revision}" data-hrev="${v.health_revision}" data-epoch="${v.authorization_epoch}" data-reason="${opts.reason??ROLLOUT_REASONS[action]??'STAGE_ACCEPTED'}"${opts.stage?` data-stage="${opts.stage}"`:''}${opts.assignments?` data-assignments="${escapeHTML(opts.assignments)}"`:''}>${opts.extra??''}<button type="submit"${opts.danger?' class="danger"':''}>${label}</button></form>`;
   const actions=[];
   if(v.status==='draft')actions.push(act('activate_self','self stageを有効化'));
   if(v.status==='active'||v.status==='awaiting_approval'){
-    if(nextStage)actions.push(act('advance',`次stage（${nextStage}）へ進める`,{stage:nextStage,
+    // 新規対象0件で新規成功件数だけが不足するstageは、理由をNO_NEW_TARGETSにした明示skipでだけ進む。
+    const skip=v.status==='active'&&evaluation!==null&&stageSkippable(evaluation);
+    if(nextStage)actions.push(act('advance',skip?`新規対象0件のstageを飛ばす（次: ${nextStage}）`:`次stage（${nextStage}）へ進める`,{stage:nextStage,reason:skip?'NO_NEW_TARGETS':undefined,
       extra:pilotExText?`<label class="meta"><input type="checkbox" required> pilot_minimum_exceptionを確認しました — ${escapeHTML(pilotExText)}</label>`:undefined}));
     actions.push(act('pause','一時停止する'),act('cancel','中止する',{danger:true}));
   }
