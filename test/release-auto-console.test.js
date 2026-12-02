@@ -306,7 +306,7 @@ test('console: 概要がrollout状態・未解決operation・要確認を集約�
 
 // 画面が配る実行時scriptをそのまま動かし、rolloutフォームの送信がCSRF検査を通ることを確かめる。
 // サーバー側の経路試験はcsrfを自前で付けるため、フォームがcsrfを送らない退行を検出できない。
-test('console: rolloutフォームは画面のscriptからCSRF付きで送信される', async t => {
+test('console: rolloutフォームは画面のscriptからCSRF付きで送信される', { timeout: 20000 }, async t => {
   const x = await setup(t);
   const rolloutId = uuid(), publicationId = uuid();
   x.db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,
@@ -327,7 +327,10 @@ test('console: rolloutフォームは画面のscriptからCSRF付きで送信さ
   const attrs = tag => Object.fromEntries([...tag.matchAll(/data-([a-z-]+)="([^"]*)"/g)].map(m => [m[1].replace(/-(.)/g, (_, c) => c.toUpperCase()), m[2]]));
   const formTag = /<form[^>]*data-rollout="pause"[^>]*>/.exec(html)?.[0];
   assert.ok(formTag, 'pause form is rendered');
-  const output = { textContent: '', scrollIntoView() {} }, button = { disabled: false }, listeners = {}, sent = [];
+  // 送信はsubmit handlerの外で進むので、応答を受けた後の結果表示を待つ。
+  const button = { disabled: false }, listeners = {}, sent = [];
+  let shown = '', settle; const settled = new Promise(resolve => { settle = resolve; });
+  const output = { get textContent() { return shown; }, set textContent(value) { shown = value; if (sent.length) settle(); }, scrollIntoView() {} };
   const form = { dataset: attrs(formTag), querySelector: () => button, querySelectorAll: () => [] };
   const document = {
     addEventListener: (type, fn) => (listeners[type] ??= []).push(fn),
@@ -344,7 +347,7 @@ test('console: rolloutフォームは画面のscriptからCSRF付きで送信さ
   vm.runInNewContext(script, { document, fetch, crypto, FormData, URL, Blob, WeakMap, Date, JSON, Number, Object, Array, Uint8Array, Error,
     setTimeout: () => 0, location: { reload() {} }, window: {}, console });
   for (const fn of listeners.submit) await fn({ target: form, preventDefault() {} });
-  for (let i = 0; i < 200 && output.textContent === '確認中…'; i++) await new Promise(resolve => setImmediate(resolve));
+  await settled;
   assert.equal(sent.length, 1, output.textContent);
   assert.equal(sent[0].route, '/admin/v3/mcs/rollouts/pause');
   assert.notEqual(sent[0].code, 'CSRF_DENIED', 'the form must send the page CSRF token');
