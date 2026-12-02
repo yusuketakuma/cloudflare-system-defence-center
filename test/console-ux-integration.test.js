@@ -28,7 +28,7 @@ async function overview(t,flags={},states={}) {
 
 test('UX overview with every optional flag off reads no optional table and hides their navigation',async t=>{
   const {html,seen}=await overview(t);
-  for(const text of ['有効な端末','要確認の端末','登録待ち','本日の受付','通信の鮮度','監査の推移','システムの状態','受付量と上限','最近の監査','有効な機能'])assert.ok(html.includes(text),text);
+  for(const text of ['有効な端末','要確認の端末','登録待ち','本日の受付','通信の鮮度','監査の推移','システムの状態','受付量と上限','最近の監査','有効な機能','全体の状態','イベントの流れ','監査イベント（14日）'])assert.ok(html.includes(text),text);
   for(const text of ['開いている案件','支援操作（進行中）','診断バッチ受領','有効な初回設定','支援操作の状態'])assert.ok(!html.includes(text),text);
   assert.ok(!seen.some(s=>/support_|provision_heads|diagnostic_batches/.test(s.sql)),'no optional table is read');
   assert.ok(!html.includes('href="/support"')&&!html.includes('href="/web/observations"'));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeHTML, shell, navigation, pill, panel, kpiRow, table, statusBar, meter, activityChart, stateBars, attentionList, featureFlags, facts, STYLES } from '../fleet/console-ui.js';
+import { escapeHTML, shell, navigation, pill, panel, kpiRow, table, statusBar, meter, activityChart, stateBars, attentionList, featureFlags, facts, STYLES, RUNTIME, statusBanner, sparkline, heatmap, eventRiver, vitalGlyph, vitalStrip, arrange, filterBox, deviceCards } from '../fleet/console-ui.js';
 
 // Synthetic values only; the module never touches DB, env or network.
 const evil='<script>alert(1)</script>"\'&';
@@ -9,7 +9,7 @@ const page=content=>shell({title:'概要',content,csrf:'1792663200.'+'a'.repeat(
 test('Console UI shell keeps the existing page contract and CSP-safe output',()=>{
   const html=page(panel('端末',table({caption:'端末',columns:[{label:'別名'}],rows:[[evil]],empty:'なし'})));
   assert.match(html,/<html lang="ja">/);assert.match(html,/<meta name="csrf" content="1792663200\.a{64}">/);assert.match(html,/<p id="result" role="status" aria-live="polite"><\/p>/);
-  assert.match(html,/<style nonce="synthetic-nonce">/);assert.match(html,/<script nonce="synthetic-nonce">void 0<\/script>/);
+  assert.match(html,/<style nonce="synthetic-nonce">/);assert.ok(html.includes(`<script nonce="synthetic-nonce">void 0\n;${RUNTIME}</script>`)&&RUNTIME.startsWith('try{')&&RUNTIME.endsWith('catch(e){}'),'page script runs first; the shared enhancement is isolated in the one nonce\'d script');
   assert.ok(STYLES.includes('.scroll{overflow-x:auto}')&&STYLES.includes('.scroll:focus-visible'));
   assert.doesNotMatch(html,/ style="|<img|data:|https?:\/\/|@import|url\((?!#)/);
   assert.ok(!html.includes('<script>alert(1)')&&html.includes('&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39;&amp;'));
@@ -60,4 +60,49 @@ test('Console UI tables, KPI tiles, facts and flags escape every value and keep 
   assert.ok(facts([[evil,evil]]).includes('&lt;script&gt;'));assert.match(featureFlags([{label:'診断',on:false}]),/無効/);
   assert.equal(escapeHTML(null),'未取得');assert.match(pill('unknown-tone','x'),/pill tone-neutral/);
   assert.match(attentionList([{tone:'critical',status:'オフライン',title:evil,detail:'24時間超',href:'/devices/x'}]),/&lt;script&gt;[\s\S]*href="\/devices\/x"/);
+});
+
+test('Console UI briefing banner states the worst tone in words with per-tone counts and never claims clear while items remain',()=>{
+  const clear=statusBanner([],{lines:[evil]});
+  assert.match(clear,/banner tone-good/);assert.ok(clear.includes('人の確認が必要な項目はありません')&&!clear.includes('href="#attention"'));
+  assert.ok(clear.includes('<ul class="briefing"><li>&lt;script&gt;')&&!clear.includes('<script>'));
+  const bad=statusBanner([{tone:'warning'},{tone:'critical'},{tone:'critical'},{tone:'bogus'}]);
+  assert.match(bad,/banner tone-critical/);assert.ok(bad.includes('要対応の項目があります')&&bad.includes('要対応 2件')&&bad.includes('注意 1件')&&bad.includes('href="#attention"'));
+  assert.match(statusBanner([{tone:'neutral'}]),/確認が必要な項目があります/);
+});
+
+test('Console UI vital glyph keeps each evidence axis separate, names every value and marks unknown without color alone',()=>{
+  const g=vitalGlyph([['通信','good','オンライン'],['プロセス','critical','停止中'],['時計','bogus',evil],['観測','warning','遅延']],'合成Mac');
+  assert.equal((g.match(/<path class="ring-/g)??[]).length,4);assert.match(g,/ring-neutral/);assert.match(STYLES,/\.ring-neutral\{[^}]*stroke-dasharray/);
+  assert.match(g,/aria-label="合成Mac — 通信: オンライン、プロセス: 停止中、/);assert.ok(g.includes('■')&&!g.includes('<script>'));
+  assert.equal(vitalGlyph([]),'');
+  const strip=vitalStrip([{href:'/devices/a',alias:'A',vitals:[['通信','good','ok']]},{href:'/devices/b',alias:'B',vitals:[['通信','critical','offline']]}]);
+  assert.ok(strip.indexOf('/devices/b')<strip.indexOf('/devices/a'),'worst device first');
+  assert.match(deviceCards([{href:'/devices/a',alias:'A',vitals:[['通信','good','ok']]}],{id:'device-cards'}),/id="device-cards"[\s\S]*class="vital"[\s\S]*data-search-item="A"/);
+});
+
+test('Console UI event river, heatmap and sparkline are labeled, focusable, escaped and keep a table view',()=>{
+  const bins=[{label:'10-22 00〜04時',dayStart:'10-22'},{label:'10-22 04〜08時'}];
+  const river=eventRiver({key:'r',title:'全領域',bins,lanes:[{label:'端末・登録',cells:[{count:3,detail:evil},{count:0}]},{label:'支援・診断',cells:[{count:0},{count:1}]}]});
+  assert.equal((river.match(/<g class="mark" tabindex="0" role="img"/g)??[]).length,2);assert.match(river,/aria-label="端末・登録 10-22 00〜04時: 3件"/);
+  assert.ok(river.includes('数値を表で見る')&&river.includes('&lt;script&gt;')&&!river.includes('<script>'));
+  assert.match(eventRiver({key:'r',title:'t',bins,lanes:[{label:'a',cells:[{count:0},{count:0}]}]}),/class="empty"/);
+  const heat=heatmap({key:'h',title:'時間帯',rows:[{label:'10-22',cells:Array.from({length:24},(_,h)=>h===9?8:h===10?1:0)}]});
+  assert.equal((heat.match(/<g class="mark"/g)??[]).length,24);assert.match(heat,/class="heat-4"/);assert.match(heat,/class="heat-1"/);assert.match(heat,/10-22 09時台: 8件/);assert.match(heat,/9時台（8件）/);
+  assert.match(heatmap({key:'h',title:'t',rows:[]}),/記録はありません。/);
+  assert.match(sparkline([0,3,1],'推移'),/role="img" aria-label="推移: 最小 0 \/ 最大 3 \/ 最新 1"/);assert.equal(sparkline([1],'x'),'');
+  assert.match(kpiRow([{label:'監査',value:4,trend:{values:[1,3]}}]),/class="spark"/);
+  for(const out of [river,heat])assert.doesNotMatch(out,/ style="|<img|data:/);
+});
+
+test('Console UI arranges sections by severity, stays usable without script and themes both modes from tokens',()=>{
+  assert.equal(arrange([['good','A'],['warning','B'],['critical','C'],['good',''],['warning','D']]),'C\nB\nD\nA');
+  const box=filterBox({target:'audit-table'});assert.match(box,/data-enhanced hidden/);assert.match(box,/data-filter="audit-table"/);assert.match(box,/<output aria-live="polite">/);
+  const t=table({caption:'監査',id:'audit-table',sortable:true,columns:[{label:'時刻'}],rows:[[{text:evil,sort:5}]],empty:'なし'});
+  assert.match(t,/id="audit-table"/);assert.match(t,/<table data-sortable>/);assert.match(t,/<td data-sort="5">&lt;script&gt;/);
+  const html=page('');
+  assert.match(html,/<dialog class="palette"/);assert.equal((html.match(/data-enhanced hidden/g)??[]).length,2,'search and theme controls appear only once the script runs');
+  assert.match(STYLES,/@media \(prefers-color-scheme:dark\)\{:root:not\(\[data-theme="light"\]\)/);assert.match(STYLES,/:root\[data-theme="dark"\]\{color-scheme:dark/);
+  assert.doesNotMatch(STYLES.replace(/:root[^}]*\}/g,'').replace(/\{color-scheme:dark[^}]*\}/g,''),/#[0-9a-f]{6}\b/i,'colors outside the token blocks would not follow the theme');
+  assert.doesNotMatch(RUNTIME,/innerHTML|insertAdjacentHTML|document\.write|eval\(|fetch\(/);
 });

@@ -333,3 +333,11 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 契約: `contracts/telemetry/v1/` に `errors` `performance` `jobs` `release` を追加。未知セクション/未知項目は拒否し、section別validator registry・schema・README・Console表示を同時更新。MCS側contract copyとはbyte一致を維持する。
 - 実装: `fleet/telemetry.js` に4 validatorを追加。Console端末telemetry詳細へエラー集計・容量カウンタ・job滞留・版情報表示を追加し、概要へ端末別最新telemetry集計を追加。保存は従来どおりsection名をキーにしたJSONでmigration不要。
 - 送信側連携: hermes-mcs側はdurable outbox・同一report再送・5分間隔のerror/critical優先点検を実装。中央は順序強制せず、duplicate/409 semanticsを変更しない。
+
+## 2026-12-02 Console UI/UX 再構築（フェーズ1）
+
+- 目的: 全情報を1か所で把握でき、グラフと対話操作で状況を読めるConsoleへ作り替える。API・DB・権限・実行flag・CSPは不変。
+- 設計: [docs/design/console-ux.md](docs/design/console-ux.md)。状況ブリーフィング、バイタルリング、イベントの流れ（全領域の時間軸）、深刻度順の自己再編、検索パレットの5点を軸にする。
+- 実装: `fleet/console-ui.js` を配色トークン化しダーク対応。共通script（配色切替・検索・目次・tooltip・キーボード移動・並べ替え・絞り込み）を追加。`fleet/console.js` の自社・顧客の概要、端末一覧、監査画面を新部品へ移行。自社の端末表示は12列tableからcardへ統一。
+- 試験: `npm run check` pass、`npm test` 1293/1293 pass。Chromium（1360px/390px、ライト/ダーク）で描画・tooltip・検索・並べ替え・絞り込みを合成データで確認。`python3 test/run_sandbox.py` は未実行。
+- 残: フェーズ2以降（端末詳細・telemetry時系列、支援・配信・初回設定画面の移行、時刻の巻き戻し表示）。

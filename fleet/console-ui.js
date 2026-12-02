@@ -1,71 +1,127 @@
 // Pure presentation for the server-rendered Console: strings in, HTML strings out. No DB, env or network access.
 // CSP allows only the nonce'd <style>/<script>, so nothing here emits style="" attributes, <img>, data: URIs or remote assets.
+// Design notes, research basis and the phased plan: docs/design/console-ux.md.
 
 export const escapeHTML=v=>String(v??'未取得').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const attr=v=>escapeHTML(v);
 const num=v=>Number.isFinite(v)?v:0;
 
-/** Status tones are reserved meaning, always shown with an icon and a label (validated with the dataviz palette script). */
+/** Status tones are reserved meaning, always shown with an icon and a label (validated with the dataviz palette script, light and dark). */
 export const TONES=Object.freeze({
   good:{icon:'●',label:'正常'},warning:{icon:'▲',label:'注意'},critical:{icon:'■',label:'要対応'},neutral:{icon:'○',label:'不明'},info:{icon:'◆',label:'情報'},
 });
 const tone=t=>Object.hasOwn(TONES,t)?t:'neutral';
+const TONE_RANK={critical:3,warning:2,info:1,neutral:1,good:0};
 
-export const STYLES=`:root{--ink:#15283b;--ink-2:#3d5368;--ink-3:#5b6f82;--bg:#f3f6f8;--surface:#ffffff;--line:#d2dce5;--line-2:#e6ecf1;--brand:#124c76;--brand-ink:#ffffff;--focus:#b87500;
---good:#1f6fbf;--warning:#d69a00;--critical:#c0392b;--neutral:#8a96a3;--good-bg:#e9f2fb;--warning-bg:#fff4dc;--critical-bg:#fbeceb;--neutral-bg:#eef1f4;--info-bg:#eef3f8;
+// Every color is a token so the dark theme is a selected palette (not an automatic flip).
+// Status steps: light #1f6fbf/#d69a00/#c0392b on #fff, dark #4a9be8/#c49710/#d9434a on #152330 — both pass the CVD/normal-vision/contrast checks.
+const DARK=`color-scheme:dark;--ink:#e4ecf3;--ink-2:#b8c7d4;--ink-3:#93a5b5;--bg:#0c1620;--surface:#152330;--surface-2:#1b2c3b;--line:#2c4052;--line-2:#213343;
+--brand:#2b6cb0;--brand-ink:#ffffff;--brand-hover:#3a7cc2;--chart:#5aa6ee;--link:#7cb8f2;--link-hover:#a9d0f5;--focus:#f0b429;
+--side-bg:#08111a;--side-ink:#dce7f0;--side-muted:#8fa6b9;--side-hover:#16324a;--side-current-bg:#dce7f0;--side-current-ink:#08111a;
+--good:#4a9be8;--warning:#c49710;--critical:#d9434a;--neutral:#7b8a98;
+--good-bg:#15304a;--good-ink:#a9d0f5;--good-line:#24507a;--warning-bg:#3a2e0c;--warning-ink:#f0d48a;--warning-line:#6b5416;--critical-bg:#3d1a1d;--critical-ink:#f4b4b0;--critical-line:#7a2f33;
+--neutral-bg:#222f3b;--neutral-ink:#c3ced8;--neutral-line:#3a4b5b;--info-bg:#1a2a3a;--info-ink:#b9cde0;--info-line:#33485c;
+--hatch-bg:#2a3846;--hatch-line:#8796a4;--heat-0:#1d2d3b;--heat-1:#1757ac;--heat-2:#2370cd;--heat-3:#519ced;--heat-4:#b6d5f8;--shadow:0 1px 2px rgba(0,0,0,.4);--overlay:rgba(0,0,0,.6);`;
+
+export const STYLES=`:root{color-scheme:light;--ink:#15283b;--ink-2:#3d5368;--ink-3:#586c7f;--bg:#f2f5f8;--surface:#ffffff;--surface-2:#f7f9fb;--line:#d2dce5;--line-2:#e6ecf1;
+--brand:#124c76;--brand-ink:#ffffff;--brand-hover:#0d3a5c;--chart:#124c76;--link:#084e8a;--link-hover:#063a66;--focus:#b87500;
+--side-bg:#0f2b42;--side-ink:#e4edf4;--side-muted:#9fb6c9;--side-hover:#1b4262;--side-current-bg:#e4edf4;--side-current-ink:#0f2b42;
+--good:#1f6fbf;--warning:#d69a00;--critical:#c0392b;--neutral:#8a96a3;
+--good-bg:#e9f2fb;--good-ink:#154f8c;--good-line:#b9d3ef;--warning-bg:#fff4dc;--warning-ink:#6b4b00;--warning-line:#efd08a;--critical-bg:#fbeceb;--critical-ink:#8e2a20;--critical-line:#efc1bb;
+--neutral-bg:#eef1f4;--neutral-ink:#46525e;--neutral-line:#d3dae1;--info-bg:#eef3f8;--info-ink:#284a68;--info-line:#cad8e6;
+--hatch-bg:#e4e8ec;--hatch-line:#7d8996;--heat-0:#eef3f8;--heat-1:#b6d5f8;--heat-2:#6aabf1;--heat-3:#2370cd;--heat-4:#0e3d7e;--shadow:0 1px 2px rgba(15,43,66,.06);--overlay:rgba(8,17,26,.45);
 font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--bg)}
-*{box-sizing:border-box}body{margin:0;background:var(--bg)}a{color:#084e8a}a:hover{color:#063a66}
-.skip{position:absolute;left:-999px}.skip:focus{left:1rem;top:1rem;background:var(--surface);padding:.5rem 1rem;z-index:2}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${DARK}}}
+:root[data-theme="dark"]{${DARK}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}a{color:var(--link)}a:hover{color:var(--link-hover)}
+.skip{position:absolute;left:-999px}.skip:focus{left:1rem;top:1rem;background:var(--surface);padding:.5rem 1rem;z-index:5}
 .app{display:grid;grid-template-columns:1fr;min-height:100vh}
-.side{background:#0f2b42;color:#e4edf4;padding:1rem}.side a{color:#e4edf4;text-decoration:none}.brand{display:block;font-weight:700;font-size:1.05rem;margin-bottom:.25rem}
-.scope{display:block;font-size:.85rem;color:#b9cddd;margin-bottom:1rem}
-.nav-group{margin:0 0 1rem}.nav-group h2{font-size:.78rem;letter-spacing:.04em;color:#9fb6c9;margin:.5rem 0;font-weight:600}
+.side{background:var(--side-bg);color:var(--side-ink);padding:1rem}.side a{color:var(--side-ink);text-decoration:none}.brand{display:block;font-weight:700;font-size:1.05rem;margin-bottom:.25rem;letter-spacing:.01em}
+.scope{display:block;font-size:.85rem;color:var(--side-muted);margin-bottom:1rem}
+.nav-group{margin:0 0 1rem}.nav-group h2{font-size:.78rem;letter-spacing:.04em;color:var(--side-muted);margin:.5rem 0;font-weight:600}
 .nav-group ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem}
 .nav-group a{display:block;padding:.5rem .75rem;border-radius:.375rem;min-height:44px;line-height:1.75}
-.nav-group a:hover{background:#1b4262}.nav-group a[aria-current="page"]{background:#e4edf4;color:#0f2b42;font-weight:700}
+.nav-group a:hover{background:var(--side-hover)}.nav-group a[aria-current="page"]{background:var(--side-current-bg);color:var(--side-current-ink);font-weight:700}
+.content{min-width:0;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:flex-end;gap:.5rem;padding:.5rem clamp(1rem,3vw,2rem);background:var(--bg);border-bottom:1px solid var(--line-2)}
+.topbar .crumb{margin-right:auto;color:var(--ink-3);font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tool{display:inline-flex;align-items:center;gap:.5rem;background:var(--surface);color:var(--ink-2);border:1px solid var(--line);font-size:.9rem;padding:.35rem .75rem}
+.tool:hover{background:var(--surface-2);color:var(--ink)}
+kbd{font:inherit;font-size:.78rem;border:1px solid var(--line);border-bottom-width:2px;border-radius:.25rem;padding:0 .35rem;color:var(--ink-3);background:var(--surface-2)}
 main{padding:clamp(1rem,3vw,2rem);min-width:0}
 .page-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.5rem 1rem;margin-bottom:1rem}
-h1{font-size:1.6rem;margin:0}h2{font-size:1.2rem;margin:1.5rem 0 .75rem}h3{font-size:1.05rem}
+h1{font-size:1.6rem;margin:0;letter-spacing:.01em}h2{font-size:1.2rem;margin:1.5rem 0 .75rem}h3{font-size:1.05rem}
 .meta{color:var(--ink-3);font-size:.9rem;margin:0}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:.5rem;padding:clamp(1rem,2.5vw,1.5rem);margin:0 0 1rem}
+.toc{margin:0 0 1rem}.toc ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.35rem}
+.toc a{display:inline-flex;align-items:center;min-height:36px;padding:.2rem .75rem;border:1px solid var(--line);border-radius:999px;background:var(--surface);text-decoration:none;font-size:.88rem;color:var(--ink-2)}
+.toc a:hover,.toc a[aria-current="true"]{border-color:var(--brand);color:var(--ink)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:.5rem;padding:clamp(1rem,2.5vw,1.5rem);margin:0 0 1rem;box-shadow:var(--shadow);scroll-margin-top:4.5rem;min-width:0}
 .panel>h2:first-child{margin-top:0}
 .grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr));margin:0 0 1rem}.grid-2{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr))}
-.kpi{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:.5rem;padding:1rem}
+.grid-2>.panel{margin:0 0 1rem}
+.banner{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.25rem;border:1px solid var(--line);border-left:6px solid var(--neutral);border-radius:.5rem;background:var(--surface);padding:1rem 1.25rem;margin:0 0 1rem;box-shadow:var(--shadow)}
+.banner .banner-icon{font-size:1.4rem;line-height:1}.banner strong{font-size:1.15rem}.banner .banner-text{flex:1 1 16rem;min-width:0}.banner .banner-text p{margin:.15rem 0 0}
+.banner.tone-good{border-left-color:var(--good)}.banner.tone-good .banner-icon{color:var(--good)}.banner.tone-warning{border-left-color:var(--warning)}.banner.tone-warning .banner-icon{color:var(--warning)}
+.banner.tone-critical{border-left-color:var(--critical)}.banner.tone-critical .banner-icon{color:var(--critical)}.banner.tone-info .banner-icon,.banner.tone-neutral .banner-icon{color:var(--ink-3)}
+.briefing{margin:.5rem 0 0;padding:0 0 0 1.1rem;color:var(--ink-2)}.briefing li{margin:.1rem 0}
+.banner .chips{display:flex;flex-wrap:wrap;gap:.35rem;margin:0;padding:0;list-style:none}
+.kpi{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:.5rem;padding:1rem;box-shadow:var(--shadow);min-width:0}
 .kpi.tone-good{border-left-color:var(--good)}.kpi.tone-warning{border-left-color:var(--warning)}.kpi.tone-critical{border-left-color:var(--critical)}.kpi.tone-neutral{border-left-color:var(--neutral)}.kpi.tone-info{border-left-color:var(--brand)}
+.kpi>a{text-decoration:none;color:inherit;display:block}.kpi>a:hover .kpi-value{color:var(--link-hover)}
 .kpi-label{margin:0;color:var(--ink-2);font-size:.9rem}.kpi-value{margin:.25rem 0;font-size:2rem;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
 .kpi-value small{font-size:.95rem;font-weight:500;color:var(--ink-3);margin-left:.25rem}.kpi-hint{margin:0;font-size:.85rem;color:var(--ink-3)}
+.spark{display:block;width:100%;height:28px;margin:.35rem 0 .15rem;overflow:visible}.spark .spark-line{fill:none;stroke:var(--chart);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.spark .spark-area{fill:var(--chart);opacity:.12}.spark .spark-end{fill:var(--chart)}
 .pill{display:inline-flex;align-items:center;gap:.35rem;padding:.1rem .6rem;border-radius:999px;font-size:.88rem;border:1px solid transparent;white-space:nowrap}
-.pill.tone-good{background:var(--good-bg);color:#154f8c;border-color:#b9d3ef}.pill.tone-warning{background:var(--warning-bg);color:#6b4b00;border-color:#efd08a}
-.pill.tone-critical{background:var(--critical-bg);color:#8e2a20;border-color:#efc1bb}.pill.tone-neutral{background:var(--neutral-bg);color:#46525e;border-color:#d3dae1}.pill.tone-info{background:var(--info-bg);color:#284b6b;border-color:#cbd9e6}
+.pill.tone-good{background:var(--good-bg);color:var(--good-ink);border-color:var(--good-line)}.pill.tone-warning{background:var(--warning-bg);color:var(--warning-ink);border-color:var(--warning-line)}
+.pill.tone-critical{background:var(--critical-bg);color:var(--critical-ink);border-color:var(--critical-line)}.pill.tone-neutral{background:var(--neutral-bg);color:var(--neutral-ink);border-color:var(--neutral-line)}.pill.tone-info{background:var(--info-bg);color:var(--info-ink);border-color:var(--info-line)}
 table{border-collapse:collapse;width:100%;background:var(--surface)}caption{text-align:left;font-weight:600;padding:0 0 .5rem}
 th,td{text-align:left;border-bottom:1px solid var(--line);padding:.65rem .7rem;overflow-wrap:anywhere;vertical-align:top}
-thead th{background:#f7f9fb;font-size:.88rem;color:var(--ink-2);position:sticky;top:0}tbody tr:hover{background:#f7fafc}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
-.scroll{overflow-x:auto}.scroll:focus-visible{outline:3px solid var(--focus);outline-offset:3px}.web-observations{min-width:60rem}.device-table{min-width:64rem}.grid.kpis{grid-template-columns:repeat(auto-fill,minmax(min(10rem,100%),1fr))}
-.empty{color:var(--ink-3);padding:1rem;border:1px dashed var(--line);border-radius:.5rem;background:#fafbfc;margin:0}
-dl.facts{display:grid;grid-template-columns:minmax(min(10rem,40%),auto) 1fr;gap:.25rem 1rem;margin:0}dl.facts dt{font-weight:600;color:var(--ink-2)}dl.facts dd{margin:0;overflow-wrap:anywhere}dl.facts dd .nowrap{white-space:nowrap;overflow-wrap:normal}
+thead th{background:var(--surface-2);font-size:.88rem;color:var(--ink-2);position:sticky;top:0}tbody tr:hover{background:var(--surface-2)}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+th .sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:.3rem;min-height:28px;color:inherit;font-weight:600}th .sort::after{content:"↕";color:var(--ink-3);font-size:.8em}
+th[aria-sort="ascending"] .sort::after{content:"↑";color:var(--ink)}th[aria-sort="descending"] .sort::after{content:"↓";color:var(--ink)}th .sort:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.scroll{overflow-x:auto}.scroll:focus-visible{outline:3px solid var(--focus);outline-offset:3px}.web-observations{min-width:60rem}.device-table{min-width:64rem}.grid.kpis{grid-template-columns:repeat(auto-fill,minmax(min(9.5rem,100%),1fr))}
+.empty{color:var(--ink-3);padding:1rem;border:1px dashed var(--line);border-radius:.5rem;background:var(--surface-2);margin:0}
+dl.facts{display:grid;grid-template-columns:minmax(min(10rem,40%),auto) 1fr;gap:.25rem 1rem;margin:0}dl.facts dt{font-weight:600;color:var(--ink-2)}dl.facts dd{margin:0;overflow-wrap:anywhere}dl.facts dd .nowrap{white-space:nowrap}
 dt{font-weight:bold;margin-top:.6rem}dd{margin:0 0 .5rem;overflow-wrap:anywhere}
 .attention{list-style:none;margin:0;padding:0}.attention li{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;padding:.6rem 0;border-bottom:1px solid var(--line-2)}
 .attention li:last-child{border-bottom:0}
+.filter{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 .75rem}.filter label{margin:0;display:flex;align-items:center;gap:.5rem;flex:1 1 16rem}.filter input{flex:1;min-width:0}
+.filter output{color:var(--ink-3);font-size:.88rem}
 .chart{margin:0}.chart figcaption{font-weight:600;margin-bottom:.5rem}.chart svg{display:block;width:100%;max-width:100%;height:auto;overflow:visible}
 .chart .axis{stroke:var(--line);stroke-width:1}.chart .grid-line{stroke:var(--line-2);stroke-width:1}.chart text{fill:var(--ink-3);font-size:12px}
 .mark-good{fill:var(--good)}.mark-warning{fill:var(--warning)}.mark-critical{fill:var(--critical)}.mark-neutral{fill:url(#sdc-hatch)}.mark-brand,.mark-info{fill:var(--brand)}.track{fill:var(--line-2)}
-.chart .mark:hover,.chart .mark:focus{opacity:.82}.hatch-bg{fill:#e4e8ec}.hatch-line{stroke:#7d8996;stroke-width:2}
+.chart .mark-brand{fill:var(--chart)}
+.heat-0{fill:var(--heat-0)}.heat-1{fill:var(--heat-1)}.heat-2{fill:var(--heat-2)}.heat-3{fill:var(--heat-3)}.heat-4{fill:var(--heat-4)}
+.heat-scale{display:flex;align-items:center;gap:.25rem;font-size:.85rem;color:var(--ink-3);margin:.5rem 0 0;padding:0;list-style:none}.heat-scale .swatch{border:1px solid var(--line)}
+.swatch.heat-0{background:var(--heat-0)}.swatch.heat-1{background:var(--heat-1)}.swatch.heat-2{background:var(--heat-2)}.swatch.heat-3{background:var(--heat-3)}.swatch.heat-4{background:var(--heat-4)}
+.chart .mark{cursor:default}.chart .mark:hover,.chart .mark:focus,.chart .mark.is-active{opacity:.82}.chart .mark:focus{outline:none}.chart .mark:focus-visible rect{stroke:var(--focus);stroke-width:3}
+.vitals{display:flex;flex-wrap:wrap;gap:.75rem;margin:0 0 1rem;padding:0;list-style:none}
+.vitals a{display:flex;align-items:center;gap:.6rem;padding:.5rem .9rem .5rem .5rem;border:1px solid var(--line);border-radius:999px;background:var(--surface);text-decoration:none;color:var(--ink);box-shadow:var(--shadow);min-height:44px}
+.vitals a:hover{border-color:var(--brand)}.vitals .vital-name{font-weight:600;overflow-wrap:anywhere}.vitals .vital-note{display:block;font-size:.82rem;color:var(--ink-3)}
+.vital{width:44px;height:44px;flex:none;display:block}.vital path{fill:none;stroke-width:6;stroke-linecap:butt}.vital text{font-size:13px;text-anchor:middle;fill:var(--ink)}
+.ring-good{stroke:var(--good)}.ring-warning{stroke:var(--warning)}.ring-critical{stroke:var(--critical)}.ring-info{stroke:var(--brand)}.ring-neutral{stroke:var(--neutral);stroke-dasharray:3 3}
+.device-card .card-head{display:flex;align-items:center;gap:.6rem}
+.river .lane-line{stroke:var(--line-2);stroke-width:1}.river .day-line{stroke:var(--line);stroke-width:1;stroke-dasharray:2 3}.river .hit{fill:transparent}.river .lane-label{fill:var(--ink-2)}
+.chart .mark:focus-visible circle{stroke:var(--focus);stroke-width:3}
+.hatch-bg{fill:var(--hatch-bg)}.hatch-line{stroke:var(--hatch-line);stroke-width:2}
 .legend{list-style:none;margin:.5rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-size:.9rem}.legend li{display:flex;align-items:center;gap:.4rem}
 .swatch{width:.8rem;height:.8rem;border-radius:2px;display:inline-block}.swatch.tone-good{background:var(--good)}.swatch.tone-warning{background:var(--warning)}.swatch.tone-critical{background:var(--critical)}
-.swatch.tone-neutral{background:repeating-linear-gradient(45deg,#e4e8ec 0 2px,#7d8996 2px 4px)}.swatch.brand,.swatch.tone-info{background:var(--brand)}
+.swatch.tone-neutral{background:repeating-linear-gradient(45deg,var(--hatch-bg) 0 2px,var(--hatch-line) 2px 4px)}.swatch.brand,.swatch.tone-info{background:var(--brand)}
 .meter-row svg{display:block;width:100%}
 .axis-labels{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;margin:.25rem 0 0;font-size:.85rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
-details.data{margin-top:.5rem;font-size:.9rem}details.data summary{cursor:pointer;color:#084e8a;min-height:44px;display:flex;align-items:center}
+details.data{margin-top:.5rem;font-size:.9rem}details.data summary{cursor:pointer;color:var(--link);min-height:44px;display:flex;align-items:center}
 .meter-row{margin:.75rem 0}.meter-row .meter-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;font-size:.92rem}
 .flag-list{list-style:none;margin:0;padding:0;display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))}
 .flag-list li{display:flex;justify-content:space-between;align-items:center;gap:.75rem;border:1px solid var(--line-2);border-radius:.375rem;padding:.55rem .75rem}
-label{display:block;margin:1rem 0}input,select,textarea{font:inherit;padding:.5rem;max-width:100%;border:1px solid #9fb0c0;border-radius:.25rem;background:var(--surface);color:var(--ink)}
+label{display:block;margin:1rem 0}input,select,textarea{font:inherit;padding:.5rem;max-width:100%;border:1px solid var(--line);border-radius:.25rem;background:var(--surface);color:var(--ink)}
 button{font:inherit;min-height:44px;padding:.5rem 1rem;background:var(--brand);color:var(--brand-ink);border:0;border-radius:.25rem;cursor:pointer}
-button:hover{background:#0d3a5c}button:disabled{opacity:.6;cursor:progress}
-button.danger{background:var(--critical)}button.danger:hover{background:#96271d}
+button:hover{background:var(--brand-hover)}button:disabled{opacity:.6;cursor:progress}
+button.danger{background:var(--critical)}button.danger:hover{filter:brightness(.9)}
+button.tool{min-height:36px}button.tool:hover{background:var(--surface-2)}
 a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible,.mark:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}.provision-bundle{width:100%}code{overflow-wrap:anywhere}
-.warning{border-left:4px solid #a45400;padding:.75rem;background:#fff7e8}
+.warning{border-left:4px solid var(--warning);padding:.75rem;background:var(--warning-bg);color:var(--ink)}
 #result{white-space:pre-wrap;overflow-wrap:anywhere;min-height:2rem;margin:1rem 0 0}#result:not(:empty){padding:.75rem 1rem;border:1px solid var(--line);border-radius:.375rem;background:var(--surface)}
 form{padding:1rem 0;border-top:1px solid var(--line-2)}
 article{border-top:1px solid var(--line-2);padding-top:.5rem}
@@ -74,6 +130,15 @@ article{border-top:1px solid var(--line-2);padding-top:.5rem}
 .device-card h3{margin:0;font-size:1.05rem;overflow-wrap:anywhere}
 .card-pills{display:flex;flex-wrap:wrap;gap:.35rem;margin:.4rem 0 .6rem}
 .card-pills .pill{white-space:normal;text-align:left}
+.tip{position:fixed;z-index:10;pointer-events:none;max-width:18rem;padding:.4rem .6rem;border-radius:.375rem;background:var(--ink);color:var(--bg);font-size:.85rem;line-height:1.4;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.tip span{display:block}.tip .tip-more{opacity:.8;font-size:.8rem;margin-top:.15rem}.tip strong{display:block;font-size:1rem;font-variant-numeric:tabular-nums}
+dialog.palette{width:min(36rem,calc(100vw - 2rem));max-height:min(32rem,80vh);padding:0;border:1px solid var(--line);border-radius:.75rem;background:var(--surface);color:var(--ink);box-shadow:0 20px 50px rgba(0,0,0,.3);margin-top:10vh}
+dialog.palette::backdrop{background:var(--overlay)}
+.palette input{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:1rem 1.25rem;font-size:1.05rem;background:transparent}.palette input:focus-visible{outline:none;border-bottom-color:var(--focus)}
+.palette ul{list-style:none;margin:0;padding:.5rem;overflow-y:auto;max-height:calc(min(32rem,80vh) - 7rem)}
+.palette li[role="option"]{display:flex;justify-content:space-between;gap:1rem;padding:.55rem .75rem;border-radius:.375rem;cursor:pointer}
+.palette li[aria-selected="true"]{background:var(--info-bg);color:var(--ink);outline:1px solid var(--info-line)}
+.palette li .group{color:var(--ink-3);font-size:.82rem;white-space:nowrap}.palette .palette-foot{margin:0;padding:.5rem 1.25rem;border-top:1px solid var(--line-2);font-size:.82rem;color:var(--ink-3)}
 @media (min-width:64rem){.app{grid-template-columns:15.5rem 1fr}.side{position:sticky;top:0;height:100vh;overflow-y:auto}.nav-group ul{display:block}}
 @media (prefers-reduced-motion:no-preference){
 .grow-x{transform-box:fill-box;transform-origin:left center;animation:sdc-grow-x .6s cubic-bezier(.2,.7,.2,1) both}
@@ -81,8 +146,8 @@ article{border-top:1px solid var(--line-2);padding-top:.5rem}
 .fade-in{animation:sdc-fade .35s ease-out both}
 @keyframes sdc-grow-x{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes sdc-grow-y{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 @keyframes sdc-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}}
-@media (forced-colors:active){.chart .mark,.track{stroke:CanvasText;stroke-width:1}.pill,.kpi,.panel{border:1px solid CanvasText}.swatch{border:1px solid CanvasText}}
-@media print{.side{display:none}.app{display:block}}`;
+@media (forced-colors:active){.chart .mark,.track{stroke:CanvasText;stroke-width:1}.pill,.kpi,.panel,.banner{border:1px solid CanvasText}.swatch{border:1px solid CanvasText}.tip{border:1px solid CanvasText}}
+@media print{.side,.topbar,.toc,.filter{display:none}.app{display:block}}`;
 
 const NAV=[
   ['状態監視',[['/','概要','overview'],['/devices','端末一覧','devices']]],
@@ -98,13 +163,79 @@ export function navigation(prefix='',active='',flags={}) {
   }).join('')}</nav>`;
 }
 
+/**
+ * Progressive enhancement for every Console page, serialized into the page's single nonce'd <script>.
+ * Without it every value stays readable (native <title> tooltips, table views, plain links); it adds:
+ * theme choice, a command palette over every screen/section/item, a page table of contents, chart tooltips
+ * with arrow-key navigation, sortable tables and list filters. Untrusted labels only ever go through textContent.
+ */
+function consoleRuntime() {
+  const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+  const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k);}catch{}}};
+  const norm=s=>String(s||'').normalize('NFKC').toLowerCase();
+  // Theme: auto follows the OS; the explicit choice is a per-viewer convenience only.
+  const THEMES=[['','自動'],['light','ライト'],['dark','ダーク']];
+  const applyTheme=t=>{if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;const b=$('[data-theme-toggle]');if(b){const l=(THEMES.find(x=>x[0]===t)||THEMES[0])[1];b.querySelector('span').textContent='表示: '+l;b.setAttribute('aria-label','配色を切り替え（現在: '+l+'）');}};
+  applyTheme(store.get('sdc-theme')||'');
+  $$('[data-enhanced]').forEach(e=>{e.hidden=false;});
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-theme-toggle]');if(!b)return;const cur=document.documentElement.dataset.theme||'';const next=THEMES[(THEMES.findIndex(x=>x[0]===cur)+1)%THEMES.length][0];store.set('sdc-theme',next);applyTheme(next);});
+  // Page table of contents from the panels actually rendered.
+  const sections=$$('main section.panel[id]').filter(s=>$('h2',s));
+  const toc=$('nav.toc');
+  if(toc&&sections.length>=3){const ul=$('ul',toc);for(const s of sections){const li=document.createElement('li'),a=document.createElement('a');a.href='#'+s.id;a.textContent=$('h2',s).textContent;li.append(a);ul.append(li);}toc.hidden=false;
+    if('IntersectionObserver'in window){const links=new Map($$('a',toc).map(a=>[a.hash.slice(1),a]));const io=new IntersectionObserver(es=>{for(const en of es){if(en.isIntersecting){links.forEach(a=>a.removeAttribute('aria-current'));links.get(en.target.id)?.setAttribute('aria-current','true');}}},{rootMargin:'-20% 0px -70% 0px'});sections.forEach(s=>io.observe(s));}}
+  // Chart tooltips: the native <title> becomes the shared tooltip so values show once, on hover and on focus alike.
+  const tip=document.createElement('div');tip.className='tip';tip.hidden=true;tip.setAttribute('aria-hidden','true');document.body.append(tip);
+  for(const m of $$('.chart .mark')){const t=m.querySelector('title');m.dataset.tip=t?t.textContent:(m.getAttribute('aria-label')||'');t?.remove();}
+  const show=(m,x,y)=>{const [text,...more]=(m.dataset.tip||'').split('\n'),i=text.lastIndexOf(': ');tip.replaceChildren();if(i>0){const s=document.createElement('strong');s.textContent=text.slice(i+2);const l=document.createElement('span');l.textContent=text.slice(0,i);tip.append(s,l);}else tip.textContent=text;for(const line of more){const d=document.createElement('span');d.className='tip-more';d.textContent=line;tip.append(d);}
+    tip.hidden=false;const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.max(8,Math.min(innerWidth-w-8,x-w/2))+'px';tip.style.top=(y-h-12<8?y+20:y-h-12)+'px';$$('.chart .mark.is-active').forEach(e=>e.classList.remove('is-active'));m.classList.add('is-active');};
+  const hide=()=>{tip.hidden=true;$$('.chart .mark.is-active').forEach(e=>e.classList.remove('is-active'));};
+  document.addEventListener('pointermove',e=>{const m=e.target.closest?.('.chart .mark');m?show(m,e.clientX,e.clientY):tip.hidden||hide();});
+  document.addEventListener('focusin',e=>{const m=e.target.closest?.('.chart .mark');if(m){const r=m.getBoundingClientRect();show(m,r.left+r.width/2,r.top);}else hide();});
+  document.addEventListener('scroll',hide,{passive:true});
+  // One tab stop per chart; arrow keys walk its marks (roving tabindex).
+  for(const svg of $$('.chart svg[role="group"]')){const marks=$$('.mark',svg);if(marks.length<2)continue;marks.forEach((m,i)=>m.setAttribute('tabindex',i?'-1':'0'));
+    svg.addEventListener('keydown',e=>{const i=marks.indexOf(e.target.closest('.mark'));if(i<0)return;const k={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];let n=k?i+k:e.key==='Home'?0:e.key==='End'?marks.length-1:-1;if(n<0)return;e.preventDefault();n=Math.max(0,Math.min(marks.length-1,n));marks[i].setAttribute('tabindex','-1');marks[n].setAttribute('tabindex','0');marks[n].focus();});}
+  // Sortable tables: header buttons, aria-sort, numeric-aware comparison (data-sort wins over text).
+  const val=td=>td?(td.dataset.sort??td.textContent.trim()):'';
+  for(const table of $$('table[data-sortable]')){const ths=$$('thead th',table);ths.forEach((th,col)=>{const b=document.createElement('button');b.type='button';b.className='sort';b.append(...th.childNodes);th.append(b);
+    b.addEventListener('click',()=>{const dir=th.getAttribute('aria-sort')==='ascending'?'descending':'ascending';ths.forEach(h=>h.removeAttribute('aria-sort'));th.setAttribute('aria-sort',dir);const body=table.tBodies[0];
+      const rows=[...body.rows].sort((a,c)=>{const x=val(a.cells[col]),y=val(c.cells[col]),nx=Number(x.replaceAll(',','')),ny=Number(y.replaceAll(',',''));const r=x!==''&&y!==''&&Number.isFinite(nx)&&Number.isFinite(ny)?nx-ny:x.localeCompare(y,'ja',{numeric:true});return dir==='ascending'?r:-r;});body.append(...rows);});});}
+  // Filters: narrow rows/cards/items of the target in place and announce the count.
+  for(const input of $$('input[data-filter]')){const target=document.getElementById(input.dataset.filter),out=input.closest('.filter')?.querySelector('output');if(!target)continue;
+    const items=()=>$$('tbody tr, .device-card, ul.attention > li',target);
+    input.addEventListener('input',()=>{const q=norm(input.value).split(/\s+/).filter(Boolean);let n=0;const all=items();for(const it of all){const t=norm(it.textContent);it.hidden=!q.every(w=>t.includes(w));if(!it.hidden)n++;}if(out)out.textContent=q.length?n+' / '+all.length+' 件を表示':'';});}
+  // Command palette: every screen in the navigation, every section on this page and every listed item, one keystroke away.
+  const dlg=$('dialog.palette');
+  if(dlg&&dlg.showModal){const input=$('input',dlg),list=$('ul',dlg);let entries=[],sel=0;
+    const collect=()=>[...$$('nav[aria-label="主ナビゲーション"] a').map(a=>({label:a.textContent,group:'画面 · '+(a.closest('.nav-group')?.querySelector('h2')?.textContent||''),href:a.getAttribute('href')})),
+      ...sections.map(s=>({label:$('h2',s).textContent,group:'このページ',href:'#'+s.id})),
+      ...$$('[data-search-item]').map(a=>({label:a.dataset.searchItem||a.textContent,group:a.dataset.searchGroup||'項目',href:a.getAttribute('href')}))].filter(e=>e.href);
+    const render=()=>{const q=norm(input.value).split(/\s+/).filter(Boolean);const seen=new Set();entries=collect().filter(e=>{const k=e.href+'|'+e.label;if(seen.has(k))return false;seen.add(k);const t=norm(e.label+' '+e.group);return q.every(w=>t.includes(w));}).slice(0,50);
+      sel=Math.min(sel,Math.max(0,entries.length-1));list.replaceChildren(...entries.map((e,i)=>{const li=document.createElement('li'),a=document.createElement('span'),g=document.createElement('span');li.id='palette-opt-'+i;li.setAttribute('role','option');li.setAttribute('aria-selected',String(i===sel));a.textContent=e.label;g.className='group';g.textContent=e.group;li.append(a,g);li.addEventListener('click',()=>go(i));return li;}));
+      if(!entries.length){const li=document.createElement('li');li.textContent='一致する項目はありません。';list.append(li);}input.setAttribute('aria-activedescendant',entries.length?'palette-opt-'+sel:'');list.children[sel]?.scrollIntoView({block:'nearest'});};
+    const go=i=>{const e=entries[i];if(!e)return;dlg.close();if(e.href.startsWith('#')){const t=document.getElementById(e.href.slice(1));t?.scrollIntoView({block:'start'});t?.querySelector('h2')?.setAttribute('tabindex','-1');t?.querySelector('h2')?.focus();history.replaceState(null,'',e.href);}else location.href=e.href;};
+    const open=()=>{input.value='';sel=0;render();dlg.showModal();input.focus();};
+    input.addEventListener('input',()=>{sel=0;render();});
+    input.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=(sel+(e.key==='ArrowDown'?1:-1)+entries.length)%Math.max(1,entries.length);render();}else if(e.key==='Enter'){e.preventDefault();go(sel);}else if(e.key==='Escape'){e.preventDefault();dlg.close();}});
+    dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});
+    document.addEventListener('click',e=>{if(e.target.closest('[data-palette-open]'))open();});
+    document.addEventListener('keydown',e=>{const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)||document.activeElement?.isContentEditable;
+      if((e.key==='k'||e.key==='K')&&(e.metaKey||e.ctrlKey)){e.preventDefault();dlg.open?dlg.close():open();}else if(e.key==='/'&&!typing&&!dlg.open){e.preventDefault();open();}else if(e.key==='Escape')hide();});}
+}
+// Runs after the page's form script and inside try/catch: a failing enhancement must never take save/approve handlers down with it.
+export const RUNTIME=`try{(${consoleRuntime.toString()})();}catch(e){}`;
+
 /** Full document body; the caller keeps its Response headers (CSP/no-store) and supplies its existing form script unchanged. */
 export function shell({title,content,csrf,nonce,prefix='',active='',flags={},script='',updatedAt=''}) {
   const scope=prefix?'許可された接続先の状態監視':'自社Mac 1台の接続監視';
-  return `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="csrf" content="${attr(csrf)}"><title>${escapeHTML(title)} | CSDC</title>
+  return `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="csrf" content="${attr(csrf)}"><title>${escapeHTML(title)} | CSDC</title>
 <style nonce="${attr(nonce)}">${STYLES}</style>
 <a class="skip" href="#main">本文へ移動</a><div class="app"><header class="side"><strong class="brand">CSDC · ${escapeHTML(scope)}</strong><span class="scope">${prefix?'顧客スコープ':'自社スコープ'}</span>${navigation(prefix,active,flags)}</header>
-<main id="main"><div class="page-head"><h1>${escapeHTML(title)}</h1>${updatedAt?`<p class="meta">最終更新（JST）: ${escapeHTML(updatedAt)}</p>`:''}</div>${content}<p id="result" role="status" aria-live="polite"></p><noscript><p class="warning">この画面のフォーム操作にはJavaScriptが必要です。閲覧はできますが、保存・承認・発行は実行できません。</p></noscript></main></div>${hatchDefs()}<script nonce="${attr(nonce)}">${script}</script></html>`;
+<div class="content"><div class="topbar"><span class="crumb">${prefix?'顧客スコープ':'自社スコープ'} / ${escapeHTML(title)}</span><button type="button" class="tool" data-palette-open data-enhanced hidden aria-keyshortcuts="Control+K Meta+K /"><span>画面・項目を検索</span><kbd>Ctrl K</kbd></button><button type="button" class="tool" data-theme-toggle data-enhanced hidden><span>表示: 自動</span></button></div>
+<main id="main"><div class="page-head"><h1>${escapeHTML(title)}</h1>${updatedAt?`<p class="meta">最終更新（JST）: ${escapeHTML(updatedAt)}</p>`:''}</div><nav class="toc" aria-label="このページの構成" hidden><ul></ul></nav>${content}<p id="result" role="status" aria-live="polite"></p><noscript><p class="warning">この画面のフォーム操作にはJavaScriptが必要です。閲覧はできますが、保存・承認・発行は実行できません。</p></noscript></main></div></div>
+<dialog class="palette" aria-label="画面・項目を検索"><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="画面名・セクション・端末名で検索" autocomplete="off"><ul id="palette-list" role="listbox" aria-label="候補"></ul><p class="palette-foot">↑↓ で選択 · Enter で移動 · Esc で閉じる</p></dialog>${hatchDefs()}<script nonce="${attr(nonce)}">${script}
+;${RUNTIME}</script></html>`;
 }
 
 // One shared pattern so "unknown/never seen" is never conveyed by gray alone.
@@ -116,22 +247,50 @@ export function pill(kind,text) {const t=tone(kind);return `<span class="pill to
 export function panel(title,content,{id='',description=''}={}) {
   return `<section class="panel fade-in"${id?` id="${attr(id)}" aria-labelledby="${attr(id)}-h"`:''}><h2${id?` id="${attr(id)}-h"`:''}>${escapeHTML(title)}</h2>${description?`<p class="meta">${escapeHTML(description)}</p>`:''}${content}</section>`;
 }
-export function kpi({label,value,unit='',hint='',tone:t='neutral',href=''}) {
+
+/**
+ * The page's one-line answer, above everything else: the worst tone among the items that need a person.
+ * Counts are printed per tone, so the banner is never color-only and never claims "all clear" while something is unknown.
+ */
+export function statusBanner(items,{clear='現在、人の確認が必要な項目はありません。',scopeNote='',lines=[]}={}) {
+  const worst=items.reduce((w,i)=>TONE_RANK[tone(i.tone)]>TONE_RANK[w]?tone(i.tone):w,'good');
+  const count=t=>items.filter(i=>tone(i.tone)===t).length;
+  const head=worst==='critical'?'要対応の項目があります':worst==='warning'?'確認が必要な項目があります':worst==='good'?'人の確認が必要な項目はありません':'確認が必要な項目があります';
+  const chips=[['critical','要対応'],['warning','注意'],['info','情報']].filter(([t])=>count(t)).map(([t,l])=>`<li>${pill(t,`${l} ${count(t)}件`)}</li>`).join('');
+  return `<section class="banner tone-${worst}" role="status" aria-label="全体の状態"><span class="banner-icon" aria-hidden="true">${TONES[worst].icon}</span><div class="banner-text"><strong>${escapeHTML(head)}</strong><p class="meta">${escapeHTML(items.length?'下の「要確認」から、理由と次に開く画面を確認できます。':clear)}${scopeNote?` ${escapeHTML(scopeNote)}`:''}</p>${lines.length?`<ul class="briefing">${lines.map(l=>`<li>${escapeHTML(l)}</li>`).join('')}</ul>`:''}</div>${chips?`<ul class="chips">${chips}</ul>`:''}${items.length?'<a href="#attention">要確認へ</a>':''}</section>`;
+}
+
+/** Inline trend for a KPI tile: one series, no axis, last point marked; the numbers stay in the tile and its hint. */
+export function sparkline(values,label) {
+  const v=values.map(num);if(v.length<2)return '';
+  const w=100,h=28,max=Math.max(1,...v),step=w/(v.length-1),pts=v.map((y,i)=>[i*step,h-2-(h-4)*y/max]);
+  const line=pts.map(([x,y])=>`${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${attr(`${label}: 最小 ${Math.min(...v)} / 最大 ${Math.max(...v)} / 最新 ${v.at(-1)}`)}"><polygon class="spark-area" points="0,${h} ${line} ${w},${h}"></polygon><polyline class="spark-line" points="${line}"></polyline></svg>`;
+}
+
+export function kpi({label,value,unit='',hint='',tone:t='neutral',href='',trend=null}) {
   const v=`<p class="kpi-value">${escapeHTML(value)}${unit?`<small>${escapeHTML(unit)}</small>`:''}</p>`;
-  return `<div class="kpi tone-${tone(t)}"><p class="kpi-label">${escapeHTML(label)}</p>${href?`<a href="${attr(href)}">${v}</a>`:v}${hint?`<p class="kpi-hint">${escapeHTML(hint)}</p>`:''}</div>`;
+  return `<div class="kpi tone-${tone(t)}"><p class="kpi-label">${escapeHTML(label)}</p>${href?`<a href="${attr(href)}">${v}</a>`:v}${trend?sparkline(trend.values,trend.label??label):''}${hint?`<p class="kpi-hint">${escapeHTML(hint)}</p>`:''}</div>`;
 }
 export const kpiRow=items=>`<div class="grid kpis">${items.map(kpi).join('')}</div>`;
 
-/** Accessible table: caption, scoped headers, a focusable scroll region and a mandatory empty message. Cells are escaped unless given as {html}. */
-export function table({caption,columns,rows,empty,label=caption,className=''}) {
+/** In-place text filter for a table, card list or attention list; hidden until the page script can run it. */
+export function filterBox({target,label='絞り込み',placeholder='キーワード'}) {
+  return `<div class="filter" data-enhanced hidden><label>${escapeHTML(label)}<input type="search" data-filter="${attr(target)}" placeholder="${attr(placeholder)}" autocomplete="off"></label><output aria-live="polite"></output></div>`;
+}
+
+/**
+ * Accessible table: caption, scoped headers, a focusable scroll region and a mandatory empty message. Cells are escaped unless given as {html};
+ * a cell may also be {html|text, sort} to sort by a raw value (e.g. epoch ms). sortable adds header sort buttons at runtime; id lets a filterBox target it.
+ */
+export function table({caption,columns,rows,empty,label=caption,className='',sortable=false,id=''}) {
   if(!rows.length)return `<p class="empty">${escapeHTML(empty)}</p>`;
-  const cell=(v,c)=>{const html=v&&typeof v==='object'&&'html'in v?v.html:escapeHTML(v);return `<td${c.num?' class="num"':''}>${html}</td>`;};
-  return `<div class="scroll" role="region" aria-label="${attr(label)}" tabindex="0"><table${className?` class="${attr(className)}"`:''}><caption>${escapeHTML(caption)}</caption><thead><tr>${columns.map(c=>`<th scope="col"${c.num?' class="num"':''}>${escapeHTML(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${columns.map((c,i)=>cell(r[i],c)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const cell=(v,c)=>{const o=v&&typeof v==='object';const html=o&&'html'in v?v.html:escapeHTML(o&&'text'in v?v.text:v);const sort=o&&'sort'in v?` data-sort="${attr(v.sort)}"`:'';return `<td${c.num?' class="num"':''}${sort}>${html}</td>`;};
+  return `<div class="scroll" role="region" aria-label="${attr(label)}" tabindex="0"${id?` id="${attr(id)}"`:''}><table${className?` class="${attr(className)}"`:''}${sortable?' data-sortable':''}><caption>${escapeHTML(caption)}</caption><thead><tr>${columns.map(c=>`<th scope="col"${c.num?' class="num"':''}>${escapeHTML(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${columns.map((c,i)=>cell(r[i],c)).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 const dataTable=(caption,head,rows)=>`<details class="data"><summary>数値を表で見る</summary>${table({caption,columns:head.map((label,i)=>({label,num:i>0})),rows,empty:'データはありません。'})}</details>`;
 let figureSeq=0;
 const figureId=key=>`fig-${key}-${++figureSeq}`;
-
 /** Part-to-whole status bar (e.g. device freshness). Legend with counts is always shown; segments keep 2px gaps. */
 export function statusBar({key,title,segments,unit='台',empty}) {
   const total=segments.reduce((n,s)=>n+num(s.value),0),id=figureId(key);
@@ -157,7 +316,7 @@ export function activityChart({key,title,points,unit='件',axisNote='UTC日'}) {
   if(!points.length)return `<figure class="chart"><figcaption>${escapeHTML(title)}</figcaption><p class="empty">記録はありません。</p></figure>`;
   const width=600,height=140,top=4,bottom=4,left=8,plot=height-top-bottom,step=(width-left*2)/points.length,bar=Math.max(4,step-4);
   const cols=points.map((p,i)=>{const v=num(p.count),h=max?Math.max(v?3:0,plot*v/max):0,x=left+i*step+(step-bar)/2;
-    return `<g class="mark" role="img" aria-label="${attr(`${p.bucket}: ${v}${unit}`)}"><title>${escapeHTML(`${p.bucket}: ${v}${unit}`)}</title><rect class="track" x="${x.toFixed(1)}" y="${top}" width="${bar.toFixed(1)}" height="${plot}" rx="3" opacity=".35"></rect>${h?`<rect class="mark-brand grow-y" x="${x.toFixed(1)}" y="${(top+plot-h).toFixed(1)}" width="${bar.toFixed(1)}" height="${h.toFixed(1)}" rx="3"></rect>`:''}</g>`;}).join('');
+    return `<g class="mark" tabindex="0" role="img" aria-label="${attr(`${p.bucket}: ${v}${unit}`)}"><title>${escapeHTML(`${p.bucket}: ${v}${unit}`)}</title><rect class="track" x="${x.toFixed(1)}" y="${top}" width="${bar.toFixed(1)}" height="${plot}" rx="3" opacity=".35"></rect>${h?`<rect class="mark-brand grow-y" x="${x.toFixed(1)}" y="${(top+plot-h).toFixed(1)}" width="${bar.toFixed(1)}" height="${h.toFixed(1)}" rx="3"></rect>`:''}</g>`;}).join('');
   return `<figure class="chart" aria-labelledby="${id}"><figcaption id="${id}">${escapeHTML(title)}</figcaption><svg viewBox="0 0 ${width} ${height}" role="group" aria-labelledby="${id}"><title>${escapeHTML(title)}</title>
 <line class="grid-line" x1="0" y1="${top}" x2="${width}" y2="${top}"></line>${cols}<line class="axis" x1="0" y1="${top+plot}" x2="${width}" y2="${top+plot}"></line></svg>
 <p class="axis-labels"><span>${escapeHTML(points[0].bucket)}</span><span>最大 ${max}${escapeHTML(unit)}</span><span>${escapeHTML(points.at(-1).bucket)}（${escapeHTML(axisNote)}）</span></p>
@@ -169,7 +328,7 @@ export function stateBars({key,title,items,unit='件',empty}) {
   const id=figureId(key),max=Math.max(0,...items.map(i=>num(i.value)));
   if(!items.length||!max)return `<figure class="chart"><figcaption>${escapeHTML(title)}</figcaption><p class="empty">${escapeHTML(empty)}</p></figure>`;
   const row=26,width=600,labelW=0,height=items.length*row;
-  const bars=items.map((it,i)=>{const w=Math.max(it.value?4:0,(width-labelW)*num(it.value)/max);return `<g class="mark" role="img" aria-label="${attr(`${it.label}: ${num(it.value)}${unit}`)}"><title>${escapeHTML(`${it.label}: ${num(it.value)}${unit}`)}</title><rect class="track" x="0" y="${i*row+4}" width="${width}" height="16" rx="4" opacity=".35"></rect>${w?`<rect class="mark-${it.tone?tone(it.tone):'brand'} grow-x" x="0" y="${i*row+4}" width="${w.toFixed(1)}" height="16" rx="4"></rect>`:''}</g>`;}).join('');
+  const bars=items.map((it,i)=>{const w=Math.max(it.value?4:0,(width-labelW)*num(it.value)/max);return `<g class="mark" tabindex="0" role="img" aria-label="${attr(`${it.label}: ${num(it.value)}${unit}`)}"><title>${escapeHTML(`${it.label}: ${num(it.value)}${unit}`)}</title><rect class="track" x="0" y="${i*row+4}" width="${width}" height="16" rx="4" opacity=".35"></rect>${w?`<rect class="mark-${it.tone?tone(it.tone):'brand'} grow-x" x="0" y="${i*row+4}" width="${w.toFixed(1)}" height="16" rx="4"></rect>`:''}</g>`;}).join('');
   return `<figure class="chart" aria-labelledby="${id}"><figcaption id="${id}">${escapeHTML(title)}</figcaption><div class="grid-2"><svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" height="${height}" role="group" aria-labelledby="${id}"><title>${escapeHTML(title)}</title>${bars}</svg>
 <ul class="legend">${items.map(it=>`<li>${it.tone?pill(it.tone,it.label):`<span class="swatch brand" aria-hidden="true"></span>${escapeHTML(it.label)}`} <span>${num(it.value)}${escapeHTML(unit)}</span></li>`).join('')}</ul></div>${dataTable(title,['状態','件数'],items.map(it=>[it.label,num(it.value)]))}</figure>`;
 }
@@ -186,7 +345,67 @@ export function featureFlags(items) {
 export const facts=pairs=>`<dl class="facts">${pairs.map(([k,v])=>`<dt>${escapeHTML(k)}</dt><dd>${v&&typeof v==='object'&&'html'in v?v.html:escapeHTML(v)}</dd>`).join('')}</dl>`;
 
 /** Responsive card list: replaces wide tables so nothing needs horizontal scrolling and no value is clipped. */
-export function deviceCards(items) {
+export function deviceCards(items,{id=''}={}) {
   if(!items.length)return '<p class="empty">閲覧できる端末はありません。</p>';
-  return `<div class="device-cards">${items.map(d=>`<article class="device-card"><h3><a href="${attr(d.href)}">${escapeHTML(d.alias)}</a></h3><p class="card-pills">${(d.pills??[]).map(([t,txt])=>pill(t,txt)).join('')}</p>${d.facts?.length?facts(d.facts):''}</article>`).join('')}</div>`;
+  return `<div class="device-cards"${id?` id="${attr(id)}"`:''}>${items.map(d=>`<article class="device-card"><div class="card-head">${d.vitals?vitalGlyph(d.vitals,d.alias):''}<h3><a href="${attr(d.href)}" data-search-item="${attr(d.alias)}" data-search-group="端末">${escapeHTML(d.alias)}</a></h3></div><p class="card-pills">${(d.pills??[]).map(([t,txt])=>pill(t,txt)).join('')}</p>${d.facts?.length?facts(d.facts):''}</article>`).join('')}</div>`;
 }
+
+/**
+ * Day × hour heatmap (e.g. audit events in JST): one sequential hue in five steps, 0 kept distinct from "few".
+ * Each cell is a focusable mark with its exact count; the table view lists every row with its total and busiest hour.
+ */
+export function heatmap({key,title,rows,unit='件',hourNote='JST'}) {
+  const id=figureId(key),max=Math.max(0,...rows.flatMap(r=>r.cells.map(num)));
+  if(!rows.length||!max)return `<figure class="chart"><figcaption>${escapeHTML(title)}</figcaption><p class="empty">記録はありません。</p></figure>`;
+  const labelW=48,top=2,cell=(600-labelW)/24,h=20,height=top+rows.length*h+18;
+  const step=v=>!v?0:Math.min(4,1+Math.floor(3.999*v/max));
+  const marks=rows.map((r,y)=>r.cells.map((raw,x)=>{const v=num(raw),text=`${r.label} ${String(x).padStart(2,'0')}時台: ${v}${unit}`;
+    return `<g class="mark" tabindex="0" role="img" aria-label="${attr(text)}"><title>${escapeHTML(text)}</title><rect class="heat-${step(v)}" x="${(labelW+x*cell+1).toFixed(1)}" y="${top+y*h+1}" width="${(cell-2).toFixed(1)}" height="${h-2}" rx="3"></rect></g>`;}).join('')).join('');
+  const labels=rows.map((r,y)=>`<text x="0" y="${top+y*h+h/2+4}">${escapeHTML(r.label)}</text>`).join('')+[0,6,12,18].map(x=>`<text x="${(labelW+x*cell+1).toFixed(1)}" y="${height-2}">${x}時</text>`).join('');
+  const peak=r=>{const m=Math.max(...r.cells.map(num));return m?`${r.cells.map(num).indexOf(m)}時台（${m}${unit}）`:'—';};
+  return `<figure class="chart" aria-labelledby="${id}"><figcaption id="${id}">${escapeHTML(title)}</figcaption><svg viewBox="0 0 600 ${height}" role="group" aria-labelledby="${id}"><title>${escapeHTML(title)}</title><g aria-hidden="true">${labels}</g>${marks}</svg>
+<ul class="heat-scale" aria-label="色の段階"><li>0</li>${[0,1,2,3,4].map(i=>`<li><span class="swatch heat-${i}" aria-hidden="true"></span></li>`).join('')}<li>最大 ${max}${escapeHTML(unit)}（${escapeHTML(hourNote)}）</li></ul>
+${dataTable(title,['日付','合計','最多の時間帯'],rows.map(r=>[r.label,r.cells.reduce((n,c)=>n+num(c),0),peak(r)]))}</figure>`;
+}
+
+/**
+ * One device at a glance: up to four independent pieces of evidence (e.g. 通信・プロセス・時計・観測) as ring segments, clockwise from the top.
+ * Each segment keeps its own tone because the evidence is independent; unknown is dashed, and the center shows the worst tone's icon.
+ * The full reading is in the accessible name and in the card/strip text beside it, never in color alone.
+ */
+export function vitalGlyph(vitals,name='') {
+  const n=vitals.length;if(!n)return '';
+  const r=17,c=22,gap=n>1?10:0,pt=d=>{const a=(d-90)*Math.PI/180;return `${(c+r*Math.cos(a)).toFixed(2)} ${(c+r*Math.sin(a)).toFixed(2)}`;};
+  const worst=vitals.reduce((w,[,t])=>TONE_RANK[tone(t)]>TONE_RANK[w]||(tone(t)==='neutral'&&w==='good')?tone(t):w,'good');
+  const arcs=vitals.map(([,t],i)=>{const a=i*360/n+gap/2,b=(i+1)*360/n-gap/2;return n===1?`<circle class="ring-${tone(t)}" cx="${c}" cy="${c}" r="${r}" fill="none" stroke-width="6"></circle>`:`<path class="ring-${tone(t)}" d="M${pt(a)} A${r} ${r} 0 ${b-a>180?1:0} 1 ${pt(b)}"></path>`;}).join('');
+  const label=`${name?name+' — ':''}${vitals.map(([l,,v])=>`${l}: ${v}`).join('、')}`;
+  return `<svg class="vital" viewBox="0 0 44 44" role="img" aria-label="${attr(label)}"><title>${escapeHTML(label)}</title>${arcs}<text x="22" y="26.5" aria-hidden="true">${TONES[worst].icon}</text></svg>`;
+}
+/** Every device as a glyph in one strip, worst first, so a fleet (or the single Mac) is readable before any table. */
+export function vitalStrip(items) {
+  if(!items.length)return '';
+  const rank=d=>Math.max(...d.vitals.map(([,t])=>TONE_RANK[tone(t)]));
+  return `<ul class="vitals" aria-label="端末のバイタル">${[...items].sort((a,b)=>rank(b)-rank(a)).map(d=>`<li><a href="${attr(d.href)}" data-search-item="${attr(d.alias)}" data-search-group="端末">${vitalGlyph(d.vitals,d.alias)}<span><span class="vital-name">${escapeHTML(d.alias)}</span><span class="vital-note">${escapeHTML(d.note??'')}</span></span></a></li>`).join('')}</ul>`;
+}
+
+/**
+ * Event river: every recorded action on one shared time axis, one lane per domain, so "what happened, where, and when" is a single picture.
+ * Bubble area encodes the count only (no success/failure inference from free-form result codes); the tooltip lists the action codes in that slot.
+ * bins: [{label}] oldest first with optional dayStart; lanes: [{label,cells:[{count,detail}]}].
+ */
+export function eventRiver({key,title,bins,lanes,unit='件',empty='記録はありません。'}) {
+  const id=figureId(key),max=Math.max(0,...lanes.flatMap(l=>l.cells.map(c=>num(c.count))));
+  if(!bins.length||!max)return `<figure class="chart"><figcaption>${escapeHTML(title)}</figcaption><p class="empty">${escapeHTML(empty)}</p></figure>`;
+  const labelW=84,top=4,lane=24,w=(600-labelW)/bins.length,height=top+lanes.length*lane+18,rmax=Math.min(9,Math.max(4,w/2-1));
+  const days=bins.map((b,i)=>b.dayStart?`<line class="day-line" x1="${(labelW+i*w).toFixed(1)}" y1="${top}" x2="${(labelW+i*w).toFixed(1)}" y2="${top+lanes.length*lane}"></line><text x="${(labelW+i*w+2).toFixed(1)}" y="${height-2}">${escapeHTML(b.dayStart)}</text>`:'').join('');
+  const rows=lanes.map((l,y)=>{const cy=top+y*lane+lane/2;
+    return `<line class="lane-line" x1="${labelW}" y1="${cy}" x2="600" y2="${cy}"></line><text class="lane-label" x="0" y="${cy+4}" aria-hidden="true">${escapeHTML(l.label)}</text>`+l.cells.map((cell,x)=>{const v=num(cell.count);if(!v)return '';const text=`${l.label} ${bins[x].label}: ${v}${unit}`,cx=labelW+x*w+w/2;
+      return `<g class="mark" tabindex="0" role="img" aria-label="${attr(text)}"><title>${escapeHTML(text+(cell.detail?'\n'+cell.detail:''))}</title><rect class="hit" x="${(cx-w/2).toFixed(1)}" y="${cy-lane/2}" width="${w.toFixed(1)}" height="${lane}"></rect><circle class="mark-brand" cx="${cx.toFixed(1)}" cy="${cy}" r="${Math.max(2.5,rmax*Math.sqrt(v/max)).toFixed(1)}"></circle></g>`;}).join('');}).join('');
+  const peak=l=>{const m=Math.max(...l.cells.map(c=>num(c.count)));return m?`${bins[l.cells.findIndex(c=>num(c.count)===m)].label}（${m}${unit}）`:'—';};
+  return `<figure class="chart river" aria-labelledby="${id}"><figcaption id="${id}">${escapeHTML(title)}</figcaption><svg viewBox="0 0 600 ${height}" role="group" aria-labelledby="${id}"><title>${escapeHTML(title)}</title><g aria-hidden="true">${days}</g>${rows}</svg>
+<p class="axis-labels"><span>円の大きさ = 件数（最大 ${max}${escapeHTML(unit)}）</span><span>${escapeHTML(bins[0].label)} 〜 ${escapeHTML(bins.at(-1).label)}</span></p>
+${dataTable(title,['領域','合計','最多の時間帯'],lanes.map(l=>[l.label,l.cells.reduce((n,c)=>n+num(c.count),0),peak(l)]))}</figure>`;
+}
+
+/** Order independent sections so the one that needs a person comes first; equal tones keep their given order. Entries: [tone, html]. */
+export const arrange=sections=>sections.filter(([,html])=>html).map(([t,html],i)=>[TONE_RANK[tone(t)],i,html]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).map(x=>x[2]).join('\n');
