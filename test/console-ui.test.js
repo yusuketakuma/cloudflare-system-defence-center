@@ -101,7 +101,7 @@ test('Console UI arranges sections by severity, stays usable without script and 
   const t=table({caption:'監査',id:'audit-table',sortable:true,columns:[{label:'時刻'}],rows:[[{text:evil,sort:5}]],empty:'なし'});
   assert.match(t,/id="audit-table"/);assert.match(t,/<table data-sortable>/);assert.match(t,/<td data-sort="5">&lt;script&gt;/);
   const html=page('');
-  assert.match(html,/<dialog class="palette"/);assert.equal((html.match(/data-enhanced hidden/g)??[]).length,4,'menu, search, full-width and theme controls appear only once the script runs');
+  assert.match(html,/<dialog class="palette"/);assert.equal((html.match(/data-enhanced hidden/g)??[]).length,5,'menu, search, full-width, theme and reload controls appear only once the script runs');assert.match(html,/data-reload[\s\S]*?再読み込み/);assert.match(html,/<span data-age><\/span>/);
   assert.match(STYLES,/@media \(prefers-color-scheme:dark\)\{:root:not\(\[data-theme="light"\]\)/);assert.match(STYLES,/:root\[data-theme="dark"\]\{color-scheme:dark/);
   assert.doesNotMatch(STYLES.replace(/:root[^}]*\}/g,'').replace(/\{color-scheme:dark[^}]*\}/g,''),/#[0-9a-f]{6}\b/i,'colors outside the token blocks would not follow the theme');
   assert.doesNotMatch(RUNTIME,/innerHTML|insertAdjacentHTML|document\.write|eval\(|fetch\(/);
@@ -126,6 +126,17 @@ test('Console UI entity header, tabs and fact groups escape values and mark exac
   assert.match(nav,/<nav class="tabs" aria-label="端末の画面">/);assert.equal((nav.match(/aria-current="page"/g)??[]).length,1);assert.ok(!nav.includes('<script>'));
   const groups=factGroups([['接続',[['通信',evil]],'connection'],['版',[['Python','3.14']],'runtime']]);
   assert.equal((groups.match(/<section class="panel/g)??[]).length,2);assert.match(groups,/id="connection"/);assert.ok(!groups.includes('<script>'));
+});
+
+test('Console UI tables carry row keys for one-click chips and offer a CSV of the shown rows only when the script runs',()=>{
+  const box=filterBox({target:'t',chips:[{key:'critical',label:evil,tone:'critical',count:2},{key:'good',label:'正常',tone:'bogus',count:'x'}]});
+  assert.match(box,/role="group" aria-label="状態で絞り込み"/);assert.match(box,/class="chip tone-critical" data-filter-key="critical" aria-pressed="false">&lt;script&gt;[\s\S]*?<span>2<\/span>/);assert.match(box,/class="chip tone-neutral" data-filter-key="good"[^>]*>正常 <span>0<\/span>/);assert.ok(!box.includes('<script>'));
+  assert.ok(!filterBox({target:'t'}).includes('class="chips"'));
+  const sorted=table({caption:'接続先',id:'t',sortable:true,keys:['critical',evil],columns:[{label:'名前'}],rows:[['a'],['b']],empty:'なし'});
+  assert.match(sorted,/<tr data-key="critical"><td>a<\/td><\/tr><tr data-key="&lt;script&gt;[^"]*"><td>b<\/td>/);assert.match(sorted,/<\/table><\/div><p class="table-tools" data-enhanced hidden><button type="button" class="tool" data-csv>/);
+  const plain=table({caption:'接続先',columns:[{label:'名前'}],rows:[['a']],empty:'なし'});assert.ok(!plain.includes('data-csv')&&!plain.includes('data-key'));
+  for(const hook of ['data-filter-key','[data-csv]','text/csv','[data-reload]','location.reload()'])assert.ok(RUNTIME.includes(hook),hook);
+  assert.ok(RUNTIME.includes("/^[=+\\-@]/"),'cells a spreadsheet would run as a formula are exported as text');
 });
 
 test('Console UI icons are inline SVG, explanations fold away without losing their text, and tiles and mini bars never rely on color alone',()=>{

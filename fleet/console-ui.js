@@ -46,6 +46,7 @@ const ICONS={
   inbox:'<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>',
   flag:'<path d="M5 21V4h12l-2 4 2 4H5"/>',
   file:'<path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"/>',
+  refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
 };
 export const icon=name=>Object.hasOwn(ICONS,name)?`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`:'';
 const TONE_RANK={critical:3,warning:2,info:1,neutral:1,good:0};
@@ -202,6 +203,9 @@ time{white-space:nowrap}p>label{display:inline;margin:0 .5rem 0 0}
 .tiles a.tone-critical{background:var(--critical-bg);color:var(--critical-ink);border-color:var(--critical-line)}.tiles a.tone-neutral,.tiles a.tone-info{background:repeating-linear-gradient(45deg,var(--neutral-bg) 0 4px,var(--surface) 4px 8px);color:var(--neutral-ink);border-color:var(--neutral-line)}
 .tiles a:hover{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand)}
 .mini{display:block;width:100%;min-width:6rem;height:10px}
+.fresh{display:flex;align-items:center;gap:.5rem}.fresh .meta{margin:0}.tool.stale{background:var(--warning-bg);color:var(--warning-ink);border-color:var(--warning-line)}
+.chips{display:inline-flex;flex-wrap:wrap;gap:.4rem}.chip{display:inline-flex;align-items:center;gap:.4rem;min-height:32px;padding:.15rem .7rem;border-radius:999px;font-size:.88rem;background:var(--surface);color:var(--ink-2);border:1px solid var(--line);border-left-width:4px}.chip span{font-variant-numeric:tabular-nums;font-weight:600}.chip.tone-critical{border-left-color:var(--critical)}.chip.tone-warning{border-left-color:var(--warning)}.chip.tone-good{border-left-color:var(--good)}.chip.tone-neutral{border-left-color:var(--neutral)}.chip[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.table-tools{display:flex;justify-content:flex-end;margin:.5rem 0 0}.table-tools .tool{font-size:.82rem;min-height:30px;padding:.2rem .6rem}
 .pager{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;align-items:center;margin:1rem 0}
 .chart:has(>.empty){display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem 1rem;margin:.35rem 0}.chart:has(>.empty) figcaption{margin:0}.chart>.empty{padding:0;border:0;background:none;font-size:.92rem}
 @media (max-width:36rem){.grid.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}.kpi{padding:.75rem}.kpi-value{font-size:1.6rem}}
@@ -297,7 +301,19 @@ function consoleRuntime() {
   // Filters: narrow rows/cards/items of the target in place and announce the count.
   for(const input of $$('input[data-filter]')){const target=document.getElementById(input.dataset.filter),out=input.closest('.filter')?.querySelector('output');if(!target)continue;
     const items=()=>$$('tbody tr, .device-card, ul.attention > li, ul.tiles > li',target);
-    input.addEventListener('input',()=>{const q=norm(input.value).split(/\s+/).filter(Boolean);let n=0;const all=items();for(const it of all){const t=norm(it.textContent);it.hidden=!q.every(w=>t.includes(w));if(!it.hidden)n++;}if(out)out.textContent=q.length?n+' / '+all.length+' 件を表示':'';});}
+    const chips=$$('[data-filter-key]',input.closest('.filter'));let key='';
+    const apply=()=>{const q=norm(input.value).split(/\s+/).filter(Boolean);let n=0;const all=items();for(const it of all){const t=norm(it.textContent);it.hidden=!(q.every(w=>t.includes(w))&&(!key||it.dataset.key===key));if(!it.hidden)n++;}if(out)out.textContent=q.length||key?n+' / '+all.length+' 件を表示':'';};
+    input.addEventListener('input',apply);
+    for(const chip of chips)chip.addEventListener('click',()=>{key=key===chip.dataset.filterKey?'':chip.dataset.filterKey;chips.forEach(c=>c.setAttribute('aria-pressed',String(c.dataset.filterKey===key)));apply();});}
+  // CSV of the rows currently shown (after sort and filter). Cells that a spreadsheet would run as a formula are quoted as text.
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-csv]');if(!b)return;const table=b.closest('.table-tools')?.previousElementSibling?.querySelector('table');if(!table)return;
+    const read=n=>n.nodeType===3?n.nodeValue:n.nodeType!==1||n.getAttribute('aria-hidden')==='true'?'':[...n.childNodes].map(read).join('');
+    const text=c=>{const v=(read(c).trim()||c.querySelector('[aria-label]')?.getAttribute('aria-label')||'').replace(/\s+/g,' ');return '"'+(/^[=+\-@]/.test(v)?"'"+v:v).replaceAll('"','""')+'"';};
+    const lines=[[...table.tHead.rows[0].cells],...[...table.tBodies[0].rows].filter(r=>!r.hidden).map(r=>[...r.cells])].map(r=>r.map(text).join(','));
+    const link=document.createElement('a'),url=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')+'\r\n'],{type:'text/csv'}));link.href=url;link.download='csdc-'+(table.parentElement.id||'table')+'-'+new Date().toISOString().slice(0,10)+'.csv';link.hidden=true;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+  // Age of this view: the page never refreshes itself (each load is an audited read), so show how old it is and offer a reload.
+  const reload=$('[data-reload]');
+  if(reload){const t0=Date.now(),age=$('[data-age]');setInterval(()=>{const m=Math.floor((Date.now()-t0)/60000);if(age)age.textContent=m?' · '+m+'分経過':'';reload.classList.toggle('stale',m>=5);},30000);reload.addEventListener('click',()=>location.reload());}
   // Command palette: every screen in the navigation, every section on this page and every listed item, one keystroke away.
   const dlg=$('dialog.palette');
   if(dlg&&dlg.showModal){const input=$('input',dlg),list=$('ul',dlg);let entries=[],sel=0;
@@ -326,7 +342,7 @@ export function shell({title,content,csrf,nonce,prefix='',active='',flags={},scr
 <style nonce="${attr(nonce)}">${STYLES}</style>
 <a class="skip" href="#main">本文へ移動</a><div class="app"><header class="side"><strong class="brand">${icon('shield')}CSDC</strong><span class="scope">${escapeHTML(where)}</span>${navigation(prefix,active,flags)}</header>
 <div class="content"><div class="topbar"><button type="button" class="tool icon-only" data-nav-toggle data-enhanced hidden aria-expanded="false" aria-label="メニュー">${icon('menu')}</button><span class="crumb">${escapeHTML(where===title?title:`${where} / ${title}`)}</span><button type="button" class="tool" data-palette-open data-enhanced hidden aria-keyshortcuts="Control+K Meta+K /">${icon('search')}<span>検索</span><kbd>Ctrl K</kbd></button><button type="button" class="tool icon-only" data-wide-toggle data-enhanced hidden aria-pressed="false" title="全幅で表示">${icon('expand')}<span class="sr">全幅で表示</span></button><button type="button" class="tool icon-only" data-theme-toggle data-enhanced hidden title="配色: 自動">${icon('theme')}<span class="sr">表示: 自動</span></button></div>
-<main id="main"><div class="page-head"><h1>${escapeHTML(title)}</h1>${updatedAt?`<p class="meta" title="最終更新">${icon('clock')} ${escapeHTML(updatedAt)}</p>`:''}</div><nav class="toc" aria-label="このページの構成" hidden><ul></ul></nav>${sectionize(content)}<p id="result" role="status" aria-live="polite"></p><noscript><p class="warning">この画面のフォーム操作にはJavaScriptが必要です。閲覧はできますが、保存・承認・発行は実行できません。</p></noscript></main></div></div>
+<main id="main"><div class="page-head"><h1>${escapeHTML(title)}</h1>${updatedAt?`<div class="fresh"><p class="meta" title="最終更新">${icon('clock')} ${escapeHTML(updatedAt)}<span data-age></span></p><button type="button" class="tool icon-only" data-reload data-enhanced hidden title="再読み込み">${icon('refresh')}<span class="sr">再読み込み</span></button></div>`:''}</div><nav class="toc" aria-label="このページの構成" hidden><ul></ul></nav>${sectionize(content)}<p id="result" role="status" aria-live="polite"></p><noscript><p class="warning">この画面のフォーム操作にはJavaScriptが必要です。閲覧はできますが、保存・承認・発行は実行できません。</p></noscript></main></div></div>
 <dialog class="palette" aria-label="画面・項目を検索"><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="画面・セクション・端末" autocomplete="off"><ul id="palette-list" role="listbox" aria-label="候補"></ul><p class="palette-foot">↑↓ で選択 · Enter で移動 · Esc で閉じる</p></dialog>${hatchDefs()}<script nonce="${attr(nonce)}">${script}
 ;${RUNTIME}</script></html>`;
 }
@@ -372,18 +388,21 @@ export function kpi({label,value,unit='',hint='',tone:t='neutral',href='',trend=
 export const kpiRow=items=>`<div class="grid kpis">${items.map(kpi).join('')}</div>`;
 
 /** In-place text filter for a table, card list or attention list; hidden until the page script can run it. */
-export function filterBox({target,label='絞り込み',placeholder='キーワード'}) {
-  return `<div class="filter" data-enhanced hidden><label>${icon('search')}<span class="sr">${escapeHTML(label)}</span><input type="search" data-filter="${attr(target)}" placeholder="${attr(placeholder)}" autocomplete="off"></label><output aria-live="polite"></output></div>`;
+/** Search box over a table/list; chips ([{key,label,count,tone}]) add one-click narrowing by the row key given to table({keys}). */
+export function filterBox({target,label='絞り込み',placeholder='キーワード',chips=[]}) {
+  const group=chips.length?`<span class="chips" role="group" aria-label="状態で絞り込み">${chips.map(c=>`<button type="button" class="chip tone-${tone(c.tone)}" data-filter-key="${attr(c.key)}" aria-pressed="false">${escapeHTML(c.label)} <span>${num(c.count)}</span></button>`).join('')}</span>`:'';
+  return `<div class="filter" data-enhanced hidden><label>${icon('search')}<span class="sr">${escapeHTML(label)}</span><input type="search" data-filter="${attr(target)}" placeholder="${attr(placeholder)}" autocomplete="off"></label>${group}<output aria-live="polite"></output></div>`;
 }
 
 /**
  * Accessible table: caption, scoped headers, a focusable scroll region and a mandatory empty message. Cells are escaped unless given as {html};
- * a cell may also be {html|text, sort} to sort by a raw value (e.g. epoch ms). sortable adds header sort buttons at runtime; id lets a filterBox target it.
+ * a cell may also be {html|text, sort} to sort by a raw value (e.g. epoch ms). sortable adds header sort buttons and a CSV export of the shown rows at runtime;
+ * id lets a filterBox target it; keys (parallel to rows) lets its chips narrow by a row key.
  */
-export function table({caption,columns,rows,empty,label=caption,className='',sortable=false,id=''}) {
+export function table({caption,columns,rows,empty,label=caption,className='',sortable=false,id='',keys=[]}) {
   if(!rows.length)return `<p class="empty">${escapeHTML(empty)}</p>`;
   const cell=(v,c)=>{const o=v&&typeof v==='object';const html=o&&'html'in v?v.html:escapeHTML(o&&'text'in v?v.text:v);const sort=o&&'sort'in v?` data-sort="${attr(v.sort)}"`:'';return `<td${c.num?' class="num"':''}${sort}>${html}</td>`;};
-  return `<div class="scroll" role="region" aria-label="${attr(label)}" tabindex="0"${id?` id="${attr(id)}"`:''}><table${className?` class="${attr(className)}"`:''}${sortable?' data-sortable':''}><caption>${escapeHTML(caption)}</caption><thead><tr>${columns.map(c=>`<th scope="col"${c.num?' class="num"':''}>${escapeHTML(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${columns.map((c,i)=>cell(r[i],c)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll" role="region" aria-label="${attr(label)}" tabindex="0"${id?` id="${attr(id)}"`:''}><table${className?` class="${attr(className)}"`:''}${sortable?' data-sortable':''}><caption>${escapeHTML(caption)}</caption><thead><tr>${columns.map(c=>`<th scope="col"${c.num?' class="num"':''}>${escapeHTML(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map((r,n)=>`<tr${keys[n]?` data-key="${attr(keys[n])}"`:''}>${columns.map((c,i)=>cell(r[i],c)).join('')}</tr>`).join('')}</tbody></table></div>${sortable?`<p class="table-tools" data-enhanced hidden><button type="button" class="tool" data-csv>${icon('download')}<span>CSV</span></button></p>`:''}`;
 }
 const dataTable=(caption,head,rows)=>`<details class="data"><summary>数値を表で見る</summary>${table({caption,columns:head.map((label,i)=>({label,num:i>0})),rows,empty:'データはありません。'})}</details>`;
 let figureSeq=0;

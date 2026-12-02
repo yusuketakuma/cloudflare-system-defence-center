@@ -236,7 +236,7 @@ test('R3 Console fleet readers see failed and unknown notices with agreed altern
   for(const state of ['unknown','failed','accepted'])x.notice({target_id:target,state});
   x.notice({tenant:'tenant-b',target_id:foreign});
   const response=await x.get('/devices/'+x.devices['tenant-a']);assert.equal(response.status,200);const html=await response.text();
-  assert.ok(html.includes('結果不明（重ねて送信しません）'));assert.ok(html.includes('未達（代替連絡が必要）'));assert.ok(html.includes('送信先受付（既読未確認）'));
+  assert.ok(html.includes('<li>結果不明 / '));assert.ok(html.includes('未達（代替連絡が必要）'));assert.ok(html.includes('送信先受付（既読未確認）'));
   assert.ok(html.includes('SYNTHETIC_ALTERNATE_&lt;ref&gt;'));assert.ok(!html.includes('SYNTHETIC_FOREIGN_ALTERNATE'));assert.ok(!html.includes('送信成功'));assert.ok(!html.includes('data-notification="true"'));
   assert.equal(response.headers.get('cache-control'),'no-store');
   assert.equal((await x.get('/devices/'+x.devices['tenant-b'])).status,403);
@@ -247,7 +247,7 @@ test('R3 Console notice primary reads cannot retain a revoked fleet read grant',
   const prepare=x.db.prepare.bind(x.db);let revoked=false;
   x.db.prepare=text=>{if(!revoked&&text.includes('SELECT n.notice_id')){revoked=true;run(x.db,'UPDATE admin_scope_grants SET revoked_at=? WHERE grant_id=?',NOW,grant);}return prepare(text);};
   const html=await(await x.get('/devices/'+x.devices['tenant-a'])).text();
-  assert.equal(revoked,true);assert.ok(!html.includes('SYNTHETIC_RACE_ALTERNATE'));assert.ok(!html.includes('結果不明（重ねて送信しません）'));
+  assert.equal(revoked,true);assert.ok(!html.includes('SYNTHETIC_RACE_ALTERNATE'));assert.ok(!html.includes('<li>結果不明 / '));
 });
 
 test('R3 Console overview telemetry stays within device-scoped grants',async t=>{
@@ -292,12 +292,15 @@ test('R3 portfolio lists only installations the identity can read now, worst fir
   // An installation grant also counts the pending device; another tenant appears only with its own current grant.
   x.grant({kind:'installation'});html=await(await portfolio()).text();assert.match(html,/承認待ちの端末<\/p><p class="kpi-value">1</);
   const other=x.grant({kind:'installation',tenant:'tenant-b',installation:'installation-b'});
-  run(x.db,"UPDATE devices SET last_contact_at=?,last_clock_status='ok',snapshot=? WHERE tenant_id='tenant-a' AND state='active'",NOW,JSON.stringify({runtime:{mcs_process:'running'}}));
+  run(x.db,"UPDATE devices SET last_contact_at=?,last_clock_status='ok',snapshot=? WHERE tenant_id='tenant-a' AND state='active'",NOW,JSON.stringify({installed:{mcs_commit:'a'.repeat(40)},runtime:{mcs_process:'running',loaded_commit:'b'.repeat(40)}}));
   run(x.db,"UPDATE devices SET last_contact_at=? WHERE tenant_id='tenant-b'",NOW-2*86400000);
   html=await(await portfolio()).text();
   assert.ok(html.includes('tenant-b / installation-b')&&html.indexOf('>tenant-b / installation-b</a>')<html.indexOf('>tenant-a / installation-a</a>'),'the installation needing action comes first');
   assert.match(html,/要対応の接続先<\/p><p class="kpi-value">1</);assert.ok(html.includes('class="tiles"')&&html.includes('class="mini"'));
   assert.ok(views().includes('tenant-b /tenants/tenant-b/installation-b/summary'));
+  // Fleet-wide facts come only from the rows already read: deployed version, a version not yet loaded, and how long this identity's own grant lasts.
+  assert.ok(html.includes('<code>aaaaaaaaaaaa</code>')&&html.includes('未反映')&&html.includes('id="versions"'));assert.match(html,/<th scope="col">閲覧期限<\/th>/);assert.match(html,/残り\d+(?:分|時間|日)/);
+  assert.match(html,/<tr data-key="critical">[\s\S]*?tenant-b \/ installation-b/);assert.ok(html.includes('data-filter-key="critical"')&&html.includes('data-csv'));
   assert.match(html,/href="\/tenants" aria-current="page"/);assert.ok(!html.includes('href="/devices"')&&!html.includes('href="/"'),'no link into a scope this identity was not shown to hold');
 
   // Revocation, a stopped contract and other identities fall out of the list without any trace of the tenant.

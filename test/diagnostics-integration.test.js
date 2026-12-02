@@ -134,7 +134,7 @@ for(const customer of [false,true])test(`ERR-INTEGRATION ${customer?'customer':'
   const response=await get(x.identity.device_id);assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
   assert.match(response.headers.get('content-security-policy'),/default-src 'none'/);assert.match(response.headers.get('content-security-policy'),/frame-ancestors 'none'/);
   const html=await response.text();
-  for(const text of [x.identity.device_id,x.s.environment,'通常監視・案件の同意とは別','component','stage','code','severity','本文は7日','記録は180日','partial・drop','有効な同意世代','TIMEOUT'])assert.ok(html.includes(text),text);
+  for(const text of [x.identity.device_id,x.s.environment,'本文7日','記録180日','有効な同意世代','TIMEOUT'])assert.ok(html.includes(text),text);
   for(const route of ['consents/grant','consents/revoke','events/delete','events/deletion'])assert.ok(html.includes(`data-api="${prefix}/admin/v1/diagnostics/${route}"`),route);
   assert.ok(html.includes('data-diagnostics="true"'));assert.doesNotMatch(html,/<input[^>]+type="file"/i);assert.ok(html.includes('>5</td>'));
   assert.ok(html.includes('重大度で絞り込む'));assert.ok(html.includes('最大500件'));

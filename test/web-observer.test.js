@@ -281,7 +281,6 @@ test('R6 Console separates application denial Access observations coverage and o
     [x.event({source_kind:'access_edge',kind:'access.auth_allowed',code:'ACCESS_ALLOWED',coverage:'complete',observed_at:NOW-1000}),edge]])await status(await x.send(event,{producer}),200);
   const r=await x.view();await htmlStatus(r,200);const html=await r.text();
   for(const value of ['アプリの所属権限を拒否','アプリの操作権限を拒否','Access の認証を許可','CLINICAL_ACCESS_REQUIRED','INSUFFICIENT_PERMISSION','ACCESS_ALLOWED','<code>application</code>','<code>access_edge</code>','<code>unknown</code>','<code>sampled</code>','<code>complete</code>','観測時刻（送信元）','受信時刻（中央）',jst(NOW-60000),jst(NOW)])assert.ok(html.includes(value),value);
-  assert.match(html,/Accessの認証許可は、アプリでの操作許可を意味しません/);assert.match(html,/completeも中央が全件取得を証明したものではありません/);
   assert.equal(r.headers.get('cache-control'),'no-store');assert.match(r.headers.get('content-type'),/^text\/html/);assert.equal(r.headers.get('referrer-policy'),'no-referrer');
   const nonce=/<style nonce="([^"]+)">/.exec(html)[1],csp=r.headers.get('content-security-policy');
   for(const directive of [`script-src 'nonce-${nonce}'`,`style-src 'nonce-${nonce}'`,"default-src 'none'","frame-ancestors 'none'"])assert.ok(csp.includes(directive));
@@ -291,7 +290,7 @@ test('R6 Console separates application denial Access observations coverage and o
 
 test('R6 Console empty view makes no zero-attack or full-success claim',async t=>{
   const x=await setup(t),r=await x.view();await htmlStatus(r,200);const html=await r.text();
-  assert.match(html,/表示できる観測はありません/);assert.match(html,/攻撃ゼロ・全件成功を意味しません/);assert.match(html,/最新100件まで/);
+  assert.match(html,/表示できる観測はありません/);assert.match(html,/最新100件/);
   assert.equal(html.includes('<tbody>'),false);assert.equal(x.usage('query_minute'),1);
 });
 

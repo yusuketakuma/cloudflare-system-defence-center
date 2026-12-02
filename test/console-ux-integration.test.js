@@ -86,7 +86,7 @@ test('UX config reader keeps known metadata visible while registration is off an
   assert.ok(!repo.seen.some(s=>/support_transfers/.test(s.sql)),'no excerpt read while unregistered');
   assert.ok(repo.seen.filter(s=>s.sql.includes('FROM support_config_operations o')).every(s=>s.args[0]==='self'&&s.args.includes(uid(1))&&s.args.includes(uid(2))));
   const html=configContent(v,{case_id:uid(1),device_id:uid(2),state:'open',case_epoch:1,expires_at:NOW+1800000},{active:true,local_consent_epoch:1,expires_at:NOW+1800000},{admin:true,operate:true},'',NOW);
-  for(const text of ['registered:false','復帰結果不明','自動解除しません','報告は未取得'])assert.ok(html.includes(text),text);
+  for(const text of ['未登録','復帰結果不明','矛盾の保留','報告は未取得'])assert.ok(html.includes(text),text);
   assert.doesNotMatch(html,/data-configuration="(?:propose|approve)"/);
   // An invalid policy is treated as unregistered for display; the write handlers fail closed on their own.
   const invalid=await readConfigConsole({case_id:uid(1),device_id:uid(2)},{...ENV,SUPPORT_ENABLED:'true',SUPPORT_CONFIG_ENABLED:'true',SUPPORT_CONFIG_POLICY:'{}'},S,fakeRepo(STORED),ADMIN,NOW);

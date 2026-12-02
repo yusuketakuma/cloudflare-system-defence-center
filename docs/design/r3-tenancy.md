@@ -9,7 +9,7 @@
 - 端末の所属はclaim時に登録tokenのhash、以後はdevice/keyと登録台帳から解決する。bodyのtenantを採用しない。HMAC検証後も、[repository](../../fleet/repository.js) の同一受付CASで現在のdevice/credential、policy epoch、realm、期限、nonceを再確認する。
 - 管理者はAccess JWTの署名・issuer・audience・時刻を確認した上で、現在のmembershipと期限付きgrantを使う。顧客roleは `tenant_admin / support_operator / auditor`。roleだけでは権限を得ず、permission、対象installation/device、environment、policy/realm epochが一致するgrantも必要となる。
 - [顧客Console](../../fleet/console.js) の `/tenants/{tenant}/{installation}/` では、一覧・詳細・構成・監査・exportのデータを返すSELECT自体に現在grantを含める。更新も同じguardを受付CASへ含める。事前のmembership確認だけを保存許可にしない。
-- 接続先一覧 `/tenants`（`/tenants/-/{page}`、`CUSTOMER_ENABLED` 必須・GETのみ）は、検証済みidentityが現在 `fleet.read` を持つ接続先だけを並べる。grant表の検索は候補の列挙にだけ使い、接続先ごとに上と同じguardで端末を読み、同じ閲覧監査（`CONSOLE_VIEWED`、resourceは `/tenants/{tenant}/{installation}/summary`）のcommitを通ったものだけを表示する。顧客横断の集計SQLや新しい権限は追加しない。1画面は48接続先まで。
+- 接続先一覧 `/tenants`（`/tenants/-/{page}`、`CUSTOMER_ENABLED` 必須・GETのみ）は、検証済みidentityが現在 `fleet.read` を持つ接続先だけを並べる。grant表の検索は候補の列挙にだけ使い、接続先ごとに上と同じguardで端末を読み、同じ閲覧監査（`CONSOLE_VIEWED`、resourceは `/tenants/{tenant}/{installation}/summary`）のcommitを通ったものだけを表示する。顧客横断の集計SQLや新しい権限は追加しない。1画面は48接続先まで。配備版の分布はこのとき読んだ端末の報告から、閲覧期限は候補の列挙で得た自分自身のgrantの期限から出す。
 - 顧客Consoleの未許可と対象不在は固定の `SCOPE_DENIED` へ収束する。応答はno-store、HTMLはescapeする。後続のcache・通知・download・R2 bucket・操作承認にも同じscopeを要求し、未実装経路を分離済みとは数えない。
 
 `operator_owner` は従来のselfだけを管理する。初期化前のself互換経路は `realm_settings.initialized=0` の場合に限定する。realm初期化後に設定を消して旧self認可へ戻すことはできない。
