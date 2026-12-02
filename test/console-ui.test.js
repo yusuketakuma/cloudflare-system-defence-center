@@ -135,7 +135,8 @@ test('Console UI tables carry row keys for one-click chips and offer a CSV of th
   const sorted=table({caption:'接続先',id:'t',sortable:true,keys:['critical',evil],columns:[{label:'名前'}],rows:[['a'],['b']],empty:'なし'});
   assert.match(sorted,/<tr data-key="critical"><td>a<\/td><\/tr><tr data-key="&lt;script&gt;[^"]*"><td>b<\/td>/);assert.match(sorted,/<\/table><\/div><p class="table-tools" data-enhanced hidden><button type="button" class="tool" data-csv>/);
   const plain=table({caption:'接続先',columns:[{label:'名前'}],rows:[['a']],empty:'なし'});assert.ok(!plain.includes('data-csv')&&!plain.includes('data-key'));
-  for(const hook of ['data-filter-key','[data-csv]','text/csv','[data-reload]','location.reload()'])assert.ok(RUNTIME.includes(hook),hook);
+  for(const hook of ['data-filter-key','[data-csv]','text/csv','[data-reload]','location.reload()',"nodeName==='BR'"])assert.ok(RUNTIME.includes(hook),hook);
+  assert.ok(!/replace\(\/\\s\+\/g/.test(RUNTIME),'CSV keeps the spacing of the cell text');
   assert.ok(RUNTIME.includes("/^[=+\\-@]/"),'cells a spreadsheet would run as a formula are exported as text');
 });
 

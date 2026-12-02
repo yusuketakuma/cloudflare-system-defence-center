@@ -160,3 +160,10 @@ test('FLEET-HEALTH leaves no customer audit row for installations beyond the row
   assert.equal(x.audits('a4999'),1);assert.equal(x.audits('a5000'),0,'not read, not shown, not recorded');
   assert.ok(!(await x.html('/tenants/-/10')).includes('a5000 / main'));
 });
+
+test('FLEET-HEALTH keeps counting a finished gap after its device is suspended or revoked',async t=>{
+  const x=await setup(t,{customers:[['t-a','ok']]});
+  x.run('INSERT INTO contact_gaps VALUES(?,?,?,?,?)','t-a',x.devices['t-a'],crypto.randomUUID(),NOW-3*HOUR,NOW-2*HOUR);
+  const count=async()=>Number((await x.html('/tenants')).match(/t-a \/ main<\/t[dh]>.*?<td[^>]*>(\d+)<\/td><\/tr>/s)[1]);
+  assert.equal(await count(),1);x.run("UPDATE devices SET state='revoked' WHERE tenant_id='t-a'");assert.equal(await count(),1);
+});

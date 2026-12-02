@@ -19,13 +19,13 @@ const available=(env,s)=>s.tenant==='self'&&env.CUSTOMER_ENABLED==='true';
  */
 export async function healthGrantView(env,s,repo,admin,now) {
   if(!available(env,s))throw new HttpError(403,'SCOPE_DENIED');
-  const ready=await repo.one(s.tenant,`SELECT (SELECT policy_epoch FROM tenant_contracts WHERE tenant_id=?) AS policy,
-    EXISTS(SELECT 1 FROM realm_settings WHERE realm_id=1 AND initialized=1 AND quarantine=0 AND realm_epoch=?) AS realm`,[env.REALM_EPOCH??null]);
+  // realmは自社Console全体のguardが要求するので、ここへ来た時点で使える状態にある。
+  const ready=await repo.one(s.tenant,'SELECT (SELECT policy_epoch FROM tenant_contracts WHERE tenant_id=?) AS policy',[]);
   const grants=await repo.rows(s.tenant,`SELECT grant_id,policy_epoch,realm_epoch,not_before,expires_at,revoked_at,created_at FROM admin_scope_grants WHERE ${OWN} ORDER BY created_at DESC,grant_id LIMIT 20`,own(s,admin));
   // stale: policy epochかrealm epochが変わり、期限内でも通らなくなったgrant。
   const state=g=>g.revoked_at!==null?'revoked':g.expires_at<=now?'expired':g.policy_epoch!==ready?.policy||g.realm_epoch!==env.REALM_EPOCH?'stale':g.not_before>now?'scheduled':'active';
   const history=grants.map(g=>({grant_id:g.grant_id,not_before:g.not_before,expires_at:g.expires_at,revoked_at:g.revoked_at,state:state(g)}));
-  return {ready:{contract:ready?.policy!=null,realm:Boolean(ready?.realm)},current:history.find(g=>g.state==='active')??null,history};
+  return {ready:{contract:ready?.policy!=null},current:history.find(g=>g.state==='active')??null,history};
 }
 
 export async function healthGrantMutation(path,b,env,s,repo,admin,id,now) {

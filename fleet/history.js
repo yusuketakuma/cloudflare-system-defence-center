@@ -23,7 +23,9 @@ const pick=(state,[group,key])=>(group?state?.[group]:state)?.[key]??null;
  * changeは直前の記録との差分だけを持ち、期間内で最初の記録は比較対象がないので first:true になる。
  */
 export async function historyView(s,repo,device,row,now) {
-  const from=Math.max(now-HISTORY_DAYS*DAY,row.created_at??0);
+  // 集計期間は、30日・端末の登録・途切れの保持日数（契約の heartbeat_days）のうち最も短いもの。
+  const kept=(await repo.one(s.tenant,'SELECT heartbeat_days FROM tenant_contracts WHERE tenant_id=?',[]))?.heartbeat_days??HISTORY_DAYS;
+  const from=Math.max(now-HISTORY_DAYS*DAY,now-kept*DAY,row.created_at??0);
   const gaps=await repo.rows(s.tenant,'SELECT started_at,ended_at FROM contact_gaps WHERE tenant_id=? AND device_id=? AND ended_at>? ORDER BY ended_at DESC LIMIT 200',[device,from]);
   const stored=await repo.rows(s.tenant,'SELECT received_at,summary FROM heartbeat_transitions WHERE tenant_id=? AND device_id=? ORDER BY received_at DESC,transition_id DESC LIMIT 101',[device]);
   const events=gaps.map(g=>({kind:'gap',at:g.ended_at,from:Math.max(g.started_at,from),to:g.ended_at,started_at:g.started_at,open:false}));
@@ -37,9 +39,13 @@ export async function historyView(s,repo,device,row,now) {
     if(changes.length)events.push({kind:'change',at:current.at,first:false,changes});
   }
   events.sort((a,b)=>b.at-a.at);
-  const spans=events.filter(e=>e.kind==='gap'),down=spans.reduce((n,g)=>n+(g.to-g.from),0),period=Math.max(1,now-from);
-  return {from,to:now,events,gaps:spans,gapCount:spans.length,downMs:down,longestMs:spans.reduce((m,g)=>Math.max(m,g.to-g.from),0),
-    availability:Math.max(0,1-down/period),truncated:gaps.length===200||stored.length===101};
+  // 件数・合計・最長は、表示の上限によらず期間内の全行から求める。継続中の途切れは期間の始まりで切って足す。
+  const total=await repo.one(s.tenant,`SELECT COUNT(*) AS n,COALESCE(SUM(ended_at-MAX(started_at,${from})),0) AS down,COALESCE(MAX(ended_at-MAX(started_at,${from})),0) AS longest
+    FROM contact_gaps WHERE tenant_id=? AND device_id=? AND ended_at>?`,[device,from]);
+  const spans=events.filter(e=>e.kind==='gap'),open=spans.find(g=>g.open),down=total.down+(open?open.to-open.from:0),period=Math.max(1,now-from);
+  // 一度も接続していない端末には接続率を出さない。
+  return {from,to:now,events,gaps:spans,gapCount:total.n+(open?1:0),downMs:down,longestMs:Math.max(total.longest,open?open.to-open.from:0),
+    availability:typeof row.last_contact_at==='number'?Math.max(0,1-down/period):null,truncated:gaps.length===200||stored.length===101};
 }
 
 /** 保持: heartbeat由来の記録と同じ日数で消す。mode 'purge' は顧客データの破棄時。 */
