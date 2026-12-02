@@ -203,6 +203,7 @@ time{white-space:nowrap}p>label{display:inline;margin:0 .5rem 0 0}
 .tiles a.tone-critical{background:var(--critical-bg);color:var(--critical-ink);border-color:var(--critical-line)}.tiles a.tone-neutral,.tiles a.tone-info{background:repeating-linear-gradient(45deg,var(--neutral-bg) 0 4px,var(--surface) 4px 8px);color:var(--neutral-ink);border-color:var(--neutral-line)}
 .tiles a:hover{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand)}
 .mini{display:block;width:100%;min-width:6rem;height:10px}
+.strip text{font-size:9px}
 .fresh{display:flex;align-items:center;gap:.5rem}.fresh .meta{margin:0}.tool.stale{background:var(--warning-bg);color:var(--warning-ink);border-color:var(--warning-line)}
 .chips{display:inline-flex;flex-wrap:wrap;gap:.4rem}.chip{display:inline-flex;align-items:center;gap:.4rem;min-height:32px;padding:.15rem .7rem;border-radius:999px;font-size:.88rem;background:var(--surface);color:var(--ink-2);border:1px solid var(--line);border-left-width:4px}.chip span{font-variant-numeric:tabular-nums;font-weight:600}.chip.tone-critical{border-left-color:var(--critical)}.chip.tone-warning{border-left-color:var(--warning)}.chip.tone-good{border-left-color:var(--good)}.chip.tone-neutral{border-left-color:var(--neutral)}.chip[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .table-tools{display:flex;justify-content:flex-end;margin:.5rem 0 0}.table-tools .tool{font-size:.82rem;min-height:30px;padding:.2rem .6rem}
@@ -569,4 +570,17 @@ export function miniBar(segments,unit='台') {
   const total=segments.reduce((n,x)=>n+num(x.value),0);if(!total)return '<span class="meta">—</span>';
   const text=segments.filter(x=>num(x.value)>0).map(x=>`${x.label} ${num(x.value)}${unit}`).join('、');let x=0;
   return `<svg class="mini" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="${attr(text)}"><title>${escapeHTML(text)}</title>${segments.filter(g=>num(g.value)>0).map(g=>{const w=100*num(g.value)/total,r=`<rect class="mark-${tone(g.tone)}" x="${x.toFixed(1)}" y="0" width="${Math.max(1,w-1).toFixed(1)}" height="10" rx="2"></rect>`;x+=w;return r;}).join('')}</svg>`;
+}
+/**
+ * Time strip: one bar from `from` to `to` with spans drawn on it (e.g. connection gaps over 30 days). spans: [{from,to,tone,label}] in epoch ms,
+ * ticks: [{at,label}]. Every span is a focusable mark whose label carries the exact times, and stays at least 3 units wide so a short one is still visible.
+ */
+export function timeStrip({key,title,from,to,spans,ticks=[],base='good',empty='記録はありません。'}) {
+  const id=figureId(key),width=600,range=num(to)-num(from);
+  if(!(range>0))return `<figure class="chart"><figcaption>${escapeHTML(title)}</figcaption><p class="empty">${escapeHTML(empty)}</p></figure>`;
+  const x=t=>width*Math.min(1,Math.max(0,(num(t)-num(from))/range));
+  const marks=spans.map(sp=>{const left=x(sp.from),w=Math.max(3,x(sp.to)-left);
+    return `<g class="mark" tabindex="0" role="img" aria-label="${attr(sp.label)}"><title>${escapeHTML(sp.label)}</title><rect class="mark-${tone(sp.tone)}" x="${Math.min(left,width-w).toFixed(1)}" y="0" width="${w.toFixed(1)}" height="24" rx="2"></rect></g>`;}).join('');
+  const axis=ticks.map(t=>`<line class="grid-line" x1="${x(t.at).toFixed(1)}" y1="26" x2="${x(t.at).toFixed(1)}" y2="31"></line><text x="${x(t.at).toFixed(1)}" y="44" text-anchor="${x(t.at)>width-24?'end':x(t.at)<24?'start':'middle'}">${escapeHTML(t.label)}</text>`).join('');
+  return `<figure class="chart strip" aria-labelledby="${id}"><figcaption id="${id}">${escapeHTML(title)}</figcaption><svg viewBox="0 0 ${width} 48" role="group" aria-labelledby="${id}"><title>${escapeHTML(title)}</title><rect class="mark-${tone(base)}" x="0" y="6" width="${width}" height="12" rx="3" opacity=".3"></rect>${marks}${axis}</svg></figure>`;
 }
