@@ -361,3 +361,10 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 全顧客の稼働（同日・別PR、[ADR-0017](docs/decisions/0017-fleet-health-permission.md)）: global permission `fleet.health.read` を追加（migration 0041、`tenant_id='self'` のinstallation grantだけ。自動付与なし）。このgrantを持つ自社 `operator_owner` には、接続先一覧が契約の有効な全顧客の稼働を出す。guardを含む1回のSELECTで稼働の列だけを読み、閲覧監査 `FLEET_HEALTH_VIEWED` を自社へ毎回、各顧客へ1時間に1行残す。顧客の画面と更新操作は従来どおり接続先ごとのgrantが要る。接続先一覧の要約と描画を2つの読み方で共有する形に整理した。配備はmigration 0041を先に適用する。試験: `npm run check` pass、`npm test` 1311/1311 pass（7件追加）。140顧客の合成画面をChromium（1440px/390px、light/dark）で描画し、script errorと横はみ出しなし。
 - 閲覧権限の発行（同日・別PR）: 自社Consoleへ「全顧客の閲覧権限」（`/access`、`CUSTOMER_ENABLED` のときだけ）を追加。自社 `operator_owner` が自分自身に `fleet.health.read` を期限付き（8時間〜30日）で発行・失効する（`fleet/health-grants.js`、`POST /admin/v1/access/health-grants`・`…/revoke`、監査 `FLEET_HEALTH_GRANTED` / `FLEET_HEALTH_GRANT_REVOKED`）。D1へ行を直接追加する作業は不要になる。前提（realm初期化、自社契約の行）が欠けていれば画面に出して発行させない。migration・flagの追加なし。文書の食い違い2件を修正: 受入台帳AT119の記載を現在の表示へ更新、`console-deploy-source-assessment.md` に行番号が評価時点のものである注記を追加。
 - 残: サポート案件詳細・段階配信の操作formの型統一、時刻の巻き戻し表示。
+## 2026-12-02 telemetry正規化分析と基盤通知
+
+- 目的: 生telemetryの短い保持に依存せず、error・容量・job滞留・版分布を開発判断へ使える形で長期分析し、異常を既存の通知経路で検知する。入力契約・患者情報境界・MCS送信側は変更しない。
+- 実装: migration 0042で `device_telemetry_metrics` を追加。受理と同じcommitで `errors` / `performance` / `jobs` / `release` / `mcs` の固定カウンタと固定tokenだけを正規化し、90日保持・顧客破棄時削除。自由文・path・job payload・患者情報は写さない。
+- 通知: `TELEMETRY_ERRORS`（直近reportでerror/critical 3件以上）、`TELEMETRY_DISK_LOW`（空き10GiB未満）、`TELEMETRY_JOBS_STALLED`（滞留queue最長待機6時間以上）、`TELEMETRY_MISSING`（一度送信開始したactive端末で26時間以上欠損）を既存policy/consent/outbox経路で日次dedupe。一度も送信していない端末はopt-in状態を中央で区別できないため欠損通知の対象外。
+- Console: telemetry集計に直近24時間のerror負荷指標（端末×時間で最大値を取り重複優先reportで膨らまない指標）、配備版分布、error/容量/job滞留の注意端末を追加。
+- 配備: migration 0042をcodeより先に適用する。未適用のままcodeだけ配備するとtelemetry受理が失敗する。

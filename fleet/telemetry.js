@@ -110,6 +110,42 @@ const validateRelease=s=>{
 // 黙って保存せず、中央更新で契約・validator・表示を同時にそろえる。名前は送信側の値なので、
 // `constructor` などの継承プロパティをvalidatorとして引かないよう自身のキーだけを照合する。
 export const telemetryEnabled=env=>env.TELEMETRY_ENABLED!=='false';
+
+const METRIC_FIELDS=[
+ ['errors_total',s=>s.errors?.total],
+ ['error_sources',s=>s.errors?.by_source?JSON.stringify(s.errors.by_source):null],
+ ['disk_free_mb',s=>s.performance?.disk_free_mb],
+ ['ledger_bytes',s=>s.performance?.ledger_bytes],
+ ['ledger_free_bytes',s=>s.performance?.ledger_free_bytes],
+ ['ledger_wal_bytes',s=>s.performance?.ledger_wal_bytes],
+ ['snapshot_age_s',s=>s.performance?.snapshot_age_s],
+ ['manual_backup_bytes',s=>s.performance?.manual_backup_bytes],
+ ['semantic_pending',s=>s.jobs?.semantic_pending],
+ ['semantic_oldest_age_seconds',s=>s.jobs?.semantic_oldest_age_seconds],
+ ['extract_qc_pending',s=>s.jobs?.extract_qc_pending],
+ ['extract_qc_oldest_age_seconds',s=>s.jobs?.extract_qc_oldest_age_seconds],
+ ['notification_pending_cards',s=>s.jobs?.notification_pending_cards],
+ ['notification_oldest_pending_age_seconds',s=>s.jobs?.notification_oldest_pending_age_seconds],
+ ['notification_queued_renders',s=>s.jobs?.notification_queued_renders],
+ ['notification_unknown_renders',s=>s.jobs?.notification_unknown_renders],
+ ['notification_unsettled_attempts',s=>s.jobs?.notification_unsettled_attempts],
+ ['runtime_mode',s=>s.release?.runtime_mode],
+ ['installed_commit',s=>s.release?.installed_commit],
+ ['loaded_commit',s=>s.release?.loaded_commit],
+ ['python_version',s=>s.release?.python_version],
+ ['macos_version',s=>s.release?.macos_version],
+ ['health_overall',s=>s.mcs?.health_overall],
+ ['run_status',s=>s.mcs?.run_status],
+ ['backup_state',s=>s.mcs?.backup_state],
+ ['last_ok_age_seconds',s=>s.mcs?.last_ok_age_seconds],
+];
+export function telemetryMetricValues(b) {
+  const sections=b.sections??{};
+  return [b.sequence,Math.floor(b.observed_at/3600000)*3600000,b.observed_at,...METRIC_FIELDS.map(([,read])=>read(sections)??null)];
+}
+const METRIC_COLUMNS=['sequence','bucket_start','observed_at','received_at',...METRIC_FIELDS.map(([name])=>name)];
+const insertMetrics=`INSERT INTO device_telemetry_metrics(tenant_id,device_id,report_id,${METRIC_COLUMNS.join(',')})
+  SELECT ?,?,?,?,?,?,$TIME${',?'.repeat(METRIC_FIELDS.length)} WHERE $COMMIT ON CONFLICT DO NOTHING`;
 const SECTIONS={hardware:validateHardware,operations:validateOperations,logs:validateLogs,mcs:validateMcs,errors:validateErrors,performance:validatePerformance,jobs:validateJobs,release:validateRelease};
 
 export function validateTelemetryReport(b,now){
@@ -145,6 +181,7 @@ export async function receiveTelemetry(b,env,s,repo,auth,id,now){
     // 新規枠は本文のINSERTより先に、まだ保存されていないreportのときだけ数える。
     [increment(` AND NOT ${stored}`),[s.tenant,resource,...key]],
     [`INSERT INTO device_telemetry_reports(tenant_id,device_id,report_id,sequence,observed_at,received_at,body_hash,sections) SELECT ?,?,?,?,?,$TIME,?,? WHERE $COMMIT ON CONFLICT DO NOTHING`,[...key,b.sequence,b.observed_at,auth.bodyHash,JSON.stringify(b.sections)]],
+    [insertMetrics,[...key,...telemetryMetricValues(b)]],
     [increment(),[s.tenant,requestResource]],
     [`DELETE FROM device_telemetry_reports WHERE tenant_id=? AND device_id=? AND (received_at<? OR report_id NOT IN (SELECT t2.report_id FROM device_telemetry_reports t2 WHERE t2.tenant_id=device_telemetry_reports.tenant_id AND t2.device_id=device_telemetry_reports.device_id ORDER BY t2.received_at DESC,t2.report_id DESC LIMIT ${KEEP_PER_DEVICE})) AND $COMMIT`,[s.tenant,auth.device,now-KEEP_MS]],
   ],{auth,globalOnly:true});

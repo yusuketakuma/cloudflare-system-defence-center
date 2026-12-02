@@ -166,6 +166,7 @@ export async function runRetention(env,s,repo) {
     [`DELETE FROM heartbeat_transitions WHERE tenant_id=? AND received_at<$NOW-${days('heartbeat_days',30)}*${DAY} AND $COMMIT`,[s.tenant,s.tenant]],
     ...historyRetentionWrites(s.tenant,`$NOW-${days('heartbeat_days',30)}*${DAY}`),
     [`DELETE FROM device_telemetry_reports WHERE tenant_id=? AND received_at<$NOW-7*${DAY} AND $COMMIT`,[s.tenant]],
+    [`DELETE FROM device_telemetry_metrics WHERE tenant_id=? AND received_at<$NOW-90*${DAY} AND $COMMIT`,[s.tenant]],
     [`DELETE FROM inventory_pages WHERE tenant_id=? AND (device_id,snapshot_id) IN (SELECT device_id,snapshot_id FROM inventory_snapshots WHERE tenant_id=? AND ${oldInventory}) AND $COMMIT`,[s.tenant,s.tenant,s.tenant]],
     [`DELETE FROM inventory_snapshots WHERE tenant_id=? AND ${oldInventory} AND $COMMIT`,[s.tenant,s.tenant]],
     [`DELETE FROM audit_events WHERE tenant_id=? AND created_at<$NOW-${days('audit_days',s.tenant==='self'?90:180)}*${DAY} AND $COMMIT`,[s.tenant,s.tenant]],
@@ -187,7 +188,7 @@ export async function runRetention(env,s,repo) {
     AND r.state='confirmed_absent' AND r.proof_hash IS NOT NULL AND r.mode='active')
     AND NOT EXISTS(SELECT 1 FROM support_transfers WHERE tenant_id=? AND state!='deleted') AND (${configClear.sql}) AND (${applyClear.sql})`;
   await repo.commit(s.tenant,crypto.randomUUID(),repo.now(),'destroyed',destruction,[...scope.args,s.tenant,eligible.stop_id,env.REALM_EPOCH,s.tenant,...configClear.args,...applyClear.args],[
-    ...['inventory_pages','inventory_snapshots','intelligence_status','vulnerability_findings','heartbeat_transitions','device_telemetry_reports','nonces','ingest_receipts'].map(table=>[`DELETE FROM ${table} WHERE tenant_id=? AND $COMMIT`,[s.tenant]]),
+    ...['inventory_pages','inventory_snapshots','intelligence_status','vulnerability_findings','heartbeat_transitions','device_telemetry_reports','device_telemetry_metrics','nonces','ingest_receipts'].map(table=>[`DELETE FROM ${table} WHERE tenant_id=? AND $COMMIT`,[s.tenant]]),
     ...historyRetentionWrites(s.tenant),
     ['UPDATE support_diagnostic_results SET result=NULL WHERE tenant_id=? AND $COMMIT',[s.tenant]],
     ['UPDATE support_restart_results SET result=NULL WHERE tenant_id=? AND $COMMIT',[s.tenant]],

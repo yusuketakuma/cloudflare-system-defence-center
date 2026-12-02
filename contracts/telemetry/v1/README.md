@@ -38,7 +38,7 @@ Mac側MCSが収集を許可した固定項目を、既存のdevice認証済み�
 
 ## 拡張規則(送信対象が変化しても対応できる構造)
 
-- **新しい情報種別 = 新しいセクション名**。中央は未知のセクション名を拒否するため、追加時は本契約へセクションを追記し、中央の`SECTIONS`レジストリ(`fleet/telemetry.js`)へ独立validatorを1つ足し、Console表示と合成vectorを同じ中央更新でそろえる。保存はsection名をキーにしたJSONなのでmigration不要。
+- **新しい情報種別 = 新しいセクション名**。中央は未知のセクション名を拒否するため、追加時は本契約へセクションを追記し、中央の`SECTIONS`レジストリ(`fleet/telemetry.js`)へ独立validatorを1つ足し、Console表示と合成vectorを同じ中央更新でそろえる。生の保存はsection名をキーにしたJSONなのでmigration不要だが、その値を長期分析factへ正規化する場合は固定列追加と保持・削除を同じ中央更新で定める。
 - **既存セクション内の項目追加・削除・型変更 = そのセクションのschema_version更新**。中央は旧版を受理しない(fail-closed)ため、送信側は対応版だけを送る。新しい中央版は複数版のvalidatorをregistryへ並べられるが、保存前に未知項目は必ず落とす。
 - 送信側(MCS)は**セクションごとに独立したcollectorモジュール**を持ち、収集→無害化→envelope組立を分離する。validatorと対応関係が1対1で追える構造にする。
 - 患者情報・業務データを含む将来セクションは、このtelemetry契約の通常セクションへ混ぜない。用途・保持・閲覧権限・削除を個別に定めた別契約とし、テナント側の明示ONと中央の現在 consent を両方検証するまで送信しない。
@@ -53,4 +53,6 @@ Mac側MCSが収集を許可した固定項目を、既存のdevice認証済み�
 - 送信側はreportを送信前に端末内のbounded durable outboxへ保存し、受理されるまで同一`report_id`/`sequence`/bodyを再送する。outboxは最大8件・7日で、上限超過・期限切れ・同意取り下げ分は欠損として破棄する。
 - 同一`report_id`+同一bodyの再送は`duplicate`、同一`report_id`+異なるbodyは`409 TELEMETRY_CONFLICT`。
 - 新規reportは端末ごと1日288件まで。保存済みreportの再送はこの枠を使わないが、再送を含む全要求を端末ごと1日1152件までに制限する。どちらの超過も`409 STATE_CONFLICT`。本文は受信から7日または端末ごと最新200件の早い方で削除。
-- 表示はConsole(管理 `/devices/<id>/telemetry`、テナント `/tenants/<t>/<i>/devices/<id>/telemetry`)で最新1件の内容と受信履歴20件。全値をescapeして表示する。
+- 中央は受理時に`errors`/`performance`/`jobs`/`release`/`mcs`の固定カウンタと固定tokenだけを`device_telemetry_metrics`へ正規化し、90日保持する。自由文・path・患者情報・job payloadはfact表へ写さない。
+- 表示はConsole(管理 `/devices/<id>/telemetry`、テナント `/tenants/<t>/<i>/devices/<id>/telemetry`)で最新1件の内容と受信履歴20件。概要は最新reportの端末別集計、直近24時間のerror負荷指標、配備版分布、閾値超過端末を表示する。全値をescapeして表示する。
+- telemetry通知は`TELEMETRY_ERRORS`(直近reportでerror/critical 3件以上)、`TELEMETRY_DISK_LOW`(空き10GiB未満)、`TELEMETRY_JOBS_STALLED`(滞留queueの最長待機6時間以上)、`TELEMETRY_MISSING`(一度送信開始したactive端末で26時間以上欠損)の固定code。いずれも患者情報・自由文を含まず、既存の通知policy/consent/outbox経路で日次dedupeする。

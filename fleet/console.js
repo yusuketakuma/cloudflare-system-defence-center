@@ -145,7 +145,33 @@ async function telemetryFleetPanel(env,s,repo,devices,now,prefix='',readGuard=nu
       const t=byDevice.get(v.device_id),sections=t.sections||{};
       return [{html:`<a href="${esc(prefix)}/devices/${esc(v.device_id)}/telemetry">${esc(v.alias)}</a>`},whenCell(t.received_at,now),sections.errors?.total??'—',sections.jobs?.semantic_pending??'—',sections.jobs?.notification_unsettled_attempts??'—',sections.performance?.disk_free_mb??'—',short(sections.release?.installed_commit??'—')];
     }),empty:'telemetryはまだ受信していません。'});
-  return panel('テレメトリ集計',body,{id:'telemetry-summary',icon:'pulse'});
+  const cutoff=now-24*3600000;
+  // 優先reportは同じ1時間窓を重複して報告し得るため、端末×時間では最大値を取ってからfleet合計する。
+  // これは実イベント数の厳密な再構築ではなく、重複送信で膨らまない負荷指標である。
+  const hourly=devices.length?await repo.rows(s.tenant,`SELECT bucket_start,SUM(max_errors) AS total FROM (
+      SELECT m.device_id,m.bucket_start,MAX(m.errors_total) AS max_errors FROM device_telemetry_metrics m
+      JOIN devices d ON d.tenant_id=m.tenant_id AND d.device_id=m.device_id
+      WHERE m.tenant_id=? AND m.bucket_start>=?${readGuard?` AND (${readGuard.sql})`:''}
+      GROUP BY m.device_id,m.bucket_start
+    ) GROUP BY bucket_start ORDER BY bucket_start`,[cutoff,...(readGuard?.args??[])]):[];
+  const trend=activityChart({key:'telemetry-errors',title:'error/critical負荷指標（直近24時間）',unit:'件',axisNote:'UTC時間',points:hourly.map(r=>({bucket:new Date(r.bucket_start).toISOString().slice(5,13).replace('T',' '),count:r.total??0}))});
+  const versionCounts=new Map();
+  for(const v of visible) {
+    const commit=short(byDevice.get(v.device_id)?.sections?.release?.installed_commit)??'未取得';
+    versionCounts.set(commit,(versionCounts.get(commit)??0)+1);
+  }
+  const versions=stateBars({key:'telemetry-versions',title:'配備版の分布（最新report）',unit:'台',items:[...versionCounts.entries()].map(([label,value])=>({label,value})),empty:'版情報はまだありません。'});
+  const attention=visible.flatMap(v=>{
+    const sections=byDevice.get(v.device_id)?.sections??{},items=[],href=`${prefix}/devices/${v.device_id}/telemetry`;
+    if((sections.errors?.total??0)>0)items.push({tone:'warning',status:'error',title:v.alias,detail:`直近窓で ${sections.errors.total} 件`,href});
+    if((sections.performance?.disk_free_mb??Infinity)<10240)items.push({tone:'critical',status:'disk',title:v.alias,detail:`空き ${sections.performance.disk_free_mb}MB`,href});
+    const stalled=[['semantic',sections.jobs?.semantic_pending,sections.jobs?.semantic_oldest_age_seconds],['extract QC',sections.jobs?.extract_qc_pending,sections.jobs?.extract_qc_oldest_age_seconds],['通知',sections.jobs?.notification_pending_cards,sections.jobs?.notification_oldest_pending_age_seconds]]
+      .filter(([,pending,age])=>(pending??0)>0&&(age??0)>=21600).map(([name])=>name);
+    if(stalled.length)items.push({tone:'warning',status:'queue',title:v.alias,detail:`滞留: ${stalled.join('、')}`,href});
+    return items;
+  });
+  const analytics=`<div class="grid-2">${trend}${versions}</div>${panel('telemetryで注意が必要な端末',attentionList(attention,'現在はerror・容量・job滞留の閾値を超えた端末はありません。'),{id:'telemetry-attention',icon:'alert'})}`;
+  return panel('テレメトリ集計',analytics+body,{id:'telemetry-summary',icon:'pulse'});
 }
 
 async function caseDiagnosticContent(env,s,repo,identity,c,consent,admin,prefix) {
