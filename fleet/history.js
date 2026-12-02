@@ -5,6 +5,8 @@
 export const ONLINE_MS=900000;
 export const HISTORY_DAYS=30;
 const DAY=86400000;
+/** 進行中の途切れ: 有効な端末で、最後の受理から ONLINE_MS を超えて何も届いていない。row は state と last_contact_at を持つ。 */
+export const ongoingGap=(row,now)=>row.state==='active'&&typeof row.last_contact_at==='number'&&now-row.last_contact_at>ONLINE_MS;
 
 /** heartbeat受理と同じcommitに入れる書込み。devicesのUPDATEより前に置き、更新前の last_contact_at を読む。 */
 export const contactGapWrite=(tenant,device,sequence)=>[`INSERT INTO contact_gaps(tenant_id,device_id,gap_id,started_at,ended_at)
@@ -25,8 +27,7 @@ export async function historyView(s,repo,device,row,now) {
   const gaps=await repo.rows(s.tenant,'SELECT started_at,ended_at FROM contact_gaps WHERE tenant_id=? AND device_id=? AND ended_at>? ORDER BY ended_at DESC LIMIT 200',[device,from]);
   const stored=await repo.rows(s.tenant,'SELECT received_at,summary FROM heartbeat_transitions WHERE tenant_id=? AND device_id=? ORDER BY received_at DESC,transition_id DESC LIMIT 101',[device]);
   const events=gaps.map(g=>({kind:'gap',at:g.ended_at,from:Math.max(g.started_at,from),to:g.ended_at,started_at:g.started_at,open:false}));
-  // 進行中の途切れ: 最後の受理から ONLINE_MS を超えて何も届いていない。
-  if(row.state==='active'&&typeof row.last_contact_at==='number'&&now-row.last_contact_at>ONLINE_MS)
+  if(ongoingGap(row,now))
     events.push({kind:'gap',at:now,from:Math.max(row.last_contact_at,from),to:now,started_at:row.last_contact_at,open:true});
   const states=stored.map(t=>({at:t.received_at,state:parse(t.summary)}));
   for(let i=0;i<Math.min(states.length,100);i++) {
