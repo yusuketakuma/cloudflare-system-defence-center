@@ -4,15 +4,18 @@ import { NOW, KEY, fleetDatabase, fleetEnv, fleetRequest, accessFixture } from '
 import { createIngest } from '../fleet/ingest.js';
 import { createConsole } from '../fleet/console.js';
 import { encryptKey, scope } from '../fleet/crypto.js';
+import { FleetRepository } from '../fleet/repository.js';
+import { runRetention } from '../fleet/retention.js';
 import { digest } from '../src/security.js';
 
 const hw={schema_version:'sdc.telemetry.hardware.v1',chip:'Apple M4',model:'Mac16,1',memory_bytes:17179869184,os_name:'macOS',os_version:'15.1'};
 const ops={schema_version:'sdc.telemetry.operations.v1',uptime_seconds:3600,boot_id:'boot-synthetic-1',services:[{name:'mcs',state:'running'},{name:'hermes',state:'stopped'}]};
 const logs=(extra={})=>({schema_version:'sdc.telemetry.logs.v1',window_seconds:3600,entries:[{at:NOW-60000,level:'info',source:'collector',message:'synthetic cycle complete'}],dropped:0,...extra});
-const report=(extra={})=>({schema_version:'sdc.device-telemetry.v1',report_id:crypto.randomUUID(),sequence:1,observed_at:NOW,sections:{hardware:hw,operations:ops,logs:logs()},...extra});
+const mcs=(extra={})=>({schema_version:'sdc.telemetry.mcs.v1',health_overall:'degraded',run_status:'partial',state_reasons:['extract_backlog','notify_unknown'],backup_state:'ok',last_ok_age_seconds:120,...extra});
+const report=(extra={})=>({schema_version:'sdc.device-telemetry.v1',report_id:crypto.randomUUID(),sequence:1,observed_at:NOW,sections:{hardware:hw,operations:ops,logs:logs(),mcs:mcs()},...extra});
 
 async function setup(t,envExtra={}) {
-  const db=fleetDatabase();t.after(()=>db.close());const env={...fleetEnv(db),TELEMETRY_ENABLED:'true',...envExtra};
+  const db=fleetDatabase();t.after(()=>db.close());const env={...fleetEnv(db),...envExtra};
   const identity={device_id:crypto.randomUUID(),key_id:crypto.randomUUID()};
   db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'self','synthetic','Synthetic','active',?)").run(identity.device_id,NOW);
   db.sqlite.prepare("INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at) VALUES('self',?,?,1,'active',?,'synthetic-1',?,?)").run(identity.device_id,identity.key_id,await encryptKey(env,scope(env),identity.device_id,identity.key_id,KEY),await digest(KEY),NOW);
@@ -21,7 +24,9 @@ async function setup(t,envExtra={}) {
   return {db,env,identity,send,ingest,console,jwt};
 }
 
-test('telemetry endpoint is disabled unless explicitly enabled',async t=>{
+test('telemetry endpoint is enabled by default and explicit false disables it',async t=>{
+  const enabled=await setup(t);
+  assert.equal((await enabled.send(report())).status,200);
   const x=await setup(t,{TELEMETRY_ENABLED:'false'});
   assert.equal((await x.send(report())).status,403);
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports').get().n,0);
@@ -30,12 +35,13 @@ test('telemetry endpoint is disabled unless explicitly enabled',async t=>{
 test('accepts a bounded report and stores only allowlisted section fields',async t=>{
   const x=await setup(t),b=report();
   const r=await x.send(b);assert.equal(r.status,200,JSON.stringify(await r.clone().json()));
-  const j=await r.json();assert.equal(j.code,'accepted');assert.deepEqual(j.sections.sort(),['hardware','logs','operations']);
+  const j=await r.json();assert.equal(j.code,'accepted');assert.deepEqual(j.sections.sort(),['hardware','logs','mcs','operations']);
   const row=x.db.sqlite.prepare('SELECT * FROM device_telemetry_reports').get();
   assert.equal(row.report_id,b.report_id);assert.equal(row.sequence,1);assert.equal(row.observed_at,NOW);
   const stored=JSON.parse(row.sections);
   assert.equal(stored.hardware.chip,'Apple M4');assert.equal(stored.operations.services.length,2);
   assert.equal(stored.logs.entries.length,1);
+  assert.equal(stored.mcs.health_overall,'degraded');assert.deepEqual(stored.mcs.state_reasons,['extract_backlog','notify_unknown']);
 });
 
 test('identical replay is a duplicate and a changed body under the same id conflicts',async t=>{
@@ -59,6 +65,9 @@ test('rejects unknown fields, unknown sections, PII messages and out-of-range va
     {...b,sections:{logs:logs({entries:[{at:NOW+600000,level:'info',source:'collector'}]})}},
     {...b,sections:{logs:logs({entries:Array(51).fill({at:NOW,level:'info',source:'collector'})})}},
     {...b,sections:{operations:{schema_version:'sdc.telemetry.operations.v1',services:[{name:'MCS!',state:'running'}]}}},
+    {...b,sections:{mcs:mcs({health_overall:'healthy'})}},
+    {...b,sections:{mcs:mcs({state_reasons:['patient name']})}},
+    {...b,sections:{mcs:{schema_version:'sdc.telemetry.mcs.v1'}}},
     {...b,sections:{logs:logs({entries:[{at:NOW,level:'info',source:'/etc/passwd'}]})}},
     {...b,observed_at:NOW+600000},
     {...b,sequence:0},
@@ -81,6 +90,15 @@ test('reports older than the retention window are purged on receive',async t=>{
   assert.equal((await x.send(report())).status,200);
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports WHERE report_id=?').get(old).n,0);
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports').get().n,1);
+});
+
+test('retention deletes expired telemetry even after sending stops',async t=>{
+  const x=await setup(t),old=crypto.randomUUID(),recent=crypto.randomUUID();
+  const insert=(id,at)=>x.db.sqlite.prepare("INSERT INTO device_telemetry_reports(tenant_id,device_id,report_id,sequence,observed_at,received_at,body_hash,sections) VALUES('self',?,?,1,?,?,?,'{}')").run(x.identity.device_id,id,at,at,'0'.repeat(64));
+  insert(old,NOW-8*86400000);insert(recent,NOW-86400000);
+  await runRetention(x.env,scope(x.env),new FleetRepository(x.db,()=>NOW));
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports WHERE report_id=?').get(old).n,0);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports WHERE report_id=?').get(recent).n,1);
 });
 
 test('telemetry requires device authentication',async t=>{

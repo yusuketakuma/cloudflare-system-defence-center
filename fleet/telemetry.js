@@ -52,7 +52,25 @@ const validateLogs=(s,now)=>{
   }
   return pick(s,['schema_version','window_seconds','dropped','entries']);
 };
-const SECTIONS={hardware:validateHardware,operations:validateOperations,logs:validateLogs};
+const validateMcs=s=>{
+  subset(s,['schema_version','health_overall','run_status','state_reasons','backup_state','last_ok_age_seconds'],['schema_version']);
+  check(s.schema_version==='sdc.telemetry.mcs.v1');
+  check(s.health_overall===undefined||['ok','degraded','failed','unknown'].includes(s.health_overall));
+  check(s.run_status===undefined||['ok','partial','failed','session_expired','unknown'].includes(s.run_status));
+  if(s.state_reasons!==undefined){
+    check(Array.isArray(s.state_reasons)&&s.state_reasons.length<=16);
+    for(const reason of s.state_reasons)check(token(reason));
+  }
+  check(s.backup_state===undefined||token(s.backup_state));
+  check(s.last_ok_age_seconds===undefined||int(s.last_ok_age_seconds));
+  check(['health_overall','run_status','state_reasons','backup_state','last_ok_age_seconds'].some(k=>s[k]!==undefined));
+  return pick(s,['schema_version','health_overall','run_status','state_reasons','backup_state','last_ok_age_seconds']);
+};
+
+// 新しい情報種別は、このregistryに独立validatorを1つ追加する。未知セクションを
+// 黙って保存せず、中央更新で契約・validator・表示を同時にそろえる。
+export const telemetryEnabled=env=>env.TELEMETRY_ENABLED!=='false';
+const SECTIONS={hardware:validateHardware,operations:validateOperations,logs:validateLogs,mcs:validateMcs};
 
 export function validateTelemetryReport(b,now){
   exactFields(b,['schema_version','report_id','sequence','observed_at','sections']);
@@ -70,7 +88,7 @@ export function validateTelemetryReport(b,now){
 
 const DAILY_CAP=288,KEEP_PER_DEVICE=200,KEEP_MS=7*86400000;
 export async function receiveTelemetry(b,env,s,repo,auth,id,now){
-  if(env.TELEMETRY_ENABLED!=='true')throw new HttpError(403,'TELEMETRY_DISABLED');
+  if(!telemetryEnabled(env))throw new HttpError(403,'TELEMETRY_DISABLED');
   validateTelemetryReport(b,now);
   auth.allowed="d.state='active' AND c.status='active'";
   const resource='telemetry:'+auth.device;
