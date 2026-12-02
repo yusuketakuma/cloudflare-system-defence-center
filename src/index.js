@@ -67,6 +67,8 @@ export function createWorker(providerFactory = env => new CloudflareLists(env.CF
         const url = new URL(request.url);
         if (url.pathname === '/health' && request.method === 'GET' && !url.search) return jsonResponse(200, 'OK', requestId);
         if (url.protocol !== 'https:') throw new HttpError(400, 'HTTPS_REQUIRED');
+        // 設定時のみ: routeの誤設定などで別hostに届いた要求を受けない(Fleet側boundaryと同じ多層防御)。
+        if (env.R0_HOST !== undefined && url.host !== env.R0_HOST) throw new HttpError(403, 'ORIGIN_DENIED');
         if (url.pathname !== '/v1/events' || url.search) throw new HttpError(404, 'NOT_FOUND');
         if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED');
         const result = await acceptEvent(request, env);
