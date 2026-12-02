@@ -8,7 +8,7 @@ import { inventoryView, setInventoryPolicy, INVENTORY_CONSENT } from './inventor
 import { telemetryView, telemetryEnabled } from './telemetry.js';
 import { historyView, HISTORY_DAYS, ONLINE_MS } from './history.js';
 import { normalizeAliases } from './intelligence.js';
-import { adminScopeGuard, lookupMembership } from './tenancy.js';
+import { adminScopeGuard, fleetHealthGuard, lookupMembership } from './tenancy.js';
 import { requestTenantStop } from './retention.js';
 import { setNotificationPolicy, NOTIFICATION_CONSENT } from './notifications.js';
 import { supportAdminMutation } from './support/broker.js';
@@ -480,14 +480,102 @@ function inventoryExport(value) {
 const packageTable=packages=>`${packages.length>8?filterBox({target:'packages',label:'packageを絞り込み',placeholder:'名前・版'}):''}${table({caption:`導入package（${packages.length}件）`,id:'packages',sortable:true,columns:[{label:'package'},{label:'導入版'}],rows:packages.map(p=>[p.name,p.version]),empty:'報告されたpackageはありません。'})}`;
 const sourceTable=sources=>table({caption:'情報源',columns:[{label:'情報源'},{label:'状態'},{label:'取得時刻'},{label:'版'}],rows:sources.map(r=>[r.source,r.health,{text:jst(r.fetched_at),sort:r.fetched_at},r.source_revision]),empty:'未照合です。'});
 const findingTable=rows=>`${rows.length>5?filterBox({target:'findings',label:'検出結果を絞り込み',placeholder:'CVE・対象・状態'}):''}${table({caption:`検出結果（${rows.length}件）`,id:'findings',sortable:true,columns:[{label:'出典ID'},{label:'CVE'},{label:'対象'},{label:'照合した版'},{label:'構成'},{label:'版の一致'},{label:'到達性'},{label:'情報の状態'},{label:'実悪用情報'},{label:'解決状態'}],rows,empty:'検出結果はありません。'})}`;
-// 接続先一覧: このidentityが現在 fleet.read を持つ接続先だけを、接続先ごとに既存のguardと閲覧監査を通して集計する。
-// grant表の検索は候補の列挙だけで、表示可否は接続先ごとの adminScopeGuard とcommit時の再検査が決める(新しい権限・顧客横断のSQLは足さない)。
-// D1呼び出しは1接続先あたり読取1回+閲覧監査commit1回のため、1画面の件数を PORTFOLIO_PAGE で固定する。
-const PORTFOLIO_PAGE=48;
+// 接続先一覧には2つの読み方がある。どちらも同じ要約（installationSummary）と同じ画面（portfolioPage）を使う。
+// ・既定: このidentityが現在 fleet.read を持つ接続先だけを、接続先ごとに既存のguardと閲覧監査を通して読む。
+//   D1呼び出しは1接続先あたり読取1回+閲覧監査commit1回のため、1画面の件数を PORTFOLIO_PAGE で固定する。
+// ・全顧客の稼働（ADR-0017）: fleet.health.read を持つ自社operator_ownerは、稼働の判定に使う列だけを1回のSQLで読む。
+const PORTFOLIO_PAGE=48,FLEET_PAGE=500,FLEET_ROWS=5000;
 const FRESHNESS=[['online','オンライン（15分以内）','good'],['stale','遅延（15分〜24時間）','warning'],['offline','オフライン（24時間超）','critical'],['never_seen','未接続','neutral']];
+const TONE_ORDER={critical:3,warning:2,neutral:1,good:0};
+const worstFirst=(a,b)=>TONE_ORDER[b.tone]-TONE_ORDER[a.tone]||b.attention-a.attention||a.name.localeCompare(b.name);
+// このidentityが現在 fleet.read を持つ顧客の接続先。候補の列挙と移動先の有無にだけ使い、表示可否は接続先ごとのguardが決める。
+const READABLE=`FROM admin_scope_grants g
+    JOIN admin_memberships m ON m.tenant_id=g.tenant_id AND m.issuer=g.issuer AND m.subject=g.subject AND m.active=1 AND m.role IN ('tenant_admin','support_operator','auditor')
+    JOIN tenant_contracts c ON c.tenant_id=g.tenant_id AND c.state='active' AND c.consented_at<=? AND c.consent_expires_at>? AND c.policy_epoch=g.policy_epoch
+    WHERE g.issuer=? AND g.subject=? AND g.environment=? AND g.permission='fleet.read' AND g.tenant_id!='self' AND g.realm_epoch=?
+    AND g.revoked_at IS NULL AND g.not_before<=? AND g.expires_at>?`;
+const readableArgs=(env,identity,now)=>[now,now,identity.issuer,identity.subject,env.ENVIRONMENT,env.REALM_EPOCH??null,now,now];
+function installationSummary(tenant,installation,views,{expires=null,truncated=false,linked=true,gaps=0}={}) {
+  const active=views.filter(v=>v.registration==='active'),attention=views.filter(needsAttention);
+  const down=attention.filter(v=>v.communication==='offline'||v.process==='stopped').length,pending=views.filter(v=>v.registration==='pending').length;
+  return {name:`${tenant} / ${installation}`,href:linked?`/tenants/${tenant}/${installation}/`:'',active:active.length,attention:attention.length,pending,truncated,expires,gaps,
+    versions:[...new Set(active.map(v=>short(v.installed_commit)??'未取得'))],drift:active.some(v=>v.installed_commit&&v.loaded_commit&&v.installed_commit!==v.loaded_commit),
+    ...Object.fromEntries(FRESHNESS.map(([k])=>[k,active.filter(v=>v.communication===k).length])),last:views.reduce((m,v)=>Math.max(m,v.last_contact_at??0),0)||null,
+    tone:down?'critical':attention.length||pending?'warning':active.length?'good':'neutral',
+    detail:down?`要対応 ${down}台`:attention.length?`要確認 ${attention.length}台`:pending?`承認待ち ${pending}台`:active.length?`正常 ${active.length}台`:'有効な端末なし'};
+}
+/**
+ * 全顧客の稼働（ADR-0017）。fleet.health.read を現在持たなければ null を返し、呼び出し側は既定の読み方へ進む。
+ * 読むのは稼働の判定に使う列だけで、端末ID・別名・構成・監査は読まない。guardは読取りSQLと閲覧監査のcommitの両方に入れる。
+ * 閲覧は自社の監査へ毎回、各顧客の監査へは同じ担当者につき1時間に1行残す。
+ */
+async function fleetHealth(env,identity,clock,now) {
+  try {
+    const guard=fleetHealthGuard(env,identity);
+    const grant=await env.FLEET_DB.prepare(`SELECT MAX(h.expires_at) AS expires FROM admin_scope_grants h WHERE h.tenant_id='self' AND h.issuer=? AND h.subject=? AND h.environment=?
+      AND h.permission='fleet.health.read' AND h.realm_epoch=? AND h.policy_epoch=(SELECT policy_epoch FROM tenant_contracts WHERE tenant_id='self')
+      AND h.revoked_at IS NULL AND h.not_before<=? AND h.expires_at>? AND (${guard.sql})`).bind(identity.issuer,identity.subject,env.ENVIRONMENT,env.REALM_EPOCH,now,now,...guard.args).first();
+    if(!grant?.expires)return null;
+    const contract="c.state='active' AND c.consented_at<=(unixepoch()*1000) AND c.consent_expires_at>(unixepoch()*1000)";
+    const reported=path=>`CASE WHEN json_valid(d.snapshot) THEN json_extract(d.snapshot,'${path}') END`;
+    const found=(await env.FLEET_DB.prepare(`SELECT i.tenant_id,i.installation_id,d.state,d.last_contact_at,d.last_observed_at,d.last_clock_status,d.observation_status,
+        ${reported('$.runtime.mcs_process')} AS process,${reported('$.installed.mcs_commit')} AS installed_commit,${reported('$.runtime.loaded_commit')} AS loaded_commit,
+        (SELECT COUNT(*) FROM contact_gaps x WHERE x.tenant_id=d.tenant_id AND x.device_id=d.device_id AND x.ended_at>?) AS gaps
+      FROM installations i JOIN tenant_contracts c ON c.tenant_id=i.tenant_id AND ${contract}
+      LEFT JOIN devices d ON d.tenant_id=i.tenant_id AND d.installation_id=i.installation_id AND d.environment=i.environment AND d.state IN ('active','pending')
+      WHERE i.tenant_id!='self' AND i.environment=? AND (${guard.sql}) ORDER BY i.tenant_id,i.installation_id LIMIT ?`).bind(now-86400000,env.ENVIRONMENT,...guard.args,FLEET_ROWS+1).all()).results;
+    // 自分のgrantがある接続先だけ、詳細への移動先を付ける（移動先でも接続先ごとのguardを通る）。
+    const own=new Set((await env.FLEET_DB.prepare(`SELECT DISTINCT g.tenant_id,g.installation_id ${READABLE}`).bind(...readableArgs(env,identity,now)).all()).results.map(g=>`${g.tenant_id}/${g.installation_id}`));
+    await new FleetRepository(env.FLEET_DB,clock,{tenant:'self',globalLimits:true}).commit('self',crypto.randomUUID(),now,'read','1=1',[],[
+      [`INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,epoch,result,created_at)
+        SELECT c.tenant_id,lower(hex(randomblob(16))),'admin',?,'FLEET_HEALTH_VIEWED','/tenants',NULL,'read',$TIME FROM tenant_contracts c
+        WHERE c.tenant_id!='self' AND ${contract} AND EXISTS(SELECT 1 FROM installations i WHERE i.tenant_id=c.tenant_id AND i.environment=?)
+        AND NOT EXISTS(SELECT 1 FROM audit_events a WHERE a.tenant_id=c.tenant_id AND a.created_at>$TIME-3600000 AND a.action='FLEET_HEALTH_VIEWED' AND a.actor_id=?) AND $COMMIT`,[identity.subject,env.ENVIRONMENT,identity.subject]],
+    ],{admin:{...identity,guard},audit:{action:'FLEET_HEALTH_VIEWED',resource:'/tenants'}});
+    const groups=new Map();
+    for(const r of found.slice(0,FLEET_ROWS)) {
+      const key=`${r.tenant_id}/${r.installation_id}`,group=groups.get(key)??{tenant:r.tenant_id,installation:r.installation_id,views:[],gaps:0};groups.set(key,group);
+      if(r.state===null)continue;
+      group.gaps+=r.gaps;
+      group.views.push(deviceView({...r,snapshot:JSON.stringify({installed:{mcs_commit:r.installed_commit},runtime:{mcs_process:r.process??'unknown',loaded_commit:r.loaded_commit}})},now));
+    }
+    return {expires:grant.expires,truncated:found.length>FLEET_ROWS,rows:[...groups.values()].map(g=>installationSummary(g.tenant,g.installation,g.views,{linked:own.has(`${g.tenant}/${g.installation}`),gaps:g.gaps}))};
+  } catch(error){if(error instanceof HttpError&&error.status===403)return null;throw error;}
+}
+// all: 集計に使う接続先、rows: この画面のマップと表に出す接続先。fleet は全顧客の稼働のときだけ渡す。
+function portfolioPage(env,all,rows,{now,pageNo,size,more,self,fleet=null}) {
+  const sum=k=>all.reduce((n,r)=>n+r[k],0),tones=t=>all.filter(r=>r.tone===t).length;
+  const pager=pageNo>1||more?`<nav class="pager" aria-label="ページ">${pageNo>1?`<a href="${pageNo===2?'/tenants':`/tenants/-/${pageNo-1}`}">前の${size}件</a>`:''}<span class="meta">${pageNo}ページ目</span>${more?`<a href="/tenants/-/${pageNo+1}">次の${size}件 ${icon('arrow')}</a>`:''}</nav>`:'';
+  // 版の分布は、既に読んだ端末の報告だけから数える。上位6版とそれ以外に分ける。
+  const versionCount=new Map();for(const r of all)for(const v of r.versions)versionCount.set(v,(versionCount.get(v)??0)+1);
+  const ranked=[...versionCount].sort((x,y)=>y[1]-x[1]||String(x[0]).localeCompare(String(y[0]))),rest=ranked.slice(6).reduce((n,[,c])=>n+c,0);
+  const versionItems=[...ranked.slice(0,6).map(([v,c])=>({label:v,value:c,tone:v==='未取得'?'neutral':''})),...(rest?[{label:'その他',value:rest,tone:'neutral'}]:[])];
+  const soon=at=>at-now<86400000,expiring=fleet?0:all.filter(r=>soon(r.expires)).length,drift=all.filter(r=>r.drift).length;
+  const nameCell=r=>({html:r.href?`<a href="${r.href}">${escapeHTML(r.name)}</a>`:escapeHTML(r.name),sort:r.name});
+  // 最後の列: 自分のgrantで読む一覧は閲覧期限、全顧客の稼働は直近24時間の途切れ回数。
+  const lastColumn=fleet?{label:'途切れ（24時間）',num:true}:{label:'閲覧期限'};
+  const lastCell=r=>fleet?r.gaps:{html:soon(r.expires)?pill('warning',remaining(r.expires,now),jst(r.expires)):`<span title="${escapeHTML(jst(r.expires))}">${escapeHTML(remaining(r.expires,now))}</span>`,sort:r.expires};
+  const versionCell=r=>r.versions.length?{html:`<code>${escapeHTML(r.versions[0])}</code>${r.versions.length>1?` 他${r.versions.length-1}`:''}${r.drift?` ${pill('warning','未反映','実行中の版が配備版と異なります')}`:''}`,sort:r.versions[0]}:{html:'<span class="meta">—</span>',sort:''};
+  // 状態マップは、1画面の接続先が多いときだけ全幅に置く。
+  const map=panel('状態マップ',tileGrid(rows.map(r=>({href:r.href,label:r.name,tone:r.tone,detail:r.detail})),{label:'接続先の状態'}),{id:'map',icon:'tenants'}),wideMap=rows.length>PORTFOLIO_PAGE;
+  const chips=[['critical','要対応'],['warning','要確認'],['good','正常'],['neutral','端末なし']].map(([key,label])=>({key,label,tone:key,count:rows.filter(r=>r.tone===key).length})).filter(c=>c.count);
+  const content=all.length?`${statusBanner(all.filter(r=>r.tone!=='good').map(r=>({tone:r.tone})),{anchor:'tenant-list',stats:[{icon:'tenants',label:fleet?'全顧客の接続先':'接続先',value:`${all.length} 件`},{icon:'signal',label:'接続中',value:`${sum('online')} / ${sum('active')} 台`},{icon:'tag',label:'配備版',value:`${versionCount.size} 種`},...(expiring?[{icon:'clock',label:'閲覧期限24時間以内',value:`${expiring} 件`}]:[]),...(fleet&&soon(fleet.expires)?[{icon:'clock',label:'閲覧期限',value:remaining(fleet.expires,now)}]:[])]})}
+${kpiRow([{label:'要対応の接続先',value:tones('critical'),unit:'件',tone:tones('critical')?'critical':'good',icon:'alert'},{label:'要確認の接続先',value:tones('warning'),unit:'件',tone:tones('warning')?'warning':'good',icon:'alert'},{label:'正常な接続先',value:tones('good'),unit:'件',tone:'good',icon:'check'},
+  {label:'有効な端末',value:sum('active'),unit:'台',tone:'info',icon:'devices'},{label:'承認待ちの端末',value:sum('pending'),unit:'台',tone:sum('pending')?'warning':'good',icon:'enroll'},{label:'版が未反映',value:drift,unit:'件',tone:drift?'warning':'good',icon:'tag'}])}
+${wideMap?map:''}<div class="grid-2">${wideMap?'':map}${panel('端末の通信',statusBar({key:'fleet',title:'有効な端末の通信状態',segments:FRESHNESS.map(([k,l,t])=>({label:l,tone:t,value:sum(k)})),empty:'有効な端末はありません。'}),{id:'freshness',icon:'signal'})}${panel('配備版',stateBars({key:'versions',title:'配備版ごとの接続先数',items:versionItems,empty:'版の報告はありません。'}),{id:'versions',icon:'tag'})}</div>
+${panel('接続先',`${filterBox({target:'tenant-list',label:'接続先を絞り込み',placeholder:'接続先・状態・版',chips})}${table({caption:`接続先（${all.length}件${all.length>rows.length?`中 ${rows.length}件`:''}${fleet?.truncated?'・上限まで表示':''}）`,id:'tenant-list',sortable:true,keys:rows.map(r=>r.tone),columns:[{label:'接続先'},{label:'状態'},{label:'端末',num:true},{label:'通信'},{label:'配備版'},{label:'最終接続'},lastColumn],
+  rows:rows.map(r=>[nameCell(r),{html:pill(r.tone,r.detail),sort:3-TONE_ORDER[r.tone]},r.truncated?`${r.active}+`:r.active,{html:miniBar(FRESHNESS.map(([k,l,t])=>({label:l,tone:t,value:r[k]}))),sort:r.active?r.online/r.active:-1},versionCell(r),r.last?whenCell(r.last,now):'未接続',lastCell(r)]),empty:'閲覧できる接続先はありません。'})}`,{id:'tenants',icon:'tenants'})}${pager}`
+    :`<p class="empty">閲覧できる接続先はありません。</p>${pager}`;
+  return page('接続先一覧',content,'',crypto.randomUUID(),'',{env,active:'tenants',updatedAt:jst(now),portfolio:true,self});
+}
 async function tenantPortfolio(request,env,clock,fetcher,pageNo) {
   if(request.method!=='GET'||request.headers.has('range'))throw new HttpError(400,'UNKNOWN_ROUTE');
   const now=clock(),identity=await verifiedAccessIdentity(request,env,now,fetcher);
+  const fleet=await fleetHealth(env,identity,clock,now);
+  if(fleet) {
+    const all=fleet.rows.sort(worstFirst);
+    return portfolioPage(env,all,all.slice((pageNo-1)*FLEET_PAGE,pageNo*FLEET_PAGE),{now,pageNo,size:FLEET_PAGE,more:all.length>pageNo*FLEET_PAGE,self:true,fleet});
+  }
   // 候補の列挙。現在のmembership・契約・grantを同じSQLで確かめ、全ページを通して重い順に並べる。重さは並び順にだけ使い、
   // 表示する状態は下で接続先ごとに読んだ端末から求める。device grantは、そのgrantが指す端末だけを重さに数える。
   const candidates=(await env.FLEET_DB.prepare(`SELECT tenant_id,installation_id,MAX(expires_at) AS expires_at,MAX(severity) AS severity FROM (
@@ -495,13 +583,9 @@ async function tenantPortfolio(request,env,clock,fetcher,pageNo) {
         WHEN d.state='active' AND (d.last_contact_at<? OR json_valid(d.snapshot) AND json_extract(d.snapshot,'$.runtime.mcs_process')='stopped') THEN 3
         WHEN d.state='pending' OR d.state='active' AND (d.last_contact_at IS NULL OR d.last_contact_at<? OR COALESCE(d.last_clock_status,'unknown')!='ok') THEN 2 ELSE 0 END)
       FROM devices d WHERE d.tenant_id=g.tenant_id AND d.installation_id=g.installation_id AND d.environment=g.environment AND (g.scope_kind='installation' OR d.device_id=g.device_id)),1) AS severity
-    FROM admin_scope_grants g
-    JOIN admin_memberships m ON m.tenant_id=g.tenant_id AND m.issuer=g.issuer AND m.subject=g.subject AND m.active=1 AND m.role IN ('tenant_admin','support_operator','auditor')
-    JOIN tenant_contracts c ON c.tenant_id=g.tenant_id AND c.state='active' AND c.consented_at<=? AND c.consent_expires_at>? AND c.policy_epoch=g.policy_epoch
-    WHERE g.issuer=? AND g.subject=? AND g.environment=? AND g.permission='fleet.read' AND g.tenant_id!='self' AND g.realm_epoch=?
-    AND g.revoked_at IS NULL AND g.not_before<=? AND g.expires_at>?)
+    ${READABLE})
     GROUP BY tenant_id,installation_id ORDER BY severity DESC,tenant_id,installation_id LIMIT ? OFFSET ?`)
-    .bind(now-86400000,now-ONLINE_MS,now,now,identity.issuer,identity.subject,env.ENVIRONMENT,env.REALM_EPOCH??null,now,now,PORTFOLIO_PAGE+1,(pageNo-1)*PORTFOLIO_PAGE).all()).results;
+    .bind(now-86400000,now-ONLINE_MS,...readableArgs(env,identity,now),PORTFOLIO_PAGE+1,(pageNo-1)*PORTFOLIO_PAGE).all()).results;
   const summarize=async({tenant_id:tenant,installation_id:installation,expires_at:expires})=>{
     const s={tenant,installation,environment:env.ENVIRONMENT},repo=new FleetRepository(env.FLEET_DB,clock,{tenant,globalLimits:true});
     try {
@@ -510,40 +594,14 @@ async function tenantPortfolio(request,env,clock,fetcher,pageNo) {
       // 接続先の概要と同じ閲覧監査。commit時に同じguardを再検査し、通らない接続先は一覧に出さない。
       const guard=adminScopeGuard(env,s,identity,{permission:'fleet.read',...(devices[0]?{device:devices[0].device_id}:{deviceScopeAny:true})});
       await repo.commit(tenant,crypto.randomUUID(),now,'read','1=1',[],[],{admin:{...identity,guard},audit:{action:'CONSOLE_VIEWED',resource:`/tenants/${tenant}/${installation}/summary`}});
-      const views=devices.map(row=>deviceView(row,now)),active=views.filter(v=>v.registration==='active'),attention=views.filter(needsAttention);
-      const down=attention.filter(v=>v.communication==='offline'||v.process==='stopped').length,pending=views.filter(v=>v.registration==='pending').length;
-      const versions=[...new Set(active.map(v=>short(v.installed_commit)??'未取得'))];
-      return {name:`${tenant} / ${installation}`,href:`/tenants/${tenant}/${installation}/`,active:active.length,attention:attention.length,pending,truncated:devices.length===100,expires,
-        versions,drift:active.some(v=>v.installed_commit&&v.loaded_commit&&v.installed_commit!==v.loaded_commit),
-        ...Object.fromEntries(FRESHNESS.map(([k])=>[k,active.filter(v=>v.communication===k).length])),last:views.reduce((m,v)=>Math.max(m,v.last_contact_at??0),0)||null,
-        tone:down?'critical':attention.length||pending?'warning':active.length?'good':'neutral',
-        detail:down?`要対応 ${down}台`:attention.length?`要確認 ${attention.length}台`:pending?`承認待ち ${pending}台`:active.length?`正常 ${active.length}台`:'有効な端末なし'};
+      return installationSummary(tenant,installation,devices.map(row=>deviceView(row,now)),{expires,truncated:devices.length===100});
     } catch(error){if(error instanceof HttpError&&error.status===403)return null;throw error;}
   };
   const rows=[];
   for(let i=0;i<Math.min(candidates.length,PORTFOLIO_PAGE);i+=8)rows.push(...(await Promise.all(candidates.slice(i,Math.min(i+8,PORTFOLIO_PAGE)).map(summarize))).filter(Boolean));
-  const rank={critical:3,warning:2,neutral:1,good:0};
-  rows.sort((a,b)=>rank[b.tone]-rank[a.tone]||b.attention-a.attention||a.name.localeCompare(b.name));
-  const sum=k=>rows.reduce((n,r)=>n+r[k],0),tones=t=>rows.filter(r=>r.tone===t).length;
+  rows.sort(worstFirst);
   const self=Boolean(await env.FLEET_DB.prepare("SELECT 1 AS present FROM admin_memberships WHERE tenant_id='self' AND issuer=? AND subject=? AND active=1 AND role='operator_owner'").bind(identity.issuer,identity.subject).first());
-  const more=candidates.length>PORTFOLIO_PAGE;
-  const pager=pageNo>1||more?`<nav class="pager" aria-label="ページ">${pageNo>1?`<a href="${pageNo===2?'/tenants':`/tenants/-/${pageNo-1}`}">前の${PORTFOLIO_PAGE}件</a>`:''}<span class="meta">${pageNo}ページ目</span>${more?`<a href="/tenants/-/${pageNo+1}">次の${PORTFOLIO_PAGE}件 ${icon('arrow')}</a>`:''}</nav>`:'';
-  // 版の分布は、既に読んだ端末の報告だけから数える。上位6版とそれ以外に分ける。
-  const versionCount=new Map();for(const r of rows)for(const v of r.versions)versionCount.set(v,(versionCount.get(v)??0)+1);
-  const ranked=[...versionCount].sort((x,y)=>y[1]-x[1]||String(x[0]).localeCompare(String(y[0]))),rest=ranked.slice(6).reduce((n,[,c])=>n+c,0);
-  const versionItems=[...ranked.slice(0,6).map(([v,c])=>({label:v,value:c,tone:v==='未取得'?'neutral':''})),...(rest?[{label:'その他',value:rest,tone:'neutral'}]:[])];
-  const expiring=rows.filter(r=>r.expires-now<86400000).length,drift=rows.filter(r=>r.drift).length;
-  const versionCell=r=>r.versions.length?{html:`<code>${escapeHTML(r.versions[0])}</code>${r.versions.length>1?` 他${r.versions.length-1}`:''}${r.drift?` ${pill('warning','未反映','実行中の版が配備版と異なります')}`:''}`,sort:r.versions[0]}:{html:'<span class="meta">—</span>',sort:''};
-  const chips=[['critical','要対応'],['warning','要確認'],['good','正常'],['neutral','端末なし']].map(([key,label])=>({key,label,tone:key,count:tones(key)})).filter(c=>c.count);
-  const content=rows.length?`${statusBanner(rows.filter(r=>r.tone!=='good').map(r=>({tone:r.tone})),{anchor:'tenant-list',stats:[{icon:'tenants',label:'接続先',value:`${rows.length} 件`},{icon:'signal',label:'接続中',value:`${sum('online')} / ${sum('active')} 台`},{icon:'tag',label:'配備版',value:`${versionCount.size} 種`},...(expiring?[{icon:'clock',label:'閲覧期限24時間以内',value:`${expiring} 件`}]:[])]})}
-${kpiRow([{label:'要対応の接続先',value:tones('critical'),unit:'件',tone:tones('critical')?'critical':'good',icon:'alert'},{label:'要確認の接続先',value:tones('warning'),unit:'件',tone:tones('warning')?'warning':'good',icon:'alert'},{label:'正常な接続先',value:tones('good'),unit:'件',tone:'good',icon:'check'},
-  {label:'有効な端末',value:sum('active'),unit:'台',tone:'info',icon:'devices'},{label:'承認待ちの端末',value:sum('pending'),unit:'台',tone:sum('pending')?'warning':'good',icon:'enroll'},{label:'版が未反映',value:drift,unit:'件',tone:drift?'warning':'good',icon:'tag'}])}
-<div class="grid-2">${panel('状態マップ',tileGrid(rows.map(r=>({href:r.href,label:r.name,tone:r.tone,detail:r.detail})),{label:'接続先の状態'}),{id:'map',icon:'tenants'})}${panel('端末の通信',statusBar({key:'fleet',title:'有効な端末の通信状態',segments:FRESHNESS.map(([k,l,t])=>({label:l,tone:t,value:sum(k)})),empty:'有効な端末はありません。'}),{id:'freshness',icon:'signal'})}${panel('配備版',stateBars({key:'versions',title:'配備版ごとの接続先数',items:versionItems,empty:'版の報告はありません。'}),{id:'versions',icon:'tag'})}</div>
-${panel('接続先',`${filterBox({target:'tenant-list',label:'接続先を絞り込み',placeholder:'接続先・状態・版',chips})}${table({caption:`接続先（${rows.length}件）`,id:'tenant-list',sortable:true,keys:rows.map(r=>r.tone),columns:[{label:'接続先'},{label:'状態'},{label:'端末',num:true},{label:'通信'},{label:'配備版'},{label:'最終接続'},{label:'閲覧期限'}],
-  rows:rows.map(r=>[{html:`<a href="${r.href}">${escapeHTML(r.name)}</a>`,sort:r.name},{html:pill(r.tone,r.detail),sort:3-rank[r.tone]},r.truncated?`${r.active}+`:r.active,{html:miniBar(FRESHNESS.map(([k,l,t])=>({label:l,tone:t,value:r[k]}))),sort:r.active?r.online/r.active:-1},versionCell(r),r.last?whenCell(r.last,now):'未接続',
-    {html:r.expires-now<86400000?pill('warning',remaining(r.expires,now),jst(r.expires)):`<span title="${escapeHTML(jst(r.expires))}">${escapeHTML(remaining(r.expires,now))}</span>`,sort:r.expires}]),empty:'閲覧できる接続先はありません。'})}`,{id:'tenants',icon:'tenants'})}${pager}`
-    :`<p class="empty">閲覧できる接続先はありません。</p>${pager}`;
-  return page('接続先一覧',content,'',crypto.randomUUID(),'',{env,active:'tenants',updatedAt:jst(now),portfolio:true,self});
+  return portfolioPage(env,rows,rows,{now,pageNo,size:PORTFOLIO_PAGE,more:candidates.length>PORTFOLIO_PAGE,self});
 }
 async function customerConsole(request,env,clock,fetcher,path,id) {
   if(env.CUSTOMER_ENABLED!=='true')throw new HttpError(403,'SCOPE_DENIED');

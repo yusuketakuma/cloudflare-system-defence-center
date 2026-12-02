@@ -198,9 +198,9 @@ form details.note,article details.note{margin:.25rem 0 .5rem}
 button .ico{margin-right:.4rem}
 time{white-space:nowrap}p>label{display:inline;margin:0 .5rem 0 0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(2.75rem,1fr));gap:.35rem;margin:0 0 .5rem;padding:0;list-style:none}
-.tiles a{display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-height:44px;border-radius:.375rem;border:1px solid var(--line);text-decoration:none;font-size:1rem}
-.tiles a.tone-good{background:var(--good-bg);color:var(--good-ink);border-color:var(--good-line)}.tiles a.tone-warning{background:var(--warning-bg);color:var(--warning-ink);border-color:var(--warning-line)}
-.tiles a.tone-critical{background:var(--critical-bg);color:var(--critical-ink);border-color:var(--critical-line)}.tiles a.tone-neutral,.tiles a.tone-info{background:repeating-linear-gradient(45deg,var(--neutral-bg) 0 4px,var(--surface) 4px 8px);color:var(--neutral-ink);border-color:var(--neutral-line)}
+.tiles :is(a,span[role]){display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-height:44px;border-radius:.375rem;border:1px solid var(--line);text-decoration:none;font-size:1rem}
+.tiles .tone-good{background:var(--good-bg);color:var(--good-ink);border-color:var(--good-line)}.tiles .tone-warning{background:var(--warning-bg);color:var(--warning-ink);border-color:var(--warning-line)}
+.tiles .tone-critical{background:var(--critical-bg);color:var(--critical-ink);border-color:var(--critical-line)}.tiles .tone-neutral,.tiles .tone-info{background:repeating-linear-gradient(45deg,var(--neutral-bg) 0 4px,var(--surface) 4px 8px);color:var(--neutral-ink);border-color:var(--neutral-line)}
 .tiles a:hover{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand)}
 .mini{display:block;width:100%;min-width:6rem;height:10px}
 .strip text{font-size:9px}
@@ -558,12 +558,15 @@ export const factGroups=groups=>`<div class="groups">${groups.map(([title,pairs,
 /**
  * Many entities at once (installations, sites): one small tile per entity, worst first, so hundreds stay readable on one screen.
  * Tone is carried by fill, icon and the tile's label together; a text filter can narrow the tiles by name.
- * items: [{href,label,tone,detail}].
+ * items: [{href,label,tone,detail}]. An item without href is drawn as a mark that leads nowhere.
  */
 export function tileGrid(items,{id='',label='状態の一覧',group='接続先'}={}) {
   if(!items.length)return '';
   return `<ul class="tiles"${id?` id="${attr(id)}"`:''} aria-label="${attr(label)}">${items.map((it,i)=>[TONE_RANK[tone(it.tone)],i,it]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).map(([, ,it])=>{const t=tone(it.tone),text=`${it.label}: ${it.detail??TONES[t].label}`;
-    return `<li><a class="tone-${t}" href="${attr(it.href)}" title="${attr(text)}" aria-label="${attr(text)}" data-search-item="${attr(it.label)}" data-search-group="${attr(group)}"><span aria-hidden="true">${TONES[t].icon}</span><span class="sr">${escapeHTML(it.label)}</span></a></li>`;}).join('')}</ul>`;
+    const mark=`<span aria-hidden="true">${TONES[t].icon}</span><span class="sr">${escapeHTML(it.label)}</span>`;
+    // hrefのない項目は移動先を持たない印として出す（状態は同じ色・記号・ラベルで読める）。
+    return it.href?`<li><a class="tone-${t}" href="${attr(it.href)}" title="${attr(text)}" aria-label="${attr(text)}" data-search-item="${attr(it.label)}" data-search-group="${attr(group)}">${mark}</a></li>`
+      :`<li><span class="tone-${t}" role="img" title="${attr(text)}" aria-label="${attr(text)}">${mark}</span></li>`;}).join('')}</ul>`;
 }
 /** Part-to-whole in a table cell: a thin stacked bar whose exact counts are in its label and tooltip. segments: [{label,value,tone}]. */
 export function miniBar(segments,unit='台') {
