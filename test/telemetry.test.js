@@ -60,6 +60,15 @@ test('accepted report stores normalized fixed metrics without free text',async t
   assert.ok(!('message' in m),'log free text is not copied into the analytics fact table');
 });
 
+test('duplicate replay does not replace the latest activity marker',async t=>{
+  const x=await setup(t),first=report(),second=report();
+  assert.equal((await x.send(first)).status,200);
+  assert.equal((await x.send(second)).status,200);
+  assert.equal((await x.send(first)).status,200);
+  const a=x.db.sqlite.prepare('SELECT * FROM device_telemetry_activity').get();
+  assert.equal(a.last_report_id,second.report_id,'保存済みreportの再送で新規reportの位置を巻き戻さない');
+});
+
 test('identical replay is a duplicate and a changed body under the same id conflicts',async t=>{
   const x=await setup(t),b=report();
   assert.equal((await x.send(b)).status,200);

@@ -180,10 +180,11 @@ export async function receiveTelemetry(b,env,s,repo,auth,id,now){
   await repo.commit(s.tenant,id,now,'stored',guard,[...key,auth.bodyHash,s.tenant,requestResource,...key,s.tenant,resource],[
     // 新規枠は本文のINSERTより先に、まだ保存されていないreportのときだけ数える。
     [increment(` AND NOT ${stored}`),[s.tenant,resource,...key]],
+    [`INSERT INTO device_telemetry_activity(tenant_id,device_id,first_received_at,last_received_at,last_report_id) SELECT ?,?,unixepoch()*1000,unixepoch()*1000,? WHERE $COMMIT
+      AND NOT EXISTS(SELECT 1 FROM device_telemetry_reports WHERE tenant_id=? AND device_id=? AND report_id=?)
+      ON CONFLICT(tenant_id,device_id) DO UPDATE SET last_received_at=unixepoch()*1000,last_report_id=excluded.last_report_id`,[...key,...key]],
     [`INSERT INTO device_telemetry_reports(tenant_id,device_id,report_id,sequence,observed_at,received_at,body_hash,sections) SELECT ?,?,?,?,?,$TIME,?,? WHERE $COMMIT ON CONFLICT DO NOTHING`,[...key,b.sequence,b.observed_at,auth.bodyHash,JSON.stringify(b.sections)]],
     [insertMetrics,[...key,...telemetryMetricValues(b)]],
-    [`INSERT INTO device_telemetry_activity(tenant_id,device_id,first_received_at,last_received_at,last_report_id) SELECT ?,?,unixepoch()*1000,unixepoch()*1000,? WHERE $COMMIT
-      ON CONFLICT(tenant_id,device_id) DO UPDATE SET last_received_at=unixepoch()*1000,last_report_id=excluded.last_report_id`,[...key.slice(0,2),key[2]]],
     [increment(),[s.tenant,requestResource]],
     [`DELETE FROM device_telemetry_reports WHERE tenant_id=? AND device_id=? AND (received_at<? OR report_id NOT IN (SELECT t2.report_id FROM device_telemetry_reports t2 WHERE t2.tenant_id=device_telemetry_reports.tenant_id AND t2.device_id=device_telemetry_reports.device_id ORDER BY t2.received_at DESC,t2.report_id DESC LIMIT ${KEEP_PER_DEVICE})) AND $COMMIT`,[s.tenant,auth.device,now-KEEP_MS]],
   ],{auth,globalOnly:true});
