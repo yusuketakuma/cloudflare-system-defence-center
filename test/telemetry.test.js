@@ -82,6 +82,18 @@ test('rejects unknown fields, unknown sections, PII messages and out-of-range va
     {...b,observed_at:NOW+600000},
     {...b,sequence:0},
     {...b,sections:{}},
+    {...b,sections:{constructor:{free_text:'synthetic'}}},
+    {...b,sections:{toString:{schema_version:'sdc.telemetry.hardware.v1',chip:'x'}}},
+    {...b,sections:{valueOf:{schema_version:'sdc.telemetry.hardware.v1',chip:'x'}}},
+    {...b,sections:{hasOwnProperty:{schema_version:'sdc.telemetry.hardware.v1',chip:'x'}}},
+    {...b,sections:{hardware:hw,constructor:{free_text:'synthetic'}}},
+    {...b,sections:{hardware:{...hw,chip:'owner a@b.co'}}},
+    {...b,sections:{hardware:{...hw,os_name:'macOS\nsecond line'}}},
+    {...b,sections:{hardware:{...hw,os_version:'15.1 /Volumes/Synthetic/x'}}},
+    {...b,sections:{logs:logs({entries:[{at:NOW,level:'info',source:'collector',message:'see https://example.invalid/x'}]})}},
+    {...b,sections:{logs:logs({entries:[{at:NOW,level:'info',source:'collector',message:'wrote /private/var/synthetic.db'}]})}},
+    {...b,sections:{logs:logs({entries:[{at:NOW,level:'info',source:'collector',message:'copied C:\\Synthetic\\x'}]})}},
+    {...b,sections:{logs:logs({entries:[{at:NOW,level:'info',source:'collector',message:'nic 00:1B:44:11:3A:B7 up'}]})}},
   ];
   for(const body of bad)assert.equal((await x.send(body)).status,400,JSON.stringify(body).slice(0,140));
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports').get().n,0);
@@ -92,6 +104,25 @@ test('per-device daily telemetry budget is enforced inside admission',async t=>{
   x.db.sqlite.prepare("INSERT INTO admission_usage(tenant_id,resource,bucket,count) VALUES('self','telemetry:'||?,date(?/1000,'unixepoch'),288)").run(x.identity.device_id,NOW);
   assert.equal((await x.send(report())).status,409);
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports').get().n,0);
+});
+
+test('replays do not spend the new-report budget but are capped as requests',async t=>{
+  const x=await setup(t),b=report(),day="date(?/1000,'unixepoch')";
+  const usage=resource=>x.db.sqlite.prepare(`SELECT count FROM admission_usage WHERE tenant_id='self' AND resource=?||? AND bucket=${day}`).get(resource,x.identity.device_id,NOW)?.count??0;
+  const commits=()=>x.db.sqlite.prepare('SELECT COUNT(*) n FROM request_commits').get().n;
+  assert.equal((await x.send(b)).status,200);
+  for(let i=0;i<3;i++)assert.equal((await(await x.send(b)).json()).code,'duplicate');
+  assert.equal(usage('telemetry:'),1,'only the stored report spends the new-report budget');
+  assert.equal(usage('telemetry-request:'),4,'every admitted request is counted');
+  x.db.sqlite.prepare(`UPDATE admission_usage SET count=288 WHERE tenant_id='self' AND resource='telemetry:'||?`).run(x.identity.device_id);
+  assert.equal((await(await x.send(b)).json()).code,'duplicate','a stored report can still be acknowledged at the new-report cap');
+  assert.equal((await x.send(report())).status,409);
+  x.db.sqlite.prepare(`UPDATE admission_usage SET count=1152 WHERE tenant_id='self' AND resource='telemetry-request:'||?`).run(x.identity.device_id);
+  const before=commits();
+  for(let i=0;i<3;i++)assert.equal((await x.send(b)).status,409,'replays past the request cap are refused');
+  assert.equal(commits(),before,'refused replays write nothing');
+  assert.equal(usage('telemetry-request:'),1152);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports').get().n,1);
 });
 
 test('reports older than the retention window are purged on receive',async t=>{

@@ -45,12 +45,12 @@ Mac側MCSが収集を許可した固定項目を、既存のdevice認証済み�
 
 ## 個人情報・機微情報の禁止(送信側の義務)
 
-患者情報・氏名・連絡先・メールアドレス・ホスト名・シリアル値・MACアドレス・ディスクUUID・ファイルパス・URL・環境変数・秘密値・生のコマンド出力・患者/業務データを一切含めない。`logs.entries[].message`は512文字以内の要約のみとし、送信前に無害化する。中央はemail・`/Users/`・`/home/`・`~/`を含むmessageを拒否するが、**これは多層防御であり完全なPII検出ではない**。禁止事項の遵守は送信側の責務。
+患者情報・氏名・連絡先・メールアドレス・ホスト名・シリアル値・MACアドレス・ディスクUUID・ファイルパス・URL・環境変数・秘密値・生のコマンド出力・患者/業務データを一切含めない。`logs.entries[].message`は512文字以内の要約のみとし、送信前に無害化する。中央は自由文を受ける項目(`logs.entries[].message`と`hardware`の`chip`/`os_name`/`os_version`)に、email・URL(`scheme://`)・絶対パス(`/Users/` `/home/` `/Volumes/` `/private/` `/var/` `/etc/` `/tmp/` `/opt/` `/Library/` `/Applications/`、`~/`、`C:\`形式)・MACアドレスが含まれるreportを拒否する。`hardware`の3項目は制御文字も拒否する。**これは多層防御であり完全なPII検出ではない**。禁止事項の遵守は送信側の責務。
 
 ## 上限・保持
 
 - sectionsのJSONは16KiB以内、entries 50件・services 16件、各文字列は契約の上限内。
 - 送信側はreportを送信前に端末内のbounded durable outboxへ保存し、受理されるまで同一`report_id`/`sequence`/bodyを再送する。outboxは最大8件・7日で、上限超過・期限切れ・同意取り下げ分は欠損として破棄する。
 - 同一`report_id`+同一bodyの再送は`duplicate`、同一`report_id`+異なるbodyは`409 TELEMETRY_CONFLICT`。
-- 端末ごと1日288件まで。本文は受信から7日または端末ごと最新200件の早い方で削除。
+- 新規reportは端末ごと1日288件まで。保存済みreportの再送はこの枠を使わないが、再送を含む全要求を端末ごと1日1152件までに制限する。どちらの超過も`409 STATE_CONFLICT`。本文は受信から7日または端末ごと最新200件の早い方で削除。
 - 表示はConsole(管理 `/devices/<id>/telemetry`、テナント `/tenants/<t>/<i>/devices/<id>/telemetry`)で最新1件の内容と受信履歴20件。全値をescapeして表示する。

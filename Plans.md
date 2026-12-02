@@ -327,6 +327,18 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
   ⑭artifactReleaseの256MiB memory merge解消(同日): `releases.js`のartifact経路が全chunkを`parts[]`へ保持し`merged`へ複写するため最大約512MiBのpeak memoryでWorker上限(128MiB)を超過する潜在blockerを解消。検証pass(1chunkずつstore.get→size/chunk_sha256照合→incremental Sha256で全体hash確定、peak≈16MiB)と応答pass(content-addressed keyから順にstore.get→ReadableStream enqueue)の2passへ変更。全体hash/size照合は応答前に完了するため検証 semantics は不変、stream中の欠損はtruncateとしてclient側artifact_sha256再hashでfail-closed。chunk読み出しは2回になるがkeyがcontent-addressedで同一内容が保証される。`Sha256`をartifact-store.jsからimport(循環なし)。試験: release-auto-{releases,artifact,publication-chain} 46/46 pass、wire harnessでartifact route再実測(sha256/size/client再hash一致)。
   ⑮object store get戻り値のraw R2互換(同日): wrangler例が想定するraw R2 bindingでは`bucket.get()`がR2ObjectBody(`.arrayBuffer()`持ち・bytesでない)を返すが、artifact-store.js/release.jsの`store.get`消費側はUint8Array前提で`bytes.length`/`digest(bytes)`が壊れる潜在bugを検出。`objectBytes()`正規化helper(Uint8Array/ArrayBuffer/`.arrayBuffer()`対応)をartifact-store.jsへ追加し4箇所のget消費を統一。`put`はR2 PutOptions.sha256と既に互換。R2ObjectBody形状mockのverify試験を追加しsandbox 1251/1251 pass、wire harness artifact route再実測合格。
 
+## 2026-12-02 セキュリティレビュー指摘の修正
+
+- 目的: main（`cdd6a24`）とConsole再構築PRを対象にしたセキュリティレビューの指摘（中2・低5・情報3）を修正する。認証・テナント分離の構造、DB、既存のerror codeは変えない。
+- telemetry（`fleet/telemetry.js`）: セクション名を `Object.hasOwn` で照合し、`constructor` `toString` `valueOf` などの継承プロパティをvalidatorとして引かない。保存済みreportの再送は新規枠（288件/日）を使わないまま、再送を含む全要求を端末ごと1152件/日（resource `telemetry-request:`+device）に制限する。超過は従来どおり `409 STATE_CONFLICT`、duplicate/409 semanticsは不変。自由文の検査を `chip` `os_name` `os_version` にも通し、URL・絶対パス・Windowsパス・MACアドレスを拒否対象へ追加。
+- 契約: `contracts/telemetry/v1/README.md` の拒否対象と上限の記述を実装に合わせて更新（schemaは不変）。**MCS側contract copyの同期が必要。**
+- Console（`fleet/console.js`）: rolloutフォームの送信へ画面のCSRF tokenを付ける（従来は全操作が `403 CSRF_DENIED`）。顧客概要の監査14日推移を監査一覧と同じ許可範囲で絞る。`escapeHTML` を通していなかった値（fingerprint、同意世代、dropped_events、state_revision、診断ID、端末ID、登録ID）をescape。HTML応答へ `Strict-Transport-Security` `Cross-Origin-Opener-Policy` `Cross-Origin-Resource-Policy` `Permissions-Policy` を追加。
+- publication（`fleet/releases/auto/publication-broker.js`）: chunk PUTの本文を数えながら読み、content-lengthがない要求でも16MiBを超えた時点で打ち切る。
+- 任意の設定（未設定なら従来どおり）: `MCS_PUBLISHER_WORKFLOW_REFS` でpublisherの `workflow_ref` を完全一致で固定。`R0_HOST` でR0 `/v1/events` の受付hostを固定（不一致は `403 ORIGIN_DENIED`、`contracts/r0-v1.md` に追記）。
+- 試験: 回帰試験を7件追加（telemetryの再送上限と拒否パターン12件、rolloutフォームを画面のscriptごと実行する試験、監査推移の範囲、escapeと応答header、chunk上限、workflow_ref、R0 host）。`npm test` 全件pass。
+- PRレビューで判明したrollout画面の不具合（CSRFの修正で送信が通るようになり表面化）: 下書きの開始はactionの契約名 `activate_self` を経路に使い `400 UNKNOWN_ROUTE` になっていた。formの `data-api` を送信先にし、契約名と経路名の対応を1か所に置く。新規対象0件で新規成功件数だけが足りないstageには、`NO_NEW_TARGETS` を記録する明示skipの操作を出す（条件はAPIと共有する `stageSkippable`、サーバー側の再評価は不変）。画面のscriptごと実行する試験を3件追加。
+- 残: Console再構築PRで追加された監査の時間帯ヒートマップの範囲絞り込みは同PR側で対応。試験用Node image（22.16.0）の更新、`npm run check` の対象漏れ5ファイルは未対応。
+
 ## 2026-12-02 telemetry拡張（ errors / performance / jobs / release と fleet集計）
 
 - 目的: MCS側で追加された固定telemetryセクションを中央でfail-closedに受理し、開発判断に必要なerror数・容量・job滞留・配備版をConsoleのfleet集計で確認できるようにする。患者情報・job payload・自由文・pathは対象外。
