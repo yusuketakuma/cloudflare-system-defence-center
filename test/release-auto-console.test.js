@@ -32,9 +32,11 @@ function rolloutPolicy(revision = 1) {
   };
 }
 
-async function setup(t, { grant = true, role = 'operator_owner', flags = true } = {}) {
+async function setup(t, { grant = true, role = 'operator_owner', flags = true, rollout = false } = {}) {
   const db = fleetDatabase(); t.after(() => db.close());
-  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql']) db.sqlite.exec(sql(m));
+  for (const m of ['0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql', '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql',
+    // rolloutの評価と操作まで通す試験だけが使う。
+    ...(rollout ? ['0026_mcs_auto_rollout_create.sql', '0029_mcs_auto_rollout_actions.sql', '0036_mcs_auto_rollout_scope.sql'] : [])]) db.sqlite.exec(sql(m));
   db.sqlite.prepare('UPDATE realm_settings SET initialized=1,quarantine=0,realm_epoch=?').run(REALM);
   db.sqlite.prepare("INSERT INTO tenant_contracts(tenant_id,created_at,updated_at) VALUES('self',?,?)").run(NOW, NOW);
   const env = { ...fleetEnv(db), REALM_EPOCH: REALM };
@@ -304,10 +306,42 @@ test('console: 概要がrollout状態・未解決operation・要確認を集約�
   for (const text of ['自動更新の段階配信', '一時停止', '未解決の更新operation', '承認待ち・停止・中止処理中', 'href="/rollouts"']) assert.ok(html.includes(text), text);
 });
 
-// 画面が配る実行時scriptをそのまま動かし、rolloutフォームの送信がCSRF検査を通ることを確かめる。
-// サーバー側の経路試験はcsrfを自前で付けるため、フォームがcsrfを送らない退行を検出できない。
-test('console: rolloutフォームは画面のscriptからCSRF付きで送信される', { timeout: 20000 }, async t => {
-  const x = await setup(t);
+// 画面が配る実行時scriptをそのまま動かし、rolloutフォームの送信を実経路で確かめる。
+// サーバー側の経路試験はcsrfと経路を自前で組むため、フォーム側の退行を検出できない。
+const consoleHeaders = x => ({ 'cf-access-jwt-assertion': x.jwt.jwt, origin: 'https://console.invalid' });
+const rolloutHTML = async (x, rolloutId) =>
+  (await x.worker.fetch(new Request('https://console.invalid/rollouts/' + rolloutId, { headers: consoleHeaders(x) }), x.env)).text();
+const rolloutForm = (html, action) => [...html.matchAll(/<form[^>]*data-rollout="([^"]*)"[^>]*>/g)].find(m => m[1] === action)?.[0];
+
+async function submitRolloutForm(x, html, action) {
+  const formTag = rolloutForm(html, action);
+  assert.ok(formTag, `${action} form is rendered`);
+  const dataset = Object.fromEntries([...formTag.matchAll(/data-([a-z-]+)="([^"]*)"/g)].map(m => [m[1].replace(/-(.)/g, (_, c) => c.toUpperCase()), m[2]]));
+  // 送信はsubmit handlerの外で進むので、最後の応答を受けた後の結果表示を待つ。
+  const button = { disabled: false }, listeners = {}, sent = [];
+  let shown = '', settle; const settled = new Promise(resolve => { settle = resolve; });
+  const output = { get textContent() { return shown; }, set textContent(value) { shown = value; if (sent.length) settle(); }, scrollIntoView() {} };
+  const form = { dataset, querySelector: () => button, querySelectorAll: () => [] };
+  const document = {
+    addEventListener: (type, fn) => (listeners[type] ??= []).push(fn),
+    getElementById: id => id === 'result' ? output : null,
+    querySelector: selector => selector === 'meta[name="csrf"]' ? { content: /<meta name="csrf" content="([^"]*)"/.exec(html)[1] } : null,
+    querySelectorAll: () => [],
+  };
+  const fetch = async (route, init) => {
+    const response = await x.worker.fetch(new Request(new URL(route, 'https://console.invalid/'), { ...init, headers: { ...init.headers, ...consoleHeaders(x) } }), x.env);
+    sent.push({ route, status: response.status, code: (await response.clone().json()).code });
+    return response;
+  };
+  const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(html)[1];
+  vm.runInNewContext(script, { document, fetch, crypto, FormData, URL, Blob, WeakMap, Date, JSON, Number, Object, Array, Uint8Array, Error,
+    setTimeout: () => 0, location: { reload() {} }, window: {}, console });
+  for (const fn of listeners.submit) await fn({ target: form, preventDefault() {} });
+  await settled;
+  return { sent, shown, dataset };
+}
+
+function seedConsoleRollout(x, { stage, status, policySha = H }) {
   const rolloutId = uuid(), publicationId = uuid();
   x.db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,
     repo_id,tag,tag_oid,source_commit,request_id,request_hash,publisher_policy_sha256,publisher_identity,
@@ -320,37 +354,32 @@ test('console: rolloutフォームは画面のscriptからCSRF付きで送信さ
     cohort_id,cohort_sha256,cohort_sealed,cohort_size,current_stage,status,revision,
     authorization_epoch,allocation_epoch,health_revision,freeze_at,pause_reason,
     requires_manual_advance,created_at,updated_at)
-    VALUES(?, 'hermes-mcs','td','synthetic','st', ?, ?, 'policy-console',1,?, ?, ?,1,4,'pilot','active',1,1,1,1,?,NULL,1,?,?)`)
-    .run(rolloutId, publicationId, H, H, uuid(), H, NOW, NOW, NOW);
-  const headers = { 'cf-access-jwt-assertion': x.jwt.jwt, origin: 'https://console.invalid' };
-  const html = await (await x.worker.fetch(new Request('https://console.invalid/rollouts/' + rolloutId, { headers }), x.env)).text();
-  const attrs = tag => Object.fromEntries([...tag.matchAll(/data-([a-z-]+)="([^"]*)"/g)].map(m => [m[1].replace(/-(.)/g, (_, c) => c.toUpperCase()), m[2]]));
-  const formTag = /<form[^>]*data-rollout="pause"[^>]*>/.exec(html)?.[0];
-  assert.ok(formTag, 'pause form is rendered');
-  // 送信はsubmit handlerの外で進むので、応答を受けた後の結果表示を待つ。
-  const button = { disabled: false }, listeners = {}, sent = [];
-  let shown = '', settle; const settled = new Promise(resolve => { settle = resolve; });
-  const output = { get textContent() { return shown; }, set textContent(value) { shown = value; if (sent.length) settle(); }, scrollIntoView() {} };
-  const form = { dataset: attrs(formTag), querySelector: () => button, querySelectorAll: () => [] };
-  const document = {
-    addEventListener: (type, fn) => (listeners[type] ??= []).push(fn),
-    getElementById: id => id === 'result' ? output : null,
-    querySelector: selector => selector === 'meta[name="csrf"]' ? { content: /<meta name="csrf" content="([^"]*)"/.exec(html)[1] } : null,
-    querySelectorAll: () => [],
-  };
-  const fetch = async (route, init) => {
-    const response = await x.worker.fetch(new Request(new URL(route, 'https://console.invalid/'), { ...init, headers: { ...init.headers, ...headers } }), x.env);
-    sent.push({ route, status: response.status, code: (await response.clone().json()).code });
-    return response;
-  };
-  const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(html)[1];
-  vm.runInNewContext(script, { document, fetch, crypto, FormData, URL, Blob, WeakMap, Date, JSON, Number, Object, Array, Uint8Array, Error,
-    setTimeout: () => 0, location: { reload() {} }, window: {}, console });
-  for (const fn of listeners.submit) await fn({ target: form, preventDefault() {} });
-  await settled;
-  assert.equal(sent.length, 1, output.textContent);
+    VALUES(?, 'hermes-mcs','td','synthetic','st', ?, ?, ?,1,?, ?, ?,1,4,?,?,1,1,1,1,?,NULL,1,?,?)`)
+    .run(rolloutId, publicationId, H, POLICY_ID, policySha, uuid(), H, stage, status, NOW, NOW, NOW);
+  return rolloutId;
+}
+const rolloutState = (x, rolloutId) => x.db.sqlite.prepare('SELECT current_stage,status FROM mcs_rollouts WHERE rollout_id=?').get(rolloutId);
+
+test('console: rolloutフォームは画面のscriptからCSRF付きで送信される', { timeout: 20000 }, async t => {
+  const x = await setup(t);
+  const rolloutId = seedConsoleRollout(x, { stage: 'pilot', status: 'active' });
+  const { sent, shown } = await submitRolloutForm(x, await rolloutHTML(x, rolloutId), 'pause');
+  assert.equal(sent.length, 1, shown);
   assert.equal(sent[0].route, '/admin/v3/mcs/rollouts/pause');
   assert.notEqual(sent[0].code, 'CSRF_DENIED', 'the form must send the page CSRF token');
   // このfixtureは承認済みpolicyを持たないので、CSRFと権限の検査を通った後にrollout handlerが409で断る。
   assert.deepEqual({ status: sent[0].status, code: sent[0].code }, { status: 409, code: 'POLICY_MISMATCH' });
+});
+
+// actionの契約名(activate_self)と管理APIの経路名(activate)は違う。画面から下書きを開始できることを確かめる。
+test('console: 下書きrolloutは画面のscriptからself stageを開始できる', { timeout: 20000 }, async t => {
+  const x = await setup(t, { rollout: true });
+  const { sha } = await seedAutoPolicy(x.db);
+  const rolloutId = seedConsoleRollout(x, { stage: 'self', status: 'draft', policySha: sha });
+  const { sent, shown } = await submitRolloutForm(x, await rolloutHTML(x, rolloutId), 'activate_self');
+  assert.deepEqual(sent, [
+    { route: '/admin/v3/mcs/rollouts/preview', status: 200, code: undefined },
+    { route: '/admin/v3/mcs/rollouts/activate', status: 200, code: undefined },
+  ], shown);
+  assert.deepEqual({ ...rolloutState(x, rolloutId) }, { current_stage: 'self', status: 'active' });
 });
