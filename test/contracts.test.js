@@ -16,6 +16,16 @@ test('C02 unknown and command endpoints are closed', async () => {
     assert.equal((await createWorker().fetch(new Request('https://test.invalid' + path), {})).status, 404);
   }
 });
+test('C02b optional R0_HOST closes event ingestion on other hosts and leaves health open', async t => {
+  const DB = database(); t.after(() => DB.close());
+  const env = { DB, SOURCE_KEYS_JSON: JSON.stringify({ test_source: KEY }), R0_HOST: 'events.invalid' };
+  const denied = await createWorker().fetch(await signedRequest(), env);
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).code, 'ORIGIN_DENIED');
+  assert.equal(DB.sqlite.prepare('SELECT COUNT(*) AS n FROM events').get().n, 0);
+  assert.equal((await createWorker().fetch(await signedRequest(), { ...env, R0_HOST: 'test.invalid' })).status, 202);
+  assert.equal((await createWorker().fetch(new Request('https://other.invalid/health'), env)).status, 200);
+});
 test('C03 event ingestion requires POST', async () => {
   assert.equal((await createWorker().fetch(new Request('https://test.invalid/v1/events'), {})).status, 405);
 });
