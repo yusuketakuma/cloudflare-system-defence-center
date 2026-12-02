@@ -785,7 +785,7 @@ async function rolloutPage(env,s,repo,identity,id,now,csrf,nonce) {
   ]);
   const stageIdx=ROLLOUT_STAGES.indexOf(row.current_stage),nextStage=stageIdx>=0?ROLLOUT_STAGES[stageIdx+1]??null:null;
   const pilotEx=await pilotMinimumException(auto,id,nextStage);
-  const pilotExText=pilotEx?`pilot ${pilotEx.pilot}件が10%下限 ${pilotEx.floor}件を超過（customer tenant ${pilotEx.tenants}件）。pct10の累積対象はpilot集合のみで新規non-pilot追加は0件です。10%厳守ではありません。`:null;
+  const pilotExText=pilotEx?`pilot ${pilotEx.pilot}件が10%下限 ${pilotEx.floor}件を超過（customer tenant ${pilotEx.tenants}件）。pct10の累積対象はpilot集合のみで新規non-pilot追加は0件です。`:null;
   const act=(action,label,opts={})=>`<form data-api="/admin/v3/mcs/rollouts/${action==='exclude_unstarted'?'exclude-unstarted':action}" data-rollout="${action}" data-rollout-id="${escapeHTML(id)}" data-rev="${v.revision}" data-hrev="${v.health_revision}" data-epoch="${v.authorization_epoch}" data-reason="${ROLLOUT_REASONS[action]??'STAGE_ACCEPTED'}"${opts.stage?` data-stage="${opts.stage}"`:''}${opts.assignments?` data-assignments="${escapeHTML(opts.assignments)}"`:''}>${opts.extra??''}<button type="submit"${opts.danger?' class="danger"':''}>${label}</button></form>`;
   const actionForms=[];
   if(v.status==='draft')actionForms.push(act('activate_self','self stageを有効化'));

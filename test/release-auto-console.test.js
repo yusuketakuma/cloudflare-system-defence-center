@@ -270,7 +270,7 @@ test('console: rollout詳細はpilot_minimum_exceptionを警告表示しpct10進
   assert.equal(res.status, 200);
   const html = await res.text();
   assert.match(html, /pilot_minimum_exception/);
-  assert.match(html, /10%厳守ではありません/);
+  assert.match(html, /新規non-pilot追加は0件/);
   assert.match(html, /<input type="checkbox" required/);
 });
 
