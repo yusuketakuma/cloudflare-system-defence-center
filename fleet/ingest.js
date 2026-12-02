@@ -4,6 +4,7 @@ import { FleetRepository } from './repository.js';
 import { boundary, scope, response, uuid, keyFormat, version, randomHex, encryptKey, verifyDevice, bytes } from './crypto.js';
 import { receiveInventory, cleanupInventory } from './inventory.js';
 import { receiveTelemetry } from './telemetry.js';
+import { contactGapWrite } from './history.js';
 import { createDetection } from './detection.js';
 import { resolveDeviceScope, tenantRealmGuard } from './tenancy.js';
 import { reconcileTenantStop, runRetention } from './retention.js';
@@ -84,6 +85,7 @@ async function heartbeat(b,env,s,repo,auth,id,now) {
   const saved=await repo.commit(s.tenant,id,now,outcome,guard,[s.tenant,auth.device,b.sequence,b.sequence,b.event_id,b.sequence,b.event_id,auth.bodyHash,b.event_id,auth.bodyHash],[
     [`INSERT INTO ingest_receipts(tenant_id,device_id,event_id,sequence,body_hash,received_at,expires_at) SELECT ?,?,?,?,?,$TIME,$TIME+86400000 WHERE $COMMIT AND EXISTS(SELECT 1 FROM devices WHERE tenant_id=? AND device_id=? AND highest_sequence<?) ON CONFLICT(tenant_id,device_id,event_id) DO UPDATE SET sequence=excluded.sequence,body_hash=excluded.body_hash,received_at=excluded.received_at,expires_at=excluded.expires_at WHERE ingest_receipts.expires_at<=excluded.received_at`,[s.tenant,auth.device,b.event_id,b.sequence,auth.bodyHash,s.tenant,auth.device,b.sequence]],
     [`INSERT INTO heartbeat_transitions(tenant_id,device_id,transition_id,event_id,observed_at,received_at,summary,state_hash) SELECT ?,?,?,?,?, $TIME,?,? WHERE $COMMIT AND EXISTS(SELECT 1 FROM devices WHERE tenant_id=? AND device_id=? AND highest_sequence<? AND (last_state_hash IS NULL OR last_state_hash!=?))`,[s.tenant,auth.device,crypto.randomUUID(),b.event_id,observed,summary,stateHash,s.tenant,auth.device,b.sequence,stateHash]],
+    contactGapWrite(s.tenant,auth.device,b.sequence),
     [`UPDATE devices SET last_contact_at=CASE WHEN highest_sequence<? THEN MAX(COALESCE(last_contact_at,0),$TIME) ELSE last_contact_at END,
       last_reported_at=CASE WHEN highest_sequence<? THEN ? ELSE last_reported_at END,
       last_clock_status=CASE WHEN highest_sequence<? THEN ? ELSE last_clock_status END,

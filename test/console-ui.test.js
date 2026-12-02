@@ -148,7 +148,8 @@ test('Console UI icons are inline SVG, explanations fold away without losing the
   const tiles=tileGrid([{href:'/tenants/a/x/',label:'a / x',tone:'good',detail:'正常 3台'},{href:'/tenants/b/y/',label:evil,tone:'critical',detail:'要対応 1台'},{href:'/tenants/c/z/',label:'c / z',tone:'bogus'}],{label:'接続先の状態'});
   assert.ok(tiles.indexOf('/tenants/b/y/')<tiles.indexOf('/tenants/c/z/')&&tiles.indexOf('/tenants/c/z/')<tiles.indexOf('/tenants/a/x/'),'worst first, unknown before healthy');
   assert.match(tiles,/class="tone-critical"[^>]*aria-label="[^"]*要対応 1台"/);assert.ok(tiles.includes('■')&&tiles.includes('class="tone-neutral"')&&!tiles.includes('<script>'));assert.equal(tileGrid([]),'');
-  assert.match(STYLES,/\.tiles a\.tone-neutral[^{]*\{background:repeating-linear-gradient/);
+  assert.match(STYLES,/\.tiles \.tone-neutral[^{]*\{background:repeating-linear-gradient/);
+  const plain=tileGrid([{label:'d / w',tone:'warning',detail:'要確認 1台'}]);assert.match(plain,/<li><span class="tone-warning" role="img" title="d \/ w: 要確認 1台" aria-label="d \/ w: 要確認 1台">/);assert.ok(!plain.includes('<a '),'no href, no link');
   const bar=miniBar([{label:'オンライン',value:3,tone:'good'},{label:'オフライン',value:1,tone:'critical'},{label:'未接続',value:0,tone:'neutral'}]);
   assert.match(bar,/role="img" aria-label="オンライン 3台、オフライン 1台"/);assert.equal((bar.match(/<rect /g)??[]).length,2);assert.match(miniBar([]),/—/);
   const portfolio=navigation('','tenants',{customer:true,portfolio:true}),member=navigation('/tenants/a/x','overview',{customer:true});
