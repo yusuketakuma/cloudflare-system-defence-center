@@ -339,5 +339,6 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 目的: 全情報を1か所で把握でき、グラフと対話操作で状況を読めるConsoleへ作り替える。API・DB・権限・実行flag・CSPは不変。
 - 設計: [docs/design/console-ux.md](docs/design/console-ux.md)。状況ブリーフィング、バイタルリング、イベントの流れ（全領域の時間軸）、深刻度順の自己再編、検索パレットの5点を軸にする。
 - 実装: `fleet/console-ui.js` を配色トークン化しダーク対応。共通script（配色切替・検索・目次・tooltip・キーボード移動・並べ替え・絞り込み）を追加。`fleet/console.js` の自社・顧客の概要、端末一覧、監査画面を新部品へ移行。自社の端末表示は12列tableからcardへ統一。
-- 試験: `npm run check` pass、`npm test` 1293/1293 pass。Chromium（1360px/390px、ライト/ダーク）で描画・tooltip・検索・並べ替え・絞り込みを合成データで確認。`python3 test/run_sandbox.py` は未実行。
-- 残: フェーズ2以降（端末詳細・telemetry時系列、支援・配信・初回設定画面の移行、時刻の巻き戻し表示）。
+- フェーズ2（同日・全画面へ展開）: 本文直下の見出しごとのカード化（`sectionize`）、広い画面の2列表示と「全幅で表示」、端末4画面の共通ヘッダーとtab、端末詳細の項目3群化、テレメトリの単位整形・推移線・横棒、構成と脆弱性・Web観測の並べ替えと絞り込み、操作formの枠と危険操作の区別。rollout詳細で `<code>` が文字として表示されていた既存の不具合を修正。
+- 試験: `npm run check` pass、`npm test` 1295/1295 pass。全試験が生成した22種の実画面をChromium（1600px/1360px/390px、ライト/ダーク）で描画し、tooltip・検索・並べ替え・絞り込み・全幅切替を確認。`python3 test/run_sandbox.py` は固定imageが無く未実行。
+- 残: サポート案件詳細・段階配信の操作formの型統一、時刻の巻き戻し表示。

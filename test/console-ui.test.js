@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeHTML, shell, navigation, pill, panel, kpiRow, table, statusBar, meter, activityChart, stateBars, attentionList, featureFlags, facts, STYLES, RUNTIME, statusBanner, sparkline, heatmap, eventRiver, vitalGlyph, vitalStrip, arrange, filterBox, deviceCards } from '../fleet/console-ui.js';
+import { escapeHTML, shell, navigation, pill, panel, kpiRow, table, statusBar, meter, activityChart, stateBars, attentionList, featureFlags, facts, STYLES, RUNTIME, statusBanner, sparkline, heatmap, eventRiver, vitalGlyph, vitalStrip, arrange, filterBox, deviceCards, sectionize, entityHeader, tabs, factGroups } from '../fleet/console-ui.js';
 
 // Synthetic values only; the module never touches DB, env or network.
 const evil='<script>alert(1)</script>"\'&';
@@ -96,13 +96,34 @@ test('Console UI event river, heatmap and sparkline are labeled, focusable, esca
 });
 
 test('Console UI arranges sections by severity, stays usable without script and themes both modes from tokens',()=>{
-  assert.equal(arrange([['good','A'],['warning','B'],['critical','C'],['good',''],['warning','D']]),'C\nB\nD\nA');
+  assert.equal(arrange([['good','A'],['warning','B'],['critical','C'],['good',''],['warning','D']]),'<div class="flow">C\nB\nD\nA</div>');
   const box=filterBox({target:'audit-table'});assert.match(box,/data-enhanced hidden/);assert.match(box,/data-filter="audit-table"/);assert.match(box,/<output aria-live="polite">/);
   const t=table({caption:'監査',id:'audit-table',sortable:true,columns:[{label:'時刻'}],rows:[[{text:evil,sort:5}]],empty:'なし'});
   assert.match(t,/id="audit-table"/);assert.match(t,/<table data-sortable>/);assert.match(t,/<td data-sort="5">&lt;script&gt;/);
   const html=page('');
-  assert.match(html,/<dialog class="palette"/);assert.equal((html.match(/data-enhanced hidden/g)??[]).length,2,'search and theme controls appear only once the script runs');
+  assert.match(html,/<dialog class="palette"/);assert.equal((html.match(/data-enhanced hidden/g)??[]).length,3,'search, full-width and theme controls appear only once the script runs');
   assert.match(STYLES,/@media \(prefers-color-scheme:dark\)\{:root:not\(\[data-theme="light"\]\)/);assert.match(STYLES,/:root\[data-theme="dark"\]\{color-scheme:dark/);
   assert.doesNotMatch(STYLES.replace(/:root[^}]*\}/g,'').replace(/\{color-scheme:dark[^}]*\}/g,''),/#[0-9a-f]{6}\b/i,'colors outside the token blocks would not follow the theme');
   assert.doesNotMatch(RUNTIME,/innerHTML|insertAdjacentHTML|document\.write|eval\(|fetch\(/);
+  assert.match(STYLES,/\[hidden\]\{display:none!important\}/,'script-only controls stay hidden without script even when a class sets display');
+});
+
+test('Console UI sectionize cards every top-level heading, leaves nested headings alone and fails safe on unbalanced markup',()=>{
+  const flat='<p>lead</p><h2>一覧</h2><p>a</p><div><h2>nested</h2></div><h2>操作</h2><form><label>x <input name="x"></label><br></form>';
+  const out=sectionize(flat);
+  assert.ok(out.startsWith('<p>lead</p><div class="flow"><section class="panel" id="sec-1" aria-labelledby="sec-1-h"><h2 id="sec-1-h">一覧</h2>'));
+  assert.equal((out.match(/<section class="panel"/g)??[]).length,2);assert.ok(out.includes('<div><h2>nested</h2></div>'),'a heading inside another element is not a section boundary');
+  assert.ok(out.endsWith('</form></section></div>'));assert.equal(out.replace(/<\/?section[^>]*>|<div class="flow">| id="sec-\d-h"/g,'').replace(/<\/div>$/,''),flat,'only wrappers are added');
+  const paneled=panel('既存',`<p>x</p>`,{id:'a'});assert.equal(sectionize(paneled),paneled,'existing panels are untouched');
+  for(const broken of ['<h2>a</h2><div><p>x</p>','<h2>a</h2></div>','<p>no headings</p>'])assert.equal(sectionize(broken),broken);
+  const html=page('<h2>一覧</h2><p>a</p>');assert.match(html,/<main id="main">[\s\S]*<section class="panel" id="sec-1"/);
+});
+
+test('Console UI entity header, tabs and fact groups escape values and mark exactly one current tab',()=>{
+  const head=entityHeader({title:evil,glyph:vitalGlyph([['通信','good','ok']]),pills:[['good','有効']],meta:{html:'端末ID <code>x</code>'}});
+  assert.ok(head.includes('&lt;script&gt;')&&!head.includes('<script>')&&head.includes('<code>x</code>')&&head.includes('class="vital"'));
+  const nav=tabs([{href:'/devices/a',label:'詳細'},{href:'/devices/a/inventory',label:evil,current:true}],'端末の画面');
+  assert.match(nav,/<nav class="tabs" aria-label="端末の画面">/);assert.equal((nav.match(/aria-current="page"/g)??[]).length,1);assert.ok(!nav.includes('<script>'));
+  const groups=factGroups([['接続',[['通信',evil]],'connection'],['版',[['Python','3.14']],'runtime']]);
+  assert.equal((groups.match(/<section class="panel/g)??[]).length,2);assert.match(groups,/id="connection"/);assert.ok(!groups.includes('<script>'));
 });

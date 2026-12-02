@@ -33,7 +33,7 @@ export const STYLES=`:root{color-scheme:light;--ink:#15283b;--ink-2:#3d5368;--in
 font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--bg)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${DARK}}}
 :root[data-theme="dark"]{${DARK}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}a{color:var(--link)}a:hover{color:var(--link-hover)}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink)}a{color:var(--link)}a:hover{color:var(--link-hover)}
 .skip{position:absolute;left:-999px}.skip:focus{left:1rem;top:1rem;background:var(--surface);padding:.5rem 1rem;z-index:5}
 .app{display:grid;grid-template-columns:1fr;min-height:100vh}
 .side{background:var(--side-bg);color:var(--side-ink);padding:1rem}.side a{color:var(--side-ink);text-decoration:none}.brand{display:block;font-weight:700;font-size:1.05rem;margin-bottom:.25rem;letter-spacing:.01em}
@@ -46,7 +46,7 @@ font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
 .topbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:flex-end;gap:.5rem;padding:.5rem clamp(1rem,3vw,2rem);background:var(--bg);border-bottom:1px solid var(--line-2)}
 .topbar .crumb{margin-right:auto;color:var(--ink-3);font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tool{display:inline-flex;align-items:center;gap:.5rem;background:var(--surface);color:var(--ink-2);border:1px solid var(--line);font-size:.9rem;padding:.35rem .75rem}
-.tool:hover{background:var(--surface-2);color:var(--ink)}
+.tool{white-space:nowrap}.tool:hover{background:var(--surface-2);color:var(--ink)}
 kbd{font:inherit;font-size:.78rem;border:1px solid var(--line);border-bottom-width:2px;border-radius:.25rem;padding:0 .35rem;color:var(--ink-3);background:var(--surface-2)}
 main{padding:clamp(1rem,3vw,2rem);min-width:0}
 .page-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.5rem 1rem;margin-bottom:1rem}
@@ -76,14 +76,22 @@ h1{font-size:1.6rem;margin:0;letter-spacing:.01em}h2{font-size:1.2rem;margin:1.5
 .pill.tone-good{background:var(--good-bg);color:var(--good-ink);border-color:var(--good-line)}.pill.tone-warning{background:var(--warning-bg);color:var(--warning-ink);border-color:var(--warning-line)}
 .pill.tone-critical{background:var(--critical-bg);color:var(--critical-ink);border-color:var(--critical-line)}.pill.tone-neutral{background:var(--neutral-bg);color:var(--neutral-ink);border-color:var(--neutral-line)}.pill.tone-info{background:var(--info-bg);color:var(--info-ink);border-color:var(--info-line)}
 table{border-collapse:collapse;width:100%;background:var(--surface)}caption{text-align:left;font-weight:600;padding:0 0 .5rem}
-th,td{text-align:left;border-bottom:1px solid var(--line);padding:.65rem .7rem;overflow-wrap:anywhere;vertical-align:top}
+th,td{text-align:left;border-bottom:1px solid var(--line);padding:.65rem .7rem;overflow-wrap:break-word;vertical-align:top}
 thead th{background:var(--surface-2);font-size:.88rem;color:var(--ink-2);position:sticky;top:0}tbody tr:hover{background:var(--surface-2)}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 th .sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:.3rem;min-height:28px;color:inherit;font-weight:600}th .sort::after{content:"↕";color:var(--ink-3);font-size:.8em}
 th[aria-sort="ascending"] .sort::after{content:"↑";color:var(--ink)}th[aria-sort="descending"] .sort::after{content:"↓";color:var(--ink)}th .sort:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-.scroll{overflow-x:auto}.scroll:focus-visible{outline:3px solid var(--focus);outline-offset:3px}.web-observations{min-width:60rem}.device-table{min-width:64rem}.grid.kpis{grid-template-columns:repeat(auto-fill,minmax(min(9.5rem,100%),1fr))}
+.scroll{overflow-x:auto}.scroll:focus-visible{outline:3px solid var(--focus);outline-offset:3px}.web-observations{min-width:60rem}.device-table{min-width:64rem}.grid.kpis{grid-template-columns:repeat(auto-fill,minmax(min(11rem,100%),1fr))}
 .empty{color:var(--ink-3);padding:1rem;border:1px dashed var(--line);border-radius:.5rem;background:var(--surface-2);margin:0}
-dl.facts{display:grid;grid-template-columns:minmax(min(10rem,40%),auto) 1fr;gap:.25rem 1rem;margin:0}dl.facts dt{font-weight:600;color:var(--ink-2)}dl.facts dd{margin:0;overflow-wrap:anywhere}dl.facts dd .nowrap{white-space:nowrap}
-dt{font-weight:bold;margin-top:.6rem}dd{margin:0 0 .5rem;overflow-wrap:anywhere}
+dl.facts{margin:0}dl.facts dt{font-weight:600;color:var(--ink-2)}dl.facts dd{margin:0;overflow-wrap:anywhere}dl.facts dd .nowrap{white-space:nowrap}
+dl{display:grid;grid-template-columns:fit-content(12rem) minmax(0,1fr);gap:.35rem 1.25rem;margin:.5rem 0 1rem}dd .pill{white-space:normal}dt{grid-column:1;font-weight:600;color:var(--ink-2)}dd{grid-column:2;margin:0;overflow-wrap:anywhere}
+main>p{max-width:80ch}
+.entity{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1rem;margin:0 0 .75rem}.entity .vital{width:56px;height:56px}.entity-title{font-size:1.3rem;font-weight:700;margin:0;overflow-wrap:anywhere}.entity .card-pills{margin:.25rem 0 0}.entity .meta code{font-size:.85rem}
+.tabs{margin:0 0 1rem;border-bottom:1px solid var(--line)}.tabs ul{list-style:none;display:flex;flex-wrap:wrap;gap:.25rem;margin:0;padding:0}
+.tabs a{display:block;padding:.6rem 1rem;min-height:44px;text-decoration:none;color:var(--ink-2);border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs a:hover{color:var(--ink);border-bottom-color:var(--line)}.tabs a[aria-current="page"]{color:var(--ink);font-weight:700;border-bottom-color:var(--chart)}
+.groups{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(21rem,100%),1fr));margin:0 0 1rem}.groups>.panel{margin:0}.groups h2{font-size:1.05rem}
+section.panel>h3{margin:1.25rem 0 .5rem;padding-top:.9rem;border-top:1px solid var(--line-2)}section.panel>h2+h3{border-top:0;padding-top:0;margin-top:.5rem}
+.panel>:last-child{margin-bottom:0}
 .attention{list-style:none;margin:0;padding:0}.attention li{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;padding:.6rem 0;border-bottom:1px solid var(--line-2)}
 .attention li:last-child{border-bottom:0}
 .filter{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 .75rem}.filter label{margin:0;display:flex;align-items:center;gap:.5rem;flex:1 1 16rem}.filter input{flex:1;min-width:0}
@@ -102,7 +110,7 @@ dt{font-weight:bold;margin-top:.6rem}dd{margin:0 0 .5rem;overflow-wrap:anywhere}
 .vital{width:44px;height:44px;flex:none;display:block}.vital path{fill:none;stroke-width:6;stroke-linecap:butt}.vital text{font-size:13px;text-anchor:middle;fill:var(--ink)}
 .ring-good{stroke:var(--good)}.ring-warning{stroke:var(--warning)}.ring-critical{stroke:var(--critical)}.ring-info{stroke:var(--brand)}.ring-neutral{stroke:var(--neutral);stroke-dasharray:3 3}
 .device-card .card-head{display:flex;align-items:center;gap:.6rem}
-.river .lane-line{stroke:var(--line-2);stroke-width:1}.river .day-line{stroke:var(--line);stroke-width:1;stroke-dasharray:2 3}.river .hit{fill:transparent}.river .lane-label{fill:var(--ink-2)}
+.river svg{max-width:64rem}.river .lane-line{stroke:var(--line-2);stroke-width:1}.river .day-line{stroke:var(--line);stroke-width:1;stroke-dasharray:2 3}.river .hit{fill:transparent}.river .lane-label{fill:var(--ink-2)}
 .chart .mark:focus-visible circle{stroke:var(--focus);stroke-width:3}
 .hatch-bg{fill:var(--hatch-bg)}.hatch-line{stroke:var(--hatch-line);stroke-width:2}
 .legend{list-style:none;margin:.5rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-size:.9rem}.legend li{display:flex;align-items:center;gap:.4rem}
@@ -114,7 +122,7 @@ details.data{margin-top:.5rem;font-size:.9rem}details.data summary{cursor:pointe
 .meter-row{margin:.75rem 0}.meter-row .meter-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;font-size:.92rem}
 .flag-list{list-style:none;margin:0;padding:0;display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))}
 .flag-list li{display:flex;justify-content:space-between;align-items:center;gap:.75rem;border:1px solid var(--line-2);border-radius:.375rem;padding:.55rem .75rem}
-label{display:block;margin:1rem 0}input,select,textarea{font:inherit;padding:.5rem;max-width:100%;border:1px solid var(--line);border-radius:.25rem;background:var(--surface);color:var(--ink)}
+label{display:block;margin:.75rem 0}input,select,textarea{font:inherit;padding:.5rem;max-width:100%;border:1px solid var(--line);border-radius:.25rem;background:var(--surface);color:var(--ink)}
 button{font:inherit;min-height:44px;padding:.5rem 1rem;background:var(--brand);color:var(--brand-ink);border:0;border-radius:.25rem;cursor:pointer}
 button:hover{background:var(--brand-hover)}button:disabled{opacity:.6;cursor:progress}
 button.danger{background:var(--critical)}button.danger:hover{filter:brightness(.9)}
@@ -123,8 +131,19 @@ a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,
 pre{white-space:pre-wrap;overflow-wrap:anywhere}.provision-bundle{width:100%}code{overflow-wrap:anywhere}
 .warning{border-left:4px solid var(--warning);padding:.75rem;background:var(--warning-bg);color:var(--ink)}
 #result{white-space:pre-wrap;overflow-wrap:anywhere;min-height:2rem;margin:1rem 0 0}#result:not(:empty){padding:.75rem 1rem;border:1px solid var(--line);border-radius:.375rem;background:var(--surface)}
-form{padding:1rem 0;border-top:1px solid var(--line-2)}
-article{border-top:1px solid var(--line-2);padding-top:.5rem}
+form{border:1px solid var(--line);border-radius:.5rem;padding:1rem;margin:.75rem 0;background:var(--surface-2);max-width:46rem}form p{margin:.25rem 0 .5rem}form button{margin-top:.5rem}
+form label{margin:.5rem 0;font-weight:600;font-size:.92rem;color:var(--ink-2)}form label:has(input[type="checkbox"]),form label:has(input[type="radio"]){font-weight:400;font-size:1rem;color:var(--ink)}
+form label input:not([type="checkbox"]):not([type="radio"]),form label select,form label textarea{display:block;width:100%;margin-top:.3rem;font-weight:400;font-size:1rem}
+form:has(button.danger){border-color:var(--critical-line);background:var(--critical-bg)}
+article{border:1px solid var(--line);border-radius:.5rem;padding:1rem;margin:.75rem 0;background:var(--surface)}article>h3:first-child{margin-top:0}
+.scroll{border:1px solid var(--line);border-radius:.5rem}.scroll table tr:last-child>td{border-bottom:0}.scroll caption{padding:.6rem .7rem .4rem}
+table tr:first-child>th{background:var(--surface-2);font-size:.88rem;color:var(--ink-2)}
+:root[data-wide] .side{display:none}:root[data-wide] .app{grid-template-columns:1fr}
+.flow>*{break-inside:avoid}.flow>*:has(th:nth-child(5)),.flow>*:has(.river),.flow>.grid-2{column-span:all}
+@media (min-width:92rem){.flow{columns:2;column-gap:1rem}}
+@media (min-width:76rem){:root[data-wide] .flow{columns:2;column-gap:1rem}}
+@media (max-width:63.99rem){[data-wide-toggle]{display:none}}
+@media (max-width:36rem){dl{display:block}dt{margin-top:.6rem}.topbar .crumb,.topbar kbd{display:none}}
 .device-cards{display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr))}
 .device-card{background:var(--surface);border:1px solid var(--line);border-radius:.5rem;padding:1rem;min-width:0}
 .device-card h3{margin:0;font-size:1.05rem;overflow-wrap:anywhere}
@@ -178,6 +197,10 @@ function consoleRuntime() {
   const applyTheme=t=>{if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;const b=$('[data-theme-toggle]');if(b){const l=(THEMES.find(x=>x[0]===t)||THEMES[0])[1];b.querySelector('span').textContent='表示: '+l;b.setAttribute('aria-label','配色を切り替え（現在: '+l+'）');}};
   applyTheme(store.get('sdc-theme')||'');
   $$('[data-enhanced]').forEach(e=>{e.hidden=false;});
+  // Full-width mode hides the side navigation (every screen stays reachable through the command palette).
+  const applyWide=on=>{if(on)document.documentElement.dataset.wide='1';else delete document.documentElement.dataset.wide;const b=$('[data-wide-toggle]');if(b){b.querySelector('span').textContent=on?'メニューを表示':'全幅で表示';b.setAttribute('aria-pressed',String(!!on));}};
+  applyWide(store.get('sdc-wide')==='1');
+  document.addEventListener('click',e=>{if(!e.target.closest('[data-wide-toggle]'))return;const on=!document.documentElement.dataset.wide;store.set('sdc-wide',on?'1':'');applyWide(on);});
   document.addEventListener('click',e=>{const b=e.target.closest('[data-theme-toggle]');if(!b)return;const cur=document.documentElement.dataset.theme||'';const next=THEMES[(THEMES.findIndex(x=>x[0]===cur)+1)%THEMES.length][0];store.set('sdc-theme',next);applyTheme(next);});
   // Page table of contents from the panels actually rendered.
   const sections=$$('main section.panel[id]').filter(s=>$('h2',s));
@@ -232,8 +255,8 @@ export function shell({title,content,csrf,nonce,prefix='',active='',flags={},scr
   return `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="csrf" content="${attr(csrf)}"><title>${escapeHTML(title)} | CSDC</title>
 <style nonce="${attr(nonce)}">${STYLES}</style>
 <a class="skip" href="#main">本文へ移動</a><div class="app"><header class="side"><strong class="brand">CSDC · ${escapeHTML(scope)}</strong><span class="scope">${prefix?'顧客スコープ':'自社スコープ'}</span>${navigation(prefix,active,flags)}</header>
-<div class="content"><div class="topbar"><span class="crumb">${prefix?'顧客スコープ':'自社スコープ'} / ${escapeHTML(title)}</span><button type="button" class="tool" data-palette-open data-enhanced hidden aria-keyshortcuts="Control+K Meta+K /"><span>画面・項目を検索</span><kbd>Ctrl K</kbd></button><button type="button" class="tool" data-theme-toggle data-enhanced hidden><span>表示: 自動</span></button></div>
-<main id="main"><div class="page-head"><h1>${escapeHTML(title)}</h1>${updatedAt?`<p class="meta">最終更新（JST）: ${escapeHTML(updatedAt)}</p>`:''}</div><nav class="toc" aria-label="このページの構成" hidden><ul></ul></nav>${content}<p id="result" role="status" aria-live="polite"></p><noscript><p class="warning">この画面のフォーム操作にはJavaScriptが必要です。閲覧はできますが、保存・承認・発行は実行できません。</p></noscript></main></div></div>
+<div class="content"><div class="topbar"><span class="crumb">${prefix?'顧客スコープ':'自社スコープ'} / ${escapeHTML(title)}</span><button type="button" class="tool" data-palette-open data-enhanced hidden aria-keyshortcuts="Control+K Meta+K /"><span>画面・項目を検索</span><kbd>Ctrl K</kbd></button><button type="button" class="tool" data-wide-toggle data-enhanced hidden aria-pressed="false"><span>全幅で表示</span></button><button type="button" class="tool" data-theme-toggle data-enhanced hidden><span>表示: 自動</span></button></div>
+<main id="main"><div class="page-head"><h1>${escapeHTML(title)}</h1>${updatedAt?`<p class="meta">最終更新（JST）: ${escapeHTML(updatedAt)}</p>`:''}</div><nav class="toc" aria-label="このページの構成" hidden><ul></ul></nav>${sectionize(content)}<p id="result" role="status" aria-live="polite"></p><noscript><p class="warning">この画面のフォーム操作にはJavaScriptが必要です。閲覧はできますが、保存・承認・発行は実行できません。</p></noscript></main></div></div>
 <dialog class="palette" aria-label="画面・項目を検索"><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="画面名・セクション・端末名で検索" autocomplete="off"><ul id="palette-list" role="listbox" aria-label="候補"></ul><p class="palette-foot">↑↓ で選択 · Enter で移動 · Esc で閉じる</p></dialog>${hatchDefs()}<script nonce="${attr(nonce)}">${script}
 ;${RUNTIME}</script></html>`;
 }
@@ -408,4 +431,32 @@ ${dataTable(title,['領域','合計','最多の時間帯'],lanes.map(l=>[l.label
 }
 
 /** Order independent sections so the one that needs a person comes first; equal tones keep their given order. Entries: [tone, html]. */
-export const arrange=sections=>sections.filter(([,html])=>html).map(([t,html],i)=>[TONE_RANK[tone(t)],i,html]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).map(x=>x[2]).join('\n');
+export const arrange=sections=>`<div class="flow">${sections.filter(([,html])=>html).map(([t,html],i)=>[TONE_RANK[tone(t)],i,html]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).map(x=>x[2]).join('\n')}</div>`;
+
+/**
+ * Every page gets the same structure without each author repeating it: a flat run of top-level <h2> headings becomes one card per heading,
+ * with an id so the page table of contents and the command palette can reach it. Headings already inside a panel are left alone.
+ * The cards sit in a .flow container: two columns on wide screens, with wide tables spanning both.
+ * Content is our own escaped markup (no raw "<" in text or attributes); if the tags do not balance, the content is returned untouched.
+ */
+const VOID_TAGS=new Set(['input','br','hr','img','meta','link','col','wbr']);
+export function sectionize(content) {
+  const re=/<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*?(\/?)>/g,cuts=[];let depth=0,m;
+  while((m=re.exec(content))){
+    if(VOID_TAGS.has(m[2].toLowerCase())||m[3])continue;
+    if(m[1]){if(--depth<0)return content;}else{if(depth===0&&m[0]==='<h2>')cuts.push(m.index);depth++;}
+  }
+  if(depth!==0||!cuts.length)return content;
+  return content.slice(0,cuts[0])+'<div class="flow">'+cuts.map((start,i)=>{const id=`sec-${i+1}`;return `<section class="panel" id="${id}" aria-labelledby="${id}-h"><h2 id="${id}-h">${content.slice(start+4,cuts[i+1]??content.length)}</section>`;}).join('')+'</div>';
+}
+
+/** Identity of the thing this page is about (a device, a case): glyph, name, state pills and its id, before any detail. */
+export function entityHeader({title,glyph='',pills=[],meta=''}) {
+  return `<header class="entity">${glyph}<div><p class="entity-title">${escapeHTML(title)}</p>${pills.length?`<p class="card-pills">${pills.map(([t,txt])=>pill(t,txt)).join('')}</p>`:''}${meta?`<p class="meta">${typeof meta==='object'&&'html'in meta?meta.html:escapeHTML(meta)}</p>`:''}</div></header>`;
+}
+/** Sibling screens of one entity as tabs; plain links, so they work without script and keep one URL per screen. */
+export function tabs(items,label='この対象の画面') {
+  return `<nav class="tabs" aria-label="${attr(label)}"><ul>${items.map(i=>`<li><a href="${attr(i.href)}"${i.current?' aria-current="page"':''}>${escapeHTML(i.label)}</a></li>`).join('')}</ul></nav>`;
+}
+/** Related facts side by side instead of one long definition list. groups: [[title, pairs, id]]. */
+export const factGroups=groups=>`<div class="groups">${groups.map(([title,pairs,id])=>panel(title,facts(pairs),{id})).join('')}</div>`;
