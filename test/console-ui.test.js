@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeHTML, shell, navigation, pill, panel, kpiRow, table, statusBar, meter, activityChart, stateBars, attentionList, featureFlags, facts, STYLES, RUNTIME, statusBanner, sparkline, heatmap, eventRiver, vitalGlyph, vitalStrip, arrange, filterBox, deviceCards, sectionize, entityHeader, tabs, factGroups } from '../fleet/console-ui.js';
+import { escapeHTML, shell, navigation, pill, panel, kpiRow, table, statusBar, meter, activityChart, stateBars, attentionList, featureFlags, facts, STYLES, RUNTIME, statusBanner, sparkline, heatmap, eventRiver, vitalGlyph, vitalStrip, arrange, filterBox, deviceCards, sectionize, entityHeader, tabs, factGroups, icon, note, tileGrid, miniBar } from '../fleet/console-ui.js';
 
 // Synthetic values only; the module never touches DB, env or network.
 const evil='<script>alert(1)</script>"\'&';
@@ -63,9 +63,9 @@ test('Console UI tables, KPI tiles, facts and flags escape every value and keep 
 });
 
 test('Console UI briefing banner states the worst tone in words with per-tone counts and never claims clear while items remain',()=>{
-  const clear=statusBanner([],{lines:[evil]});
+  const clear=statusBanner([],{stats:[{icon:'signal',label:evil,value:evil}]});
   assert.match(clear,/banner tone-good/);assert.ok(clear.includes('人の確認が必要な項目はありません')&&!clear.includes('href="#attention"'));
-  assert.ok(clear.includes('<ul class="briefing"><li>&lt;script&gt;')&&!clear.includes('<script>'));
+  assert.match(clear,/<ul class="stats"><li><svg class="ico"[\s\S]*?<\/svg>&lt;script&gt;/);assert.ok(!clear.includes('<script>'));
   const bad=statusBanner([{tone:'warning'},{tone:'critical'},{tone:'critical'},{tone:'bogus'}]);
   assert.match(bad,/banner tone-critical/);assert.ok(bad.includes('要対応の項目があります')&&bad.includes('要対応 2件')&&bad.includes('注意 1件')&&bad.includes('href="#attention"'));
   assert.match(statusBanner([{tone:'neutral'}]),/確認が必要な項目があります/);
@@ -101,7 +101,7 @@ test('Console UI arranges sections by severity, stays usable without script and 
   const t=table({caption:'監査',id:'audit-table',sortable:true,columns:[{label:'時刻'}],rows:[[{text:evil,sort:5}]],empty:'なし'});
   assert.match(t,/id="audit-table"/);assert.match(t,/<table data-sortable>/);assert.match(t,/<td data-sort="5">&lt;script&gt;/);
   const html=page('');
-  assert.match(html,/<dialog class="palette"/);assert.equal((html.match(/data-enhanced hidden/g)??[]).length,3,'search, full-width and theme controls appear only once the script runs');
+  assert.match(html,/<dialog class="palette"/);assert.equal((html.match(/data-enhanced hidden/g)??[]).length,4,'menu, search, full-width and theme controls appear only once the script runs');
   assert.match(STYLES,/@media \(prefers-color-scheme:dark\)\{:root:not\(\[data-theme="light"\]\)/);assert.match(STYLES,/:root\[data-theme="dark"\]\{color-scheme:dark/);
   assert.doesNotMatch(STYLES.replace(/:root[^}]*\}/g,'').replace(/\{color-scheme:dark[^}]*\}/g,''),/#[0-9a-f]{6}\b/i,'colors outside the token blocks would not follow the theme');
   assert.doesNotMatch(RUNTIME,/innerHTML|insertAdjacentHTML|document\.write|eval\(|fetch\(/);
@@ -126,4 +126,23 @@ test('Console UI entity header, tabs and fact groups escape values and mark exac
   assert.match(nav,/<nav class="tabs" aria-label="端末の画面">/);assert.equal((nav.match(/aria-current="page"/g)??[]).length,1);assert.ok(!nav.includes('<script>'));
   const groups=factGroups([['接続',[['通信',evil]],'connection'],['版',[['Python','3.14']],'runtime']]);
   assert.equal((groups.match(/<section class="panel/g)??[]).length,2);assert.match(groups,/id="connection"/);assert.ok(!groups.includes('<script>'));
+});
+
+test('Console UI icons are inline SVG, explanations fold away without losing their text, and tiles and mini bars never rely on color alone',()=>{
+  assert.match(icon('devices'),/^<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">/);assert.equal(icon('no-such-icon'),'');assert.equal(icon('__proto__'),'');
+  const withHint=panel('端末','<p>x</p>',{id:'devices',icon:'devices',description:evil});
+  assert.match(withHint,/<h2 id="devices-h"><svg class="ico"[\s\S]*?<\/svg>端末<\/h2><details class="hint"><summary>[\s\S]*?補足<\/span><\/summary><p class="meta">&lt;script&gt;/);assert.ok(!withHint.includes('<script>'));
+  const folded=note(evil,'<p>本文は7日保持します。</p>');assert.match(folded,/^<details class="note"><summary>/);assert.ok(folded.includes('本文は7日保持します。')&&!folded.includes('<script>')&&!folded.includes(' open'));
+  assert.equal(sectionize(`<h2>一覧</h2>${folded}${icon('audit')}`).match(/<section class="panel"/g).length,1,'icons and folded notes keep the markup balanced');
+  const tiles=tileGrid([{href:'/tenants/a/x/',label:'a / x',tone:'good',detail:'正常 3台'},{href:'/tenants/b/y/',label:evil,tone:'critical',detail:'要対応 1台'},{href:'/tenants/c/z/',label:'c / z',tone:'bogus'}],{label:'接続先の状態'});
+  assert.ok(tiles.indexOf('/tenants/b/y/')<tiles.indexOf('/tenants/c/z/')&&tiles.indexOf('/tenants/c/z/')<tiles.indexOf('/tenants/a/x/'),'worst first, unknown before healthy');
+  assert.match(tiles,/class="tone-critical"[^>]*aria-label="[^"]*要対応 1台"/);assert.ok(tiles.includes('■')&&tiles.includes('class="tone-neutral"')&&!tiles.includes('<script>'));assert.equal(tileGrid([]),'');
+  assert.match(STYLES,/\.tiles a\.tone-neutral[^{]*\{background:repeating-linear-gradient/);
+  const bar=miniBar([{label:'オンライン',value:3,tone:'good'},{label:'オフライン',value:1,tone:'critical'},{label:'未接続',value:0,tone:'neutral'}]);
+  assert.match(bar,/role="img" aria-label="オンライン 3台、オフライン 1台"/);assert.equal((bar.match(/<rect /g)??[]).length,2);assert.match(miniBar([]),/—/);
+  const portfolio=navigation('','tenants',{customer:true,portfolio:true}),member=navigation('/tenants/a/x','overview',{customer:true});
+  assert.match(portfolio,/href="\/tenants" aria-current="page"/);assert.ok(!portfolio.includes('href="/devices"')&&!portfolio.includes('href="/"'));
+  assert.ok(navigation('','tenants',{customer:true,portfolio:true,self:true}).includes('href="/"'));
+  assert.ok(member.includes('href="/tenants"')&&member.includes('href="/tenants/a/x/devices"'));assert.ok(!navigation('','overview',{}).includes('/tenants'));
+  assert.match(RUNTIME,/data-nav-toggle/);assert.match(STYLES,/:root\[data-nav="closed"\] \.side nav\{display:none\}/);
 });

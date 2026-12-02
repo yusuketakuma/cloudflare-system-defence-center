@@ -32,7 +32,7 @@ test('UX overview with every optional flag off reads no optional table and hides
   for(const text of ['開いている案件','支援操作（進行中）','診断バッチ受領','有効な初回設定','支援操作の状態'])assert.ok(!html.includes(text),text);
   assert.ok(!seen.some(s=>/support_|provision_heads|diagnostic_batches/.test(s.sql)),'no optional table is read');
   assert.ok(!html.includes('href="/support"')&&!html.includes('href="/web/observations"'));
-  assert.match(html,/<a href="\/" aria-current="page">概要<\/a>/);
+  assert.match(html,/<a href="\/" aria-current="page"><svg class="ico"[^>]*>[\s\S]*?<\/svg>概要<\/a>/);
   assert.doesNotMatch(html,/style="|<img|data:/);
 });
 

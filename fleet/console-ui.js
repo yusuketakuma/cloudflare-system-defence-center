@@ -11,6 +11,43 @@ export const TONES=Object.freeze({
   good:{icon:'●',label:'正常'},warning:{icon:'▲',label:'注意'},critical:{icon:'■',label:'要対応'},neutral:{icon:'○',label:'不明'},info:{icon:'◆',label:'情報'},
 });
 const tone=t=>Object.hasOwn(TONES,t)?t:'neutral';
+// Line icons as inline SVG (the CSP forbids <img> and data: URIs). Decorative: the text beside them carries the meaning.
+const ICONS={
+  overview:'<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  devices:'<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 20h20"/>',
+  enroll:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  provision:'<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  rollout:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/>',
+  support:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9"/>',
+  web:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
+  audit:'<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 4V2.8h6V4M8.5 10h7M8.5 14h7M8.5 18h4"/>',
+  tenants:'<path d="M4 21V5l8-2v18M12 9l8 2v10M2 21h20M7.5 8.5h1M7.5 12.5h1M7.5 16.5h1M15.5 14h1M15.5 17.5h1"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  expand:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  theme:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+  check:'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+  pulse:'<path d="M2 12h4l3-8 4 16 3-8h6"/>',
+  signal:'<path d="M5 20v-4M10 20v-8M15 20V8M20 20V4"/>',
+  cpu:'<rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="10" y="10" width="4" height="4"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  disk:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  bell:'<path d="M6 17v-6a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/>',
+  shield:'<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/>',
+  queue:'<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.5M3.5 12h.5M3.5 18h.5"/>',
+  download:'<path d="M12 3v12M7 11l5 5 5-5M4 21h16"/>',
+  stop:'<circle cx="12" cy="12" r="9"/><path d="M9 9h6v6H9z"/>',
+  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H2"/>',
+  tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1"/>',
+  arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+  inbox:'<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>',
+  flag:'<path d="M5 21V4h12l-2 4 2 4H5"/>',
+  file:'<path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"/>',
+};
+export const icon=name=>Object.hasOwn(ICONS,name)?`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`:'';
 const TONE_RANK={critical:3,warning:2,info:1,neutral:1,good:0};
 
 // Every color is a token so the dark theme is a selected palette (not an automatic flip).
@@ -36,11 +73,11 @@ font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink)}a{color:var(--link)}a:hover{color:var(--link-hover)}
 .skip{position:absolute;left:-999px}.skip:focus{left:1rem;top:1rem;background:var(--surface);padding:.5rem 1rem;z-index:5}
 .app{display:grid;grid-template-columns:1fr;min-height:100vh}
-.side{background:var(--side-bg);color:var(--side-ink);padding:1rem}.side a{color:var(--side-ink);text-decoration:none}.brand{display:block;font-weight:700;font-size:1.05rem;margin-bottom:.25rem;letter-spacing:.01em}
-.scope{display:block;font-size:.85rem;color:var(--side-muted);margin-bottom:1rem}
+.side{background:var(--side-bg);color:var(--side-ink);padding:1rem}.side a{color:var(--side-ink);text-decoration:none}.brand{display:flex;align-items:center;gap:.45rem;font-weight:700;font-size:1.05rem;margin-bottom:.25rem;letter-spacing:.01em}
+.scope{display:block;font-size:.85rem;color:var(--side-muted);margin-bottom:1rem;overflow-wrap:anywhere}
 .nav-group{margin:0 0 1rem}.nav-group h2{font-size:.78rem;letter-spacing:.04em;color:var(--side-muted);margin:.5rem 0;font-weight:600}
 .nav-group ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem}
-.nav-group a{display:block;padding:.5rem .75rem;border-radius:.375rem;min-height:44px;line-height:1.75}
+.nav-group a{display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;border-radius:.375rem;min-height:44px;line-height:1.75}
 .nav-group a:hover{background:var(--side-hover)}.nav-group a[aria-current="page"]{background:var(--side-current-bg);color:var(--side-current-ink);font-weight:700}
 .content{min-width:0;display:flex;flex-direction:column}
 .topbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:flex-end;gap:.5rem;padding:.5rem clamp(1rem,3vw,2rem);background:var(--bg);border-bottom:1px solid var(--line-2)}
@@ -56,19 +93,19 @@ h1{font-size:1.6rem;margin:0;letter-spacing:.01em}h2{font-size:1.2rem;margin:1.5
 .toc a{display:inline-flex;align-items:center;min-height:36px;padding:.2rem .75rem;border:1px solid var(--line);border-radius:999px;background:var(--surface);text-decoration:none;font-size:.88rem;color:var(--ink-2)}
 .toc a:hover,.toc a[aria-current="true"]{border-color:var(--brand);color:var(--ink)}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:.5rem;padding:clamp(1rem,2.5vw,1.5rem);margin:0 0 1rem;box-shadow:var(--shadow);scroll-margin-top:4.5rem;min-width:0}
-.panel>h2:first-child{margin-top:0}
+.panel{position:relative}.panel>h2:first-child{margin-top:0}.panel>h2:has(+details.hint){padding-right:2.5rem}h2 .ico{margin-right:.45rem;color:var(--ink-3)}
 .grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr));margin:0 0 1rem}.grid-2{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr))}
 .grid-2>.panel{margin:0 0 1rem}
 .banner{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.25rem;border:1px solid var(--line);border-left:6px solid var(--neutral);border-radius:.5rem;background:var(--surface);padding:1rem 1.25rem;margin:0 0 1rem;box-shadow:var(--shadow)}
 .banner .banner-icon{font-size:1.4rem;line-height:1}.banner strong{font-size:1.15rem}.banner .banner-text{flex:1 1 16rem;min-width:0}.banner .banner-text p{margin:.15rem 0 0}
 .banner.tone-good{border-left-color:var(--good)}.banner.tone-good .banner-icon{color:var(--good)}.banner.tone-warning{border-left-color:var(--warning)}.banner.tone-warning .banner-icon{color:var(--warning)}
 .banner.tone-critical{border-left-color:var(--critical)}.banner.tone-critical .banner-icon{color:var(--critical)}.banner.tone-info .banner-icon,.banner.tone-neutral .banner-icon{color:var(--ink-3)}
-.briefing{margin:.5rem 0 0;padding:0 0 0 1.1rem;color:var(--ink-2)}.briefing li{margin:.1rem 0}
+.stats{display:flex;flex-wrap:wrap;gap:.35rem 1.5rem;margin:.4rem 0 0;padding:0;list-style:none;color:var(--ink-2)}.stats li{display:inline-flex;align-items:center;gap:.4rem}.stats strong{font-variant-numeric:tabular-nums;color:var(--ink)}.stats .ico{color:var(--ink-3)}
 .banner .chips{display:flex;flex-wrap:wrap;gap:.35rem;margin:0;padding:0;list-style:none}
 .kpi{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:.5rem;padding:1rem;box-shadow:var(--shadow);min-width:0}
 .kpi.tone-good{border-left-color:var(--good)}.kpi.tone-warning{border-left-color:var(--warning)}.kpi.tone-critical{border-left-color:var(--critical)}.kpi.tone-neutral{border-left-color:var(--neutral)}.kpi.tone-info{border-left-color:var(--brand)}
 .kpi>a{text-decoration:none;color:inherit;display:block}.kpi>a:hover .kpi-value{color:var(--link-hover)}
-.kpi-label{margin:0;color:var(--ink-2);font-size:.9rem}.kpi-value{margin:.25rem 0;font-size:2rem;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.kpi-label{margin:0;color:var(--ink-2);font-size:.9rem;display:flex;align-items:center;gap:.4rem}.kpi-label .ico{color:var(--ink-3)}.kpi-value{margin:.25rem 0;font-size:2rem;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
 .kpi-value small{font-size:.95rem;font-weight:500;color:var(--ink-3);margin-left:.25rem}.kpi-hint{margin:0;font-size:.85rem;color:var(--ink-3)}
 .spark{display:block;width:100%;height:28px;margin:.35rem 0 .15rem;overflow:visible}.spark .spark-line{fill:none;stroke:var(--chart);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .spark .spark-area{fill:var(--chart);opacity:.12}.spark .spark-end{fill:var(--chart)}
@@ -142,7 +179,32 @@ table tr:first-child>th{background:var(--surface-2);font-size:.88rem;color:var(-
 .flow>*{break-inside:avoid}.flow>*:has(th:nth-child(5)),.flow>*:has(.river),.flow>.grid-2{column-span:all}
 @media (min-width:92rem){.flow{columns:2;column-gap:1rem}}
 @media (min-width:76rem){:root[data-wide] .flow{columns:2;column-gap:1rem}}
-@media (max-width:63.99rem){[data-wide-toggle]{display:none}}
+@media (max-width:63.99rem){[data-wide-toggle]{display:none}:root[data-nav="closed"] .side nav{display:none}:root[data-nav="closed"] .side{padding:.6rem 1rem}:root[data-nav="closed"] .scope{margin:0}}
+@media (min-width:64rem){[data-nav-toggle]{display:none}}
+.ico{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.tool.icon-only{padding:.35rem .55rem}
+details.hint>summary{position:absolute;top:.55rem;right:.55rem;list-style:none;display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:999px;color:var(--ink-3);cursor:pointer}
+details.hint>summary::-webkit-details-marker,details.note>summary::-webkit-details-marker{display:none}
+details.hint>summary:hover,details.hint[open]>summary{background:var(--surface-2);color:var(--ink)}
+details.hint>p{margin:0 0 .75rem;padding:.5rem .75rem;border-left:3px solid var(--line);background:var(--surface-2)}
+details.note{margin:0 0 1rem;font-size:.92rem;color:var(--ink-2)}
+details.note>summary{display:inline-flex;align-items:center;gap:.4rem;min-height:36px;cursor:pointer;color:var(--ink-3);list-style:none;padding:.1rem .8rem .1rem .55rem;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+details.note>summary:hover,details.note[open]>summary{color:var(--ink);border-color:var(--brand)}
+.note-body{margin:.5rem 0 0;padding:.75rem 1rem;border:1px solid var(--line-2);border-radius:.5rem;background:var(--surface);max-width:80ch}.note-body>:first-child{margin-top:0}.note-body>:last-child{margin-bottom:0}
+form details.note,article details.note{margin:.25rem 0 .5rem}
+.actions{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr));align-items:start;margin:.75rem 0}.actions>form{margin:0;max-width:none}
+button .ico{margin-right:.4rem}
+time{white-space:nowrap}p>label{display:inline;margin:0 .5rem 0 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(2.75rem,1fr));gap:.35rem;margin:0 0 .5rem;padding:0;list-style:none}
+.tiles a{display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-height:44px;border-radius:.375rem;border:1px solid var(--line);text-decoration:none;font-size:1rem}
+.tiles a.tone-good{background:var(--good-bg);color:var(--good-ink);border-color:var(--good-line)}.tiles a.tone-warning{background:var(--warning-bg);color:var(--warning-ink);border-color:var(--warning-line)}
+.tiles a.tone-critical{background:var(--critical-bg);color:var(--critical-ink);border-color:var(--critical-line)}.tiles a.tone-neutral,.tiles a.tone-info{background:repeating-linear-gradient(45deg,var(--neutral-bg) 0 4px,var(--surface) 4px 8px);color:var(--neutral-ink);border-color:var(--neutral-line)}
+.tiles a:hover{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand)}
+.mini{display:block;width:100%;min-width:6rem;height:10px}
+.pager{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;align-items:center;margin:1rem 0}
+.chart:has(>.empty){display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem 1rem;margin:.35rem 0}.chart:has(>.empty) figcaption{margin:0}.chart>.empty{padding:0;border:0;background:none;font-size:.92rem}
+@media (max-width:36rem){.grid.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}.kpi{padding:.75rem}.kpi-value{font-size:1.6rem}}
 @media (max-width:36rem){dl{display:block}dt{margin-top:.6rem}.topbar .crumb,.topbar kbd{display:none}}
 .device-cards{display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr))}
 .device-card{background:var(--surface);border:1px solid var(--line);border-radius:.5rem;padding:1rem;min-width:0}
@@ -166,19 +228,23 @@ dialog.palette::backdrop{background:var(--overlay)}
 @keyframes sdc-grow-x{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes sdc-grow-y{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 @keyframes sdc-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}}
 @media (forced-colors:active){.chart .mark,.track{stroke:CanvasText;stroke-width:1}.pill,.kpi,.panel,.banner{border:1px solid CanvasText}.swatch{border:1px solid CanvasText}.tip{border:1px solid CanvasText}}
-@media print{.side,.topbar,.toc,.filter{display:none}.app{display:block}}`;
+@media print{.side,.topbar,.toc,.filter,details.hint>summary{display:none}.app{display:block}}`;
 
+// [href, label, key, feature flag, icon]. The portfolio entry is absolute: it sits above any one installation.
+const PORTFOLIO=['全体',[['/tenants','接続先一覧','tenants','customer','tenants']]];
 const NAV=[
-  ['状態監視',[['/','概要','overview'],['/devices','端末一覧','devices']]],
-  ['登録と配布',[['/enrollments','端末登録','enrollments'],['/provisioning','初回設定の配布','provisioning','provision'],['/rollouts','段階配信','rollouts','rollout']]],
-  ['支援',[['/support','サポート案件','support','support'],['/web/observations','Web認証・権限の観測','web','web']]],
-  ['記録',[['/audit','監査','audit']]],
+  ['状態監視',[['/','概要','overview',null,'overview'],['/devices','端末一覧','devices',null,'devices']]],
+  ['登録と配布',[['/enrollments','端末登録','enrollments',null,'enroll'],['/provisioning','初回設定の配布','provisioning','provision','provision'],['/rollouts','段階配信','rollouts','rollout','rollout']]],
+  ['支援',[['/support','サポート案件','support','support','support'],['/web/observations','Web認証・権限の観測','web','web','web']]],
+  ['記録',[['/audit','監査','audit',null,'audit']]],
 ];
 /** Grouped navigation; optional entries appear only when their feature flag is on. Existing hrefs are unchanged. */
 export function navigation(prefix='',active='',flags={}) {
-  return `<nav aria-label="主ナビゲーション">${NAV.map(([group,items])=>{
+  // The portfolio page belongs to no installation, so it shows only itself (and the way back to the operator's own scope when that is theirs).
+  const groups=flags.portfolio?[PORTFOLIO,...(flags.self?[['自社',[['/','概要','overview',null,'overview']]]]:[])]:[PORTFOLIO,...NAV];
+  return `<nav aria-label="主ナビゲーション">${groups.map(([group,items])=>{
     const shown=items.filter(([, , , flag])=>!flag||flags[flag]);
-    return shown.length?`<section class="nav-group"><h2>${escapeHTML(group)}</h2><ul>${shown.map(([href,text,key])=>`<li><a href="${attr(prefix+href)}"${key===active?' aria-current="page"':''}>${escapeHTML(text)}</a></li>`).join('')}</ul></section>`:'';
+    return shown.length?`<section class="nav-group"><h2>${escapeHTML(group)}</h2><ul>${shown.map(([href,text,key,,ic])=>`<li><a href="${attr(group===PORTFOLIO[0]||flags.portfolio?href:prefix+href)}"${key===active?' aria-current="page"':''}>${icon(ic)}${escapeHTML(text)}</a></li>`).join('')}</ul></section>`:'';
   }).join('')}</nav>`;
 }
 
@@ -194,18 +260,22 @@ function consoleRuntime() {
   const norm=s=>String(s||'').normalize('NFKC').toLowerCase();
   // Theme: auto follows the OS; the explicit choice is a per-viewer convenience only.
   const THEMES=[['','自動'],['light','ライト'],['dark','ダーク']];
-  const applyTheme=t=>{if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;const b=$('[data-theme-toggle]');if(b){const l=(THEMES.find(x=>x[0]===t)||THEMES[0])[1];b.querySelector('span').textContent='表示: '+l;b.setAttribute('aria-label','配色を切り替え（現在: '+l+'）');}};
+  const applyTheme=t=>{if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;const b=$('[data-theme-toggle]');if(b){const l=(THEMES.find(x=>x[0]===t)||THEMES[0])[1];b.querySelector('span').textContent='表示: '+l;b.title='配色: '+l;b.setAttribute('aria-label','配色を切り替え（現在: '+l+'）');}};
   applyTheme(store.get('sdc-theme')||'');
   $$('[data-enhanced]').forEach(e=>{e.hidden=false;});
   // Full-width mode hides the side navigation (every screen stays reachable through the command palette).
-  const applyWide=on=>{if(on)document.documentElement.dataset.wide='1';else delete document.documentElement.dataset.wide;const b=$('[data-wide-toggle]');if(b){b.querySelector('span').textContent=on?'メニューを表示':'全幅で表示';b.setAttribute('aria-pressed',String(!!on));}};
+  const applyWide=on=>{if(on)document.documentElement.dataset.wide='1';else delete document.documentElement.dataset.wide;const b=$('[data-wide-toggle]');if(b){const l=on?'メニューを表示':'全幅で表示';b.querySelector('span').textContent=l;b.title=l;b.setAttribute('aria-pressed',String(!!on));}};
   applyWide(store.get('sdc-wide')==='1');
   document.addEventListener('click',e=>{if(!e.target.closest('[data-wide-toggle]'))return;const on=!document.documentElement.dataset.wide;store.set('sdc-wide',on?'1':'');applyWide(on);});
   document.addEventListener('click',e=>{const b=e.target.closest('[data-theme-toggle]');if(!b)return;const cur=document.documentElement.dataset.theme||'';const next=THEMES[(THEMES.findIndex(x=>x[0]===cur)+1)%THEMES.length][0];store.set('sdc-theme',next);applyTheme(next);});
+  // Narrow screens: the navigation starts folded behind a menu button (without script it simply stays visible).
+  const navBtn=$('[data-nav-toggle]');
+  if(navBtn){const applyNav=open=>{if(open)delete document.documentElement.dataset.nav;else document.documentElement.dataset.nav='closed';navBtn.setAttribute('aria-expanded',String(open));};
+    applyNav(false);navBtn.addEventListener('click',()=>applyNav(document.documentElement.dataset.nav==='closed'));}
   // Page table of contents from the panels actually rendered.
   const sections=$$('main section.panel[id]').filter(s=>$('h2',s));
   const toc=$('nav.toc');
-  if(toc&&sections.length>=3){const ul=$('ul',toc);for(const s of sections){const li=document.createElement('li'),a=document.createElement('a');a.href='#'+s.id;a.textContent=$('h2',s).textContent;li.append(a);ul.append(li);}toc.hidden=false;
+  if(toc&&sections.length>=3){const main=$('main');let anchor=sections[0];while(anchor.parentElement&&anchor.parentElement!==main)anchor=anchor.parentElement;if(anchor.parentElement===main)main.insertBefore(toc,anchor);const ul=$('ul',toc);for(const s of sections){const li=document.createElement('li'),a=document.createElement('a');a.href='#'+s.id;a.textContent=$('h2',s).textContent;li.append(a);ul.append(li);}toc.hidden=false;
     if('IntersectionObserver'in window){const links=new Map($$('a',toc).map(a=>[a.hash.slice(1),a]));const io=new IntersectionObserver(es=>{for(const en of es){if(en.isIntersecting){links.forEach(a=>a.removeAttribute('aria-current'));links.get(en.target.id)?.setAttribute('aria-current','true');}}},{rootMargin:'-20% 0px -70% 0px'});sections.forEach(s=>io.observe(s));}}
   // Chart tooltips: the native <title> becomes the shared tooltip so values show once, on hover and on focus alike.
   const tip=document.createElement('div');tip.className='tip';tip.hidden=true;tip.setAttribute('aria-hidden','true');document.body.append(tip);
@@ -226,7 +296,7 @@ function consoleRuntime() {
       const rows=[...body.rows].sort((a,c)=>{const x=val(a.cells[col]),y=val(c.cells[col]),nx=Number(x.replaceAll(',','')),ny=Number(y.replaceAll(',',''));const r=x!==''&&y!==''&&Number.isFinite(nx)&&Number.isFinite(ny)?nx-ny:x.localeCompare(y,'ja',{numeric:true});return dir==='ascending'?r:-r;});body.append(...rows);});});}
   // Filters: narrow rows/cards/items of the target in place and announce the count.
   for(const input of $$('input[data-filter]')){const target=document.getElementById(input.dataset.filter),out=input.closest('.filter')?.querySelector('output');if(!target)continue;
-    const items=()=>$$('tbody tr, .device-card, ul.attention > li',target);
+    const items=()=>$$('tbody tr, .device-card, ul.attention > li, ul.tiles > li',target);
     input.addEventListener('input',()=>{const q=norm(input.value).split(/\s+/).filter(Boolean);let n=0;const all=items();for(const it of all){const t=norm(it.textContent);it.hidden=!q.every(w=>t.includes(w));if(!it.hidden)n++;}if(out)out.textContent=q.length?n+' / '+all.length+' 件を表示':'';});}
   // Command palette: every screen in the navigation, every section on this page and every listed item, one keystroke away.
   const dlg=$('dialog.palette');
@@ -251,13 +321,13 @@ export const RUNTIME=`try{(${consoleRuntime.toString()})();}catch(e){}`;
 
 /** Full document body; the caller keeps its Response headers (CSP/no-store) and supplies its existing form script unchanged. */
 export function shell({title,content,csrf,nonce,prefix='',active='',flags={},script='',updatedAt=''}) {
-  const scope=prefix?'許可された接続先の状態監視':'自社Mac 1台の接続監視';
+  const where=flags.portfolio?'接続先一覧':prefix?prefix.split('/').slice(2).join(' / '):'自社';
   return `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="csrf" content="${attr(csrf)}"><title>${escapeHTML(title)} | CSDC</title>
 <style nonce="${attr(nonce)}">${STYLES}</style>
-<a class="skip" href="#main">本文へ移動</a><div class="app"><header class="side"><strong class="brand">CSDC · ${escapeHTML(scope)}</strong><span class="scope">${prefix?'顧客スコープ':'自社スコープ'}</span>${navigation(prefix,active,flags)}</header>
-<div class="content"><div class="topbar"><span class="crumb">${prefix?'顧客スコープ':'自社スコープ'} / ${escapeHTML(title)}</span><button type="button" class="tool" data-palette-open data-enhanced hidden aria-keyshortcuts="Control+K Meta+K /"><span>画面・項目を検索</span><kbd>Ctrl K</kbd></button><button type="button" class="tool" data-wide-toggle data-enhanced hidden aria-pressed="false"><span>全幅で表示</span></button><button type="button" class="tool" data-theme-toggle data-enhanced hidden><span>表示: 自動</span></button></div>
-<main id="main"><div class="page-head"><h1>${escapeHTML(title)}</h1>${updatedAt?`<p class="meta">最終更新（JST）: ${escapeHTML(updatedAt)}</p>`:''}</div><nav class="toc" aria-label="このページの構成" hidden><ul></ul></nav>${sectionize(content)}<p id="result" role="status" aria-live="polite"></p><noscript><p class="warning">この画面のフォーム操作にはJavaScriptが必要です。閲覧はできますが、保存・承認・発行は実行できません。</p></noscript></main></div></div>
-<dialog class="palette" aria-label="画面・項目を検索"><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="画面名・セクション・端末名で検索" autocomplete="off"><ul id="palette-list" role="listbox" aria-label="候補"></ul><p class="palette-foot">↑↓ で選択 · Enter で移動 · Esc で閉じる</p></dialog>${hatchDefs()}<script nonce="${attr(nonce)}">${script}
+<a class="skip" href="#main">本文へ移動</a><div class="app"><header class="side"><strong class="brand">${icon('shield')}CSDC</strong><span class="scope">${escapeHTML(where)}</span>${navigation(prefix,active,flags)}</header>
+<div class="content"><div class="topbar"><button type="button" class="tool icon-only" data-nav-toggle data-enhanced hidden aria-expanded="false" aria-label="メニュー">${icon('menu')}</button><span class="crumb">${escapeHTML(where===title?title:`${where} / ${title}`)}</span><button type="button" class="tool" data-palette-open data-enhanced hidden aria-keyshortcuts="Control+K Meta+K /">${icon('search')}<span>検索</span><kbd>Ctrl K</kbd></button><button type="button" class="tool icon-only" data-wide-toggle data-enhanced hidden aria-pressed="false" title="全幅で表示">${icon('expand')}<span class="sr">全幅で表示</span></button><button type="button" class="tool icon-only" data-theme-toggle data-enhanced hidden title="配色: 自動">${icon('theme')}<span class="sr">表示: 自動</span></button></div>
+<main id="main"><div class="page-head"><h1>${escapeHTML(title)}</h1>${updatedAt?`<p class="meta" title="最終更新">${icon('clock')} ${escapeHTML(updatedAt)}</p>`:''}</div><nav class="toc" aria-label="このページの構成" hidden><ul></ul></nav>${sectionize(content)}<p id="result" role="status" aria-live="polite"></p><noscript><p class="warning">この画面のフォーム操作にはJavaScriptが必要です。閲覧はできますが、保存・承認・発行は実行できません。</p></noscript></main></div></div>
+<dialog class="palette" aria-label="画面・項目を検索"><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="画面・セクション・端末" autocomplete="off"><ul id="palette-list" role="listbox" aria-label="候補"></ul><p class="palette-foot">↑↓ で選択 · Enter で移動 · Esc で閉じる</p></dialog>${hatchDefs()}<script nonce="${attr(nonce)}">${script}
 ;${RUNTIME}</script></html>`;
 }
 
@@ -266,21 +336,25 @@ function hatchDefs() {
   return '<svg width="0" height="0" aria-hidden="true" focusable="false" class="defs"><defs><pattern id="sdc-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hatch-bg" width="6" height="6"></rect><line class="hatch-line" x1="0" y1="0" x2="0" y2="6"></line></pattern></defs></svg>';
 }
 
-export function pill(kind,text) {const t=tone(kind);return `<span class="pill tone-${t}"><span aria-hidden="true">${TONES[t].icon}</span>${escapeHTML(text??TONES[t].label)}</span>`;}
-export function panel(title,content,{id='',description=''}={}) {
-  return `<section class="panel fade-in"${id?` id="${attr(id)}" aria-labelledby="${attr(id)}-h"`:''}><h2${id?` id="${attr(id)}-h"`:''}>${escapeHTML(title)}</h2>${description?`<p class="meta">${escapeHTML(description)}</p>`:''}${content}</section>`;
+export function pill(kind,text,title='') {const t=tone(kind);return `<span class="pill tone-${t}"${title?` title="${attr(title)}"`:''}><span aria-hidden="true">${TONES[t].icon}</span>${escapeHTML(text??TONES[t].label)}</span>`;}
+// A panel's explanation is one click away behind an info button instead of a paragraph under every heading.
+const hint=text=>`<details class="hint"><summary>${icon('info')}<span class="sr">補足</span></summary><p class="meta">${escapeHTML(text)}</p></details>`;
+export function panel(title,content,{id='',description='',icon:ic=''}={}) {
+  return `<section class="panel fade-in"${id?` id="${attr(id)}" aria-labelledby="${attr(id)}-h"`:''}><h2${id?` id="${attr(id)}-h"`:''}>${icon(ic)}${escapeHTML(title)}</h2>${description?hint(description):''}${content}</section>`;
 }
+/** Scope, retention and "what this does not prove" caveats: kept on the page, folded behind a labeled chip so the data comes first. html is trusted markup. */
+export const note=(summary,html)=>`<details class="note"><summary>${icon('info')}${escapeHTML(summary)}</summary><div class="note-body">${html}</div></details>`;
 
 /**
  * The page's one-line answer, above everything else: the worst tone among the items that need a person.
  * Counts are printed per tone, so the banner is never color-only and never claims "all clear" while something is unknown.
  */
-export function statusBanner(items,{clear='現在、人の確認が必要な項目はありません。',scopeNote='',lines=[]}={}) {
+export function statusBanner(items,{stats=[],anchor='attention'}={}) {
   const worst=items.reduce((w,i)=>TONE_RANK[tone(i.tone)]>TONE_RANK[w]?tone(i.tone):w,'good');
   const count=t=>items.filter(i=>tone(i.tone)===t).length;
   const head=worst==='critical'?'要対応の項目があります':worst==='warning'?'確認が必要な項目があります':worst==='good'?'人の確認が必要な項目はありません':'確認が必要な項目があります';
   const chips=[['critical','要対応'],['warning','注意'],['info','情報']].filter(([t])=>count(t)).map(([t,l])=>`<li>${pill(t,`${l} ${count(t)}件`)}</li>`).join('');
-  return `<section class="banner tone-${worst}" role="status" aria-label="全体の状態"><span class="banner-icon" aria-hidden="true">${TONES[worst].icon}</span><div class="banner-text"><strong>${escapeHTML(head)}</strong><p class="meta">${escapeHTML(items.length?'下の「要確認」から、理由と次に開く画面を確認できます。':clear)}${scopeNote?` ${escapeHTML(scopeNote)}`:''}</p>${lines.length?`<ul class="briefing">${lines.map(l=>`<li>${escapeHTML(l)}</li>`).join('')}</ul>`:''}</div>${chips?`<ul class="chips">${chips}</ul>`:''}${items.length?'<a href="#attention">要確認へ</a>':''}</section>`;
+  return `<section class="banner tone-${worst}" role="status" aria-label="全体の状態"><span class="banner-icon" aria-hidden="true">${TONES[worst].icon}</span><div class="banner-text"><strong>${escapeHTML(head)}</strong>${stats.length?`<ul class="stats">${stats.map(x=>`<li>${icon(x.icon)}${escapeHTML(x.label)} <strong>${escapeHTML(x.value)}</strong></li>`).join('')}</ul>`:''}</div>${chips?`<ul class="chips">${chips}</ul>`:''}${items.length?`<a href="#${attr(anchor)}">要確認 ${icon('arrow')}</a>`:''}</section>`;
 }
 
 /** Inline trend for a KPI tile: one series, no axis, last point marked; the numbers stay in the tile and its hint. */
@@ -291,15 +365,15 @@ export function sparkline(values,label) {
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${attr(`${label}: 最小 ${Math.min(...v)} / 最大 ${Math.max(...v)} / 最新 ${v.at(-1)}`)}"><polygon class="spark-area" points="0,${h} ${line} ${w},${h}"></polygon><polyline class="spark-line" points="${line}"></polyline></svg>`;
 }
 
-export function kpi({label,value,unit='',hint='',tone:t='neutral',href='',trend=null}) {
+export function kpi({label,value,unit='',hint='',tone:t='neutral',href='',trend=null,icon:ic=''}) {
   const v=`<p class="kpi-value">${escapeHTML(value)}${unit?`<small>${escapeHTML(unit)}</small>`:''}</p>`;
-  return `<div class="kpi tone-${tone(t)}"><p class="kpi-label">${escapeHTML(label)}</p>${href?`<a href="${attr(href)}">${v}</a>`:v}${trend?sparkline(trend.values,trend.label??label):''}${hint?`<p class="kpi-hint">${escapeHTML(hint)}</p>`:''}</div>`;
+  return `<div class="kpi tone-${tone(t)}"><p class="kpi-label">${icon(ic)}${escapeHTML(label)}</p>${href?`<a href="${attr(href)}">${v}</a>`:v}${trend?sparkline(trend.values,trend.label??label):''}${hint?`<p class="kpi-hint">${escapeHTML(hint)}</p>`:''}</div>`;
 }
 export const kpiRow=items=>`<div class="grid kpis">${items.map(kpi).join('')}</div>`;
 
 /** In-place text filter for a table, card list or attention list; hidden until the page script can run it. */
 export function filterBox({target,label='絞り込み',placeholder='キーワード'}) {
-  return `<div class="filter" data-enhanced hidden><label>${escapeHTML(label)}<input type="search" data-filter="${attr(target)}" placeholder="${attr(placeholder)}" autocomplete="off"></label><output aria-live="polite"></output></div>`;
+  return `<div class="filter" data-enhanced hidden><label>${icon('search')}<span class="sr">${escapeHTML(label)}</span><input type="search" data-filter="${attr(target)}" placeholder="${attr(placeholder)}" autocomplete="off"></label><output aria-live="polite"></output></div>`;
 }
 
 /**
@@ -460,3 +534,20 @@ export function tabs(items,label='この対象の画面') {
 }
 /** Related facts side by side instead of one long definition list. groups: [[title, pairs, id]]. */
 export const factGroups=groups=>`<div class="groups">${groups.map(([title,pairs,id])=>panel(title,facts(pairs),{id})).join('')}</div>`;
+
+/**
+ * Many entities at once (installations, sites): one small tile per entity, worst first, so hundreds stay readable on one screen.
+ * Tone is carried by fill, icon and the tile's label together; a text filter can narrow the tiles by name.
+ * items: [{href,label,tone,detail}].
+ */
+export function tileGrid(items,{id='',label='状態の一覧',group='接続先'}={}) {
+  if(!items.length)return '';
+  return `<ul class="tiles"${id?` id="${attr(id)}"`:''} aria-label="${attr(label)}">${items.map((it,i)=>[TONE_RANK[tone(it.tone)],i,it]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).map(([, ,it])=>{const t=tone(it.tone),text=`${it.label}: ${it.detail??TONES[t].label}`;
+    return `<li><a class="tone-${t}" href="${attr(it.href)}" title="${attr(text)}" aria-label="${attr(text)}" data-search-item="${attr(it.label)}" data-search-group="${attr(group)}"><span aria-hidden="true">${TONES[t].icon}</span><span class="sr">${escapeHTML(it.label)}</span></a></li>`;}).join('')}</ul>`;
+}
+/** Part-to-whole in a table cell: a thin stacked bar whose exact counts are in its label and tooltip. segments: [{label,value,tone}]. */
+export function miniBar(segments,unit='台') {
+  const total=segments.reduce((n,x)=>n+num(x.value),0);if(!total)return '<span class="meta">—</span>';
+  const text=segments.filter(x=>num(x.value)>0).map(x=>`${x.label} ${num(x.value)}${unit}`).join('、');let x=0;
+  return `<svg class="mini" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="${attr(text)}"><title>${escapeHTML(text)}</title>${segments.filter(g=>num(g.value)>0).map(g=>{const w=100*num(g.value)/total,r=`<rect class="mark-${tone(g.tone)}" x="${x.toFixed(1)}" y="0" width="${Math.max(1,w-1).toFixed(1)}" height="10" rx="2"></rect>`;x+=w;return r;}).join('')}</svg>`;
+}

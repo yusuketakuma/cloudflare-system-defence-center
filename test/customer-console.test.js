@@ -276,3 +276,39 @@ test('R3 Console overview aggregates attention and pending enrollments and gates
   const detail=await(await x.get('/devices/'+x.devices['tenant-a'])).text();
   assert.ok(detail.includes(`href="${PREFIX}/devices/${x.devices['tenant-a']}/export"`));
 });
+
+test('R3 portfolio lists only installations the identity can read now, worst first, and records each view in that tenant',async t=>{
+  const x=await setup(t);
+  const portfolio=async(path='/tenants',subject='synthetic-support',init={})=>x.controller.fetch(new Request('https://console.invalid'+path,{...init,headers:{'cf-access-jwt-assertion':await x.jwt.token({sub:subject})}}),x.env);
+  const views=()=>x.db.sqlite.prepare("SELECT tenant_id,resource_id FROM audit_events WHERE action='CONSOLE_VIEWED' ORDER BY tenant_id").all().map(r=>`${r.tenant_id} ${r.resource_id}`);
+  let r=await portfolio();assert.equal(r.status,200);let html=await r.text();
+  assert.ok(html.includes('閲覧できる接続先はありません'));assert.ok(!html.includes('tenant-a')&&!html.includes('tenant-b'));assert.deepEqual(views(),[]);
+  assert.equal(r.headers.get('cache-control'),'no-store');assert.ok(r.headers.get('content-security-policy').includes("default-src 'none'"));assert.doesNotMatch(html,/style="|<img|data:/);
+
+  // A device-scope grant shows that installation with only the granted device counted.
+  x.grant();html=await(await portfolio()).text();
+  assert.ok(html.includes('href="/tenants/tenant-a/installation-a/"'));assert.ok(!html.includes('tenant-b')&&!html.includes('installation-test')&&!html.includes('SYNTHETIC'));
+  assert.match(html,/承認待ちの端末<\/p><p class="kpi-value">0</);assert.deepEqual(views(),['tenant-a /tenants/tenant-a/installation-a/summary']);
+  // An installation grant also counts the pending device; another tenant appears only with its own current grant.
+  x.grant({kind:'installation'});html=await(await portfolio()).text();assert.match(html,/承認待ちの端末<\/p><p class="kpi-value">1</);
+  const other=x.grant({kind:'installation',tenant:'tenant-b',installation:'installation-b'});
+  run(x.db,"UPDATE devices SET last_contact_at=?,last_clock_status='ok',snapshot=? WHERE tenant_id='tenant-a' AND state='active'",NOW,JSON.stringify({runtime:{mcs_process:'running'}}));
+  run(x.db,"UPDATE devices SET last_contact_at=? WHERE tenant_id='tenant-b'",NOW-2*86400000);
+  html=await(await portfolio()).text();
+  assert.ok(html.includes('tenant-b / installation-b')&&html.indexOf('>tenant-b / installation-b</a>')<html.indexOf('>tenant-a / installation-a</a>'),'the installation needing action comes first');
+  assert.match(html,/要対応の接続先<\/p><p class="kpi-value">1</);assert.ok(html.includes('class="tiles"')&&html.includes('class="mini"'));
+  assert.ok(views().includes('tenant-b /tenants/tenant-b/installation-b/summary'));
+  assert.match(html,/href="\/tenants" aria-current="page"/);assert.ok(!html.includes('href="/devices"')&&!html.includes('href="/"'),'no link into a scope this identity was not shown to hold');
+
+  // Revocation, a stopped contract and other identities fall out of the list without any trace of the tenant.
+  run(x.db,'UPDATE admin_scope_grants SET revoked_at=? WHERE tenant_id=? AND grant_id=?',NOW,'tenant-b',other);
+  html=await(await portfolio()).text();assert.ok(!html.includes('tenant-b')&&html.includes('tenant-a / installation-a'));
+  assert.ok(!(await(await portfolio('/tenants','synthetic-auditor')).text()).includes('tenant-a'));
+  const before=views().length;run(x.db,"UPDATE tenant_contracts SET state='stopping' WHERE tenant_id='tenant-a'");
+  html=await(await portfolio()).text();assert.ok(html.includes('閲覧できる接続先はありません')&&!html.includes('tenant-a'));assert.equal(views().length,before,'a denied installation is neither shown nor recorded as viewed');
+
+  assert.equal((await portfolio('/tenants/-/2')).status,200);
+  for(const path of ['/tenants/','/tenants/-/0','/tenants/-/x'])assert.equal((await portfolio(path)).status,403,path);
+  assert.equal((await portfolio('/tenants','synthetic-support',{method:'POST',body:'{}'})).status,400);
+  assert.equal((await x.controller.fetch(new Request('https://console.invalid/tenants',{headers:{'cf-access-jwt-assertion':await x.jwt.token({sub:'synthetic-support'})}}),{...x.env,CUSTOMER_ENABLED:'false'})).status,403);
+});
