@@ -15,5 +15,6 @@
   }
   // Add an approved staging-only D1 binding named DB before deployment.
   // SOURCE_KEYS_JSON and CF_LIST_TOKEN are separate secrets, never committed.
+  // Optional var R0_HOST pins the accepted request host for /v1/events; unset keeps route-only scoping.
   // No resource IDs, production bindings, routes, WAF rules or tokens are created here.
 }

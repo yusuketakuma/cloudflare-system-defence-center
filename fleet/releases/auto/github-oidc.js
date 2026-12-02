@@ -61,6 +61,8 @@ function claimString(claims, name) {
  * env必須: MCS_PUBLISHER_REPOSITORY_ID, MCS_PUBLISHER_OWNER_ID,
  *   MCS_PUBLISHER_OIDC_AUDIENCE, MCS_PUBLISHER_ALLOWED_REFS(comma区切り、既定main),
  *   MCS_PUBLISHER_ENVIRONMENT(既定mcs-release-publish)。
+ * env任意: MCS_PUBLISHER_WORKFLOW_REFS(comma区切り)。設定時はworkflow_refが完全一致するworkflowだけを許可し、
+ *   同じcommit内の別workflowが同じenvironmentを使ってもpublisherになれないようにする。
  * opts.resolveWorkflowDigest(workflow_sha)は承認closure digestを返すseam。
  * 未設定ならworkflow closure照合を行わずtoken検証済みclaimを返すのではなく
  * fail-closedで拒否する(closure未検証のpublishを許可しない)。
@@ -81,6 +83,8 @@ export async function verifyPublisherOidc(request, env, now, { fetcher = fetch, 
       throw new HttpError(503, 'PUBLISHER_OIDC_UNAVAILABLE');
     const allowedRefs = typeof env.MCS_PUBLISHER_ALLOWED_REFS === 'string' && env.MCS_PUBLISHER_ALLOWED_REFS
       ? env.MCS_PUBLISHER_ALLOWED_REFS.split(',').map(s => s.trim()).filter(Boolean) : ['refs/heads/main'];
+    const allowedWorkflows = typeof env.MCS_PUBLISHER_WORKFLOW_REFS === 'string' && env.MCS_PUBLISHER_WORKFLOW_REFS
+      ? env.MCS_PUBLISHER_WORKFLOW_REFS.split(',').map(s => s.trim()).filter(Boolean) : null;
     const header = request.headers.get('authorization');
     const token = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7) : null;
     if (!token || token.length > 8192 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))
@@ -98,6 +102,7 @@ export async function verifyPublisherOidc(request, env, now, { fetcher = fetch, 
     for (const name of CLAIM_STRINGS) if (claimString(claims, name) === null) throw new Error('JWT');
     if (claims.repository_id !== expected.repository_id || claims.repository_owner_id !== expected.owner_id
       || !allowedRefs.includes(claims.ref) || claims.environment !== expected.environment
+      || (allowedWorkflows && !allowedWorkflows.includes(claims.workflow_ref))
       || claims.runner_environment !== 'github-hosted'
       || !['workflow_run', 'workflow_dispatch'].includes(claims.event_name)) throw new Error('JWT');
     // reusable workflow使用時のみjob_workflow_*を検証する(存在を仮定しない)。
