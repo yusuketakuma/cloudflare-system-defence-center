@@ -14,10 +14,10 @@
 
 - **持てる場所**: `tenant_id='self'`・`scope_kind='installation'` の行だけ（CHECK）。顧客tenantの行としては発行できない。
 - **通る条件**（[`fleetHealthGuard`](../../fleet/tenancy.js)）: `CUSTOMER_ENABLED`、realmが初期化済みで隔離中でなくepochが一致、自社の有効な `operator_owner` membership、同じidentity・environmentの期限内で未失効のgrant、grantのpolicy epochが自社契約と一致、realm epochが一致、Access JWTが期限内。
-- **読めるもの**: 契約が有効な顧客の接続先ごとに、端末の登録状態（有効・承認待ち）、最終接続、観測の状態、時計の状態、MCSプロセスの状態、配備版と実行中の版、直近24時間の接続の途切れ回数。画面は接続先名と集計だけを出す。
+- **読めるもの**: 契約が有効な顧客の接続先ごとに、端末の登録状態（有効・承認待ち）、最終接続、観測の状態、時計の状態、MCSプロセスの状態、配備版と実行中の版、直近24時間の接続の途切れ回数（進行中の途切れを含む。端末の履歴と同じ数え方）。画面は接続先名と集計だけを出す。
 - **読めないもの**: 端末ID、別名、snapshotの他の項目、構成と脆弱性、監査、テレメトリ、診断、サポート案件、export。顧客の画面 `/tenants/{tenant}/{installation}/…` と全ての更新操作は、従来どおり接続先ごとのgrantが要る。`fleet.health.read` は `fleet.read` を含まない。
 - **読み方**: guardを含めた1回のSELECTで読み、閲覧監査のcommitで同じguardを再検査する。commitが通らなければ表示しない。
-- **監査**: 表示のたびに自社の監査へ `FLEET_HEALTH_VIEWED` を1行残す。一覧に出した各顧客の監査にも、接続先ごとに同じactionを残す（resourceは `/tenants/{tenant}/{installation}/health`。顧客の監査画面に出る）。同じ担当者・同じ接続先については1時間に1行までとする。
+- **監査**: 表示のたびに自社の監査へ `FLEET_HEALTH_VIEWED` を1行残す。一覧に出した各顧客の監査にも、接続先ごとに同じactionを残す（resourceは `/tenants/{tenant}/{installation}/health`。顧客の監査画面に出る）。同じ担当者・同じ接続先については1時間に1行までとする。顧客側の行は読取りの結果から作る。上限で読まなかった接続先には残さず、読取りの後に契約が切れた顧客にも残す。
 - **発行と失効**: 自動付与しない。自社Consoleの「全顧客の閲覧権限」（`/access`、`CUSTOMER_ENABLED` のときだけ）で、自社の `operator_owner` が自分自身に期限付きで発行し、失効する（[`fleet/health-grants.js`](../../fleet/health-grants.js)）。期間は8時間・24時間・7日・30日から選ぶ。発行は置き換えで、有効なgrantは1人1行になる。他の担当者への発行と、他の担当者のgrantの失効はできない。発行・失効はAccess・CSRF・`operator_owner` のguardを受付のcommitで確かめ、自社の監査へ `FLEET_HEALTH_GRANTED` / `FLEET_HEALTH_GRANT_REVOKED` を残す。realmが初期化済みで隔離中でなく、policy epochの基準になる自社契約の行（`tenant_contracts` の `self`）があることが前提で、欠けていれば画面はその状態を出して発行させない。この画面は自社契約の行を作らない。realmの隔離とgrantの失効は既存の経路がそのまま効く。
 
 接続先一覧は、このgrantがあれば全顧客の稼働を出し、なければ従来の読み方（接続先ごとのgrant）へ進む。全顧客の稼働では1画面500接続先、端末行は5000件までを読み、超えた場合は表の見出しに出す。自分のgrantがある接続先だけ、顧客の画面へのlinkを付ける。
