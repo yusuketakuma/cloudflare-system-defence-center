@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { NOW, fleetDatabase, fleetEnv, accessFixture } from './support.js';
 import { digest } from '../src/security.js';
@@ -301,4 +302,55 @@ test('console: 概要がrollout状態・未解決operation・要確認を集約�
   assert.equal(res.status, 200);
   const html = await res.text();
   for (const text of ['自動更新の段階配信', '一時停止', '未解決の更新operation', '承認待ち・停止・中止処理中', 'href="/rollouts"']) assert.ok(html.includes(text), text);
+});
+
+// 画面が配る実行時scriptをそのまま動かし、rolloutフォームの送信がCSRF検査を通ることを確かめる。
+// サーバー側の経路試験はcsrfを自前で付けるため、フォームがcsrfを送らない退行を検出できない。
+test('console: rolloutフォームは画面のscriptからCSRF付きで送信される', { timeout: 20000 }, async t => {
+  const x = await setup(t);
+  const rolloutId = uuid(), publicationId = uuid();
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,
+    repo_id,tag,tag_oid,source_commit,request_id,request_hash,publisher_policy_sha256,publisher_identity,
+    acceptance_sha256,phase,revision,fencing_token,code_seq,core_digest,target_digest,asset_set_sha256,
+    github_release_id,lease_expires_at,created_at,updated_at)
+    VALUES(?, 'hermes-mcs','td','synthetic','st', 1,'v1.0.0', ?, ?, ?, ?, ?, 'publisher', ?, 'registered',1,1,1, ?,?,?, NULL,?,?,?)`)
+    .run(publicationId, 'b'.repeat(40), 'b'.repeat(40), uuid(), H, H, H, 'c'.repeat(64), 'c'.repeat(64), 'c'.repeat(64), NOW, NOW, NOW);
+  x.db.sqlite.prepare(`INSERT INTO mcs_rollouts(rollout_id,product,trust_domain,environment,stream_id,
+    publication_id,target_release_id,rollout_policy_id,rollout_policy_revision,rollout_policy_sha256,
+    cohort_id,cohort_sha256,cohort_sealed,cohort_size,current_stage,status,revision,
+    authorization_epoch,allocation_epoch,health_revision,freeze_at,pause_reason,
+    requires_manual_advance,created_at,updated_at)
+    VALUES(?, 'hermes-mcs','td','synthetic','st', ?, ?, 'policy-console',1,?, ?, ?,1,4,'pilot','active',1,1,1,1,?,NULL,1,?,?)`)
+    .run(rolloutId, publicationId, H, H, uuid(), H, NOW, NOW, NOW);
+  const headers = { 'cf-access-jwt-assertion': x.jwt.jwt, origin: 'https://console.invalid' };
+  const html = await (await x.worker.fetch(new Request('https://console.invalid/rollouts/' + rolloutId, { headers }), x.env)).text();
+  const attrs = tag => Object.fromEntries([...tag.matchAll(/data-([a-z-]+)="([^"]*)"/g)].map(m => [m[1].replace(/-(.)/g, (_, c) => c.toUpperCase()), m[2]]));
+  const formTag = /<form[^>]*data-rollout="pause"[^>]*>/.exec(html)?.[0];
+  assert.ok(formTag, 'pause form is rendered');
+  // 送信はsubmit handlerの外で進むので、応答を受けた後の結果表示を待つ。
+  const button = { disabled: false }, listeners = {}, sent = [];
+  let shown = '', settle; const settled = new Promise(resolve => { settle = resolve; });
+  const output = { get textContent() { return shown; }, set textContent(value) { shown = value; if (sent.length) settle(); }, scrollIntoView() {} };
+  const form = { dataset: attrs(formTag), querySelector: () => button, querySelectorAll: () => [] };
+  const document = {
+    addEventListener: (type, fn) => (listeners[type] ??= []).push(fn),
+    getElementById: id => id === 'result' ? output : null,
+    querySelector: selector => selector === 'meta[name="csrf"]' ? { content: /<meta name="csrf" content="([^"]*)"/.exec(html)[1] } : null,
+    querySelectorAll: () => [],
+  };
+  const fetch = async (route, init) => {
+    const response = await x.worker.fetch(new Request(new URL(route, 'https://console.invalid/'), { ...init, headers: { ...init.headers, ...headers } }), x.env);
+    sent.push({ route, status: response.status, code: (await response.clone().json()).code });
+    return response;
+  };
+  const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(html)[1];
+  vm.runInNewContext(script, { document, fetch, crypto, FormData, URL, Blob, WeakMap, Date, JSON, Number, Object, Array, Uint8Array, Error,
+    setTimeout: () => 0, location: { reload() {} }, window: {}, console });
+  for (const fn of listeners.submit) await fn({ target: form, preventDefault() {} });
+  await settled;
+  assert.equal(sent.length, 1, output.textContent);
+  assert.equal(sent[0].route, '/admin/v3/mcs/rollouts/pause');
+  assert.notEqual(sent[0].code, 'CSRF_DENIED', 'the form must send the page CSRF token');
+  // このfixtureは承認済みpolicyを持たないので、CSRFと権限の検査を通った後にrollout handlerが409で断る。
+  assert.deepEqual({ status: sent[0].status, code: sent[0].code }, { status: 409, code: 'POLICY_MISMATCH' });
 });
