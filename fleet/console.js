@@ -102,14 +102,16 @@ function telemetryContent(device,v,now,back){
   content+=`<h2>受信履歴（最新20件）</h2>${v.reports.length?`<div class="scroll"><table><tr><th>レポートID</th><th>sequence</th><th>観測</th><th>受信</th><th>項目</th></tr>${v.reports.map(r=>`<tr><td><code>${esc(r.report_id.slice(0,8))}</code></td><td>${esc(r.sequence)}</td><td>${esc(jst(r.observed_at))}</td><td>${esc(jst(r.received_at))}</td><td>${esc(Object.keys(r.sections).join(', ')||'なし')}</td></tr>`).join('')}</table></div>`:'<p>履歴はありません。</p>'}`;
   return content;
 }
-async function telemetryFleetPanel(env,s,repo,devices,now,prefix='') {
+async function telemetryFleetPanel(env,s,repo,devices,now,prefix='',readGuard=null) {
   if(!telemetryEnabled(env))return '';
-  const rows=devices.length?await repo.rows(s.tenant,`SELECT t.device_id,t.received_at,t.sections FROM device_telemetry_reports t
+  const rows=devices.length?await repo.rows(s.tenant,`SELECT t.device_id,t.received_at,t.report_id,t.sections FROM device_telemetry_reports t
+    JOIN devices d ON d.tenant_id=t.tenant_id AND d.device_id=t.device_id
     JOIN (SELECT device_id,MAX(received_at) AS latest FROM device_telemetry_reports WHERE tenant_id=? GROUP BY device_id) x
-      ON x.device_id=t.device_id AND x.latest=t.received_at WHERE t.tenant_id=?`,[s.tenant]):[];
+      ON x.device_id=t.device_id AND x.latest=t.received_at WHERE t.tenant_id=?${readGuard?` AND (${readGuard.sql})`:''}`,[s.tenant,...(readGuard?.args??[])]):[];
   const byDevice=new Map();
   for(const row of rows) {
-    if(byDevice.has(row.device_id))continue;
+    const current=byDevice.get(row.device_id);
+    if(current&&(current.received_at>row.received_at||current.received_at===row.received_at&&current.report_id>row.report_id))continue;
     try{byDevice.set(row.device_id,{...row,sections:JSON.parse(row.sections)});}catch{}
   }
   const visible=devices.map(d=>deviceView(d,now)).filter(v=>byDevice.has(v.device_id));
@@ -537,7 +539,7 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
     const noticePanel=env.NOTIFICATIONS_ENABLED==='true'?panel('通知の配信状況',statusBar({key:'notices',title:'通知の状態',unit:'件',segments:[['pending','送信待ち','warning'],['dispatching','結果確認中','warning'],['accepted','送信先受付','good'],['failed','未達','critical'],['unknown','結果不明','critical'],['canceled','取消済み','neutral']].map(([k,l,t])=>({label:l,tone:t,value:noticeCount(k)})),empty:'通知履歴はありません。'}),{id:'notices',description:'送信先の受付と人による確認は別です。端末詳細画面で状態を照合してください。'}):'';
     const supportPanels=support?`<div class="grid-2">${panel('支援案件',statusBar({key:'cases',title:'サポート案件',unit:'件',segments:[['open','開いている','info'],['closed','終了','good'],['expired','期限切れ','neutral'],['canceled','取消','neutral']].map(([k,l,t])=>({label:l,tone:t,value:cases[k]??0})),empty:'案件はありません。'})+`<p><a href="${prefix}/support">サポート案件を開く</a></p>`,{id:'cases'})}${panel('支援操作',statusBar({key:'ops',title:'支援操作（診断）',unit:'件',segments:OP_GROUPS.map(([g,t,states])=>({label:g,tone:t,value:sumStates(ops,states)})),empty:'操作はありません。'}),{id:'ops',description:'中央の記録上の状態です。完了は端末での適用の実証ではありません。'})}</div>`:'';
     const auditPanels=auditAgg?`<div class="grid-2">${panel('監査の推移',activityChart({key:'audit',title:'監査イベント数（直近14日）',points}),{id:'activity',description:'サーバー時刻のUTC日で集計します。'})}${integrity?panel('監査の整合',facts([['chain head（sha256）',{html:`<code>${escapeHTML(integrity.chain?.head_hash??'未連鎖')}</code>`}],['chain seq',integrity.chain?.seq??'—'],['未連鎖の行',integrity.pending_unlinked],['最新の署名digest',integrity.latest_digest?{html:`<code>${escapeHTML(integrity.latest_digest.head_hash)}</code>`}:'未発行'],['digest発行時刻',integrity.latest_digest?jst(integrity.latest_digest.created_at):'—']]),{id:'integrity',description:'保持削除後も系列の存在を独立検証できるよう、hash chainと署名digestを記録します。'}):''}</div>`:'';
-    const telemetryPanel=await telemetryFleetPanel(env,s,readRepo,devices,now,prefix);
+    const telemetryPanel=await telemetryFleetPanel(env,s,repo,devices,now,prefix,deviceRead);
     let content=`<p class="meta">表示時刻はすべて日本時間（JST）です。最終更新: ${escapeHTML(jst(now))}。現在の担当grantが許可する対象だけを表示します。環境: ${escapeHTML(s.environment)}。通信・観測・プロセスは別々の証拠で、running は安全性の保証ではありません。</p>
 ${kpiRow(kpis)}
 <div class="grid-2">${panel('要確認',attentionList(todo),{id:'attention',description:'人の確認が必要な項目と、次に開く画面です。'})}${panel('通信の鮮度',statusBar({key:'freshness',title:'有効な端末の通信状態',segments:[['online','オンライン（15分以内）','good'],['stale','遅延（15分〜24時間）','warning'],['offline','オフライン（24時間超）','critical'],['never_seen','未接続','neutral']].map(([k,l,t])=>({label:l,tone:t,value:fresh(k)})),empty:'有効な端末はありません。'}),{id:'freshness'})}</div>

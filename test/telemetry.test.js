@@ -135,6 +135,18 @@ test('console renders latest sections escaped and keeps an honest empty state',a
   assert.ok((await empty.text()).includes('未受信'),'other device must not see this telemetry');
 });
 
+test('overview chooses the same latest report as device detail when receive times tie',async t=>{
+  const x=await setup(t);
+  const lowCommit='1'.repeat(40),highCommit='2'.repeat(40);
+  const low=report({report_id:'11111111-1111-4111-8111-111111111111',sequence:1,sections:{release:{...release,installed_commit:lowCommit}}});
+  const high=report({report_id:'ffffffff-ffff-4fff-8fff-ffffffffffff',sequence:2,sections:{release:{...release,installed_commit:highCommit}}});
+  assert.equal((await x.send(low)).status,200);assert.equal((await x.send(high)).status,200);
+  const detail=await(await x.console.fetch(new Request('https://console.invalid/devices/'+x.identity.device_id+'/telemetry',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env)).text();
+  const overview=await(await x.console.fetch(new Request('https://console.invalid/',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env)).text();
+  assert.ok(detail.includes(highCommit));assert.ok(!detail.includes(lowCommit));
+  assert.ok(overview.includes(highCommit.slice(0,12)));assert.ok(!overview.includes(lowCommit.slice(0,12)),'overview must use the detail page tie-break order');
+});
+
 test('overview aggregates only the latest telemetry report per device',async t=>{
   const x=await setup(t);
   assert.equal((await x.send(report())).status,200);

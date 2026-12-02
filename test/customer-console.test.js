@@ -250,6 +250,18 @@ test('R3 Console notice primary reads cannot retain a revoked fleet read grant',
   assert.equal(revoked,true);assert.ok(!html.includes('SYNTHETIC_RACE_ALTERNATE'));assert.ok(!html.includes('結果不明（重ねて送信しません）'));
 });
 
+test('R3 Console overview telemetry stays within device-scoped grants',async t=>{
+  const x=await setup(t);x.grant();
+  const sections=commit=>JSON.stringify({release:{schema_version:'sdc.telemetry.release.v1',runtime_mode:'standalone',installed_commit:commit},errors:{schema_version:'sdc.telemetry.errors.v1',window_seconds:3600,total:1,by_source:[{source:'extract_loop_error',count:1}],truncated:0}});
+  const visibleCommit='a'.repeat(40),hiddenCommit='b'.repeat(40);
+  run(x.db,"INSERT INTO device_telemetry_reports VALUES('tenant-a',?,?,1,?,?,?,?)",x.devices['tenant-a'],crypto.randomUUID(),NOW,NOW,'0'.repeat(64),sections(visibleCommit));
+  run(x.db,"INSERT INTO device_telemetry_reports VALUES('tenant-a',?,?,1,?,?,?,?)",x.hidden,crypto.randomUUID(),NOW,NOW,'0'.repeat(64),sections(hiddenCommit));
+  const response=await x.get('/');assert.equal(response.status,200);
+  const html=await response.text();
+  assert.ok(html.includes('テレメトリ集計'));assert.ok(html.includes(visibleCommit.slice(0,12)));
+  assert.ok(!html.includes(hiddenCommit.slice(0,12)),'hidden device telemetry must not reach a device-scoped overview');
+});
+
 test('R3 Console overview aggregates attention and pending enrollments and gates export links by export.read',async t=>{
   const x=await setup(t);x.grant();x.grant({kind:'installation'});
   run(x.db,'UPDATE devices SET last_contact_at=? WHERE tenant_id=? AND device_id=?',NOW-90000001,'tenant-a',x.devices['tenant-a']);
