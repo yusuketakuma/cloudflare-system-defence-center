@@ -202,7 +202,7 @@ test('R3 Console overview audit trend counts only records inside the granted ins
   for(let i=0;i<4;i++)event('/tenants/tenant-a/installation-test/devices');
   const html=await(await x.get('/')).text();
   // 許可範囲内は端末の2件とこの閲覧自体の記録1件。別installationの9件を件数へ混ぜない。
-  assert.ok(html.includes('監査イベント数（直近14日）'));assert.ok(html.includes('最大 3件'),/最大 \d+件/.exec(html)?.[0]);
+  assert.equal(/監査イベント数（直近14日）[\s\S]*?最大 (\d+)件/.exec(html)?.[1],'3');
 });
 
 test('R3 Console quarantine stale realm unknown routes HEAD and Range cannot bypass authority',async t=>{
