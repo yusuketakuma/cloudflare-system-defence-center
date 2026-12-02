@@ -97,3 +97,14 @@ test('R1 overview flags stopped or unknown MCS despite healthy recent communicat
     assert.match(await overview(),/要確認の端末<\/dt><dd>合成Mac<\/dd>/,process);
   }
 });
+
+test('R1 console escapes stored enrollment fingerprints and sends browser hardening headers',async t=>{
+  const x=await setup(t);
+  x.db.sqlite.prepare("INSERT INTO enrollments(tenant_id,enrollment_id,installation_id,environment,alias,token_hash,issued_at,token_expires_at,state,fingerprint,consent_revision) VALUES('self',?,'self','synthetic','Synthetic Mac','synthetic-token-hash',?,?,'claimed','<b>\"x\"</b>synthetic','synthetic-consent')").run(crypto.randomUUID(),NOW,NOW+900000);
+  const r=await x.worker.fetch(x.req('/enrollments'),x.env);assert.equal(r.status,200);const html=await r.text();
+  assert.ok(html.includes('&lt;b&gt;&quot;x&quot;&lt;/b&gt;'),'fingerprint must be HTML-escaped');assert.ok(!html.includes('<b>"x"</b>'));
+  assert.equal(r.headers.get('strict-transport-security'),'max-age=31536000');
+  assert.equal(r.headers.get('cross-origin-opener-policy'),'same-origin');
+  assert.equal(r.headers.get('cross-origin-resource-policy'),'same-origin');
+  assert.ok(r.headers.get('permissions-policy').includes('camera=()'));
+});
