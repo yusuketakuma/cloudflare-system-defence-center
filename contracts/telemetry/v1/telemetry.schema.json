@@ -18,7 +18,8 @@
       "properties": {
         "hardware": {"$ref": "#/$defs/hardware"},
         "operations": {"$ref": "#/$defs/operations"},
-        "logs": {"$ref": "#/$defs/logs"}
+        "logs": {"$ref": "#/$defs/logs"},
+        "mcs": {"$ref": "#/$defs/mcs"}
       }
     }
   },
@@ -77,6 +78,18 @@
             }
           }
         }
+      }
+    },
+    "mcs": {
+      "type": "object",
+      "required": ["schema_version"],
+      "properties": {
+        "schema_version": {"const": "sdc.telemetry.mcs.v1"},
+        "health_overall": {"enum": ["ok", "degraded", "failed", "unknown"]},
+        "run_status": {"enum": ["ok", "partial", "failed", "session_expired", "unknown"]},
+        "state_reasons": {"type": "array", "maxItems": 16, "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"}},
+        "backup_state": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"},
+        "last_ok_age_seconds": {"type": "integer", "minimum": 0}
       }
     }
   }

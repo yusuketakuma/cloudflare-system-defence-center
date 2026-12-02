@@ -5,7 +5,7 @@ Mac側MCSが収集を許可した固定項目を、既存のdevice認証済み�
 
 ## 経路
 
-`POST /v2/device/telemetry` — `x-sdc-device`/`x-sdc-key-id`署名認証、`TELEMETRY_ENABLED==='true'`のときだけ受理(既定OFF)。
+`POST /v2/device/telemetry` — `x-sdc-device`/`x-sdc-key-id`署名認証。受理は既定ONで、`TELEMETRY_ENABLED==='false'`のときだけ拒否する。
 
 ## Envelope
 
@@ -30,12 +30,14 @@ Mac側MCSが収集を許可した固定項目を、既存のdevice認証済み�
 | `hardware` | `sdc.telemetry.hardware.v1` | `chip` `model` `memory_bytes` `os_name` `os_version` `disk_total_bytes` `disk_free_bytes`(全て任意・1項目以上必須) |
 | `operations` | `sdc.telemetry.operations.v1` | `uptime_seconds` `boot_id` `services[]`(name/state、最大16) |
 | `logs` | `sdc.telemetry.logs.v1` | `window_seconds`(必須,≤86400) `entries[]`(at/level/source/message、最大50) `dropped` |
+| `mcs` | `sdc.telemetry.mcs.v1` | `health_overall` `run_status` `state_reasons[]`(最大16) `backup_state` `last_ok_age_seconds`(全て任意・1項目以上必須。health.jsonの固定値だけを写す) |
 
 ## 拡張規則(送信対象が変化しても対応できる構造)
 
-- **新しい情報種別 = 新しいセクション名**。中央は未知のセクション名を拒否するため、追加時は本契約へセクションを追記し、中央の`SECTIONS`レジストリ(`fleet/telemetry.js`)へvalidatorを1つ足す。保存はJSONなのでmigration不要。
-- **既存セクション内の項目追加・削除・型変更 = そのセクションのschema_version更新**。中央は旧版を受理しない(fail-closed)ため、送信側は対応版だけを送る。
+- **新しい情報種別 = 新しいセクション名**。中央は未知のセクション名を拒否するため、追加時は本契約へセクションを追記し、中央の`SECTIONS`レジストリ(`fleet/telemetry.js`)へ独立validatorを1つ足し、Console表示と合成vectorを同じ中央更新でそろえる。保存はsection名をキーにしたJSONなのでmigration不要。
+- **既存セクション内の項目追加・削除・型変更 = そのセクションのschema_version更新**。中央は旧版を受理しない(fail-closed)ため、送信側は対応版だけを送る。新しい中央版は複数版のvalidatorをregistryへ並べられるが、保存前に未知項目は必ず落とす。
 - 送信側(MCS)は**セクションごとに独立したcollectorモジュール**を持ち、収集→無害化→envelope組立を分離する。validatorと対応関係が1対1で追える構造にする。
+- 患者情報・業務データを含む将来セクションは、このtelemetry契約の通常セクションへ混ぜない。用途・保持・閲覧権限・削除を個別に定めた別契約とし、テナント側の明示ONと中央の現在 consent を両方検証するまで送信しない。
 
 ## 個人情報・機微情報の禁止(送信側の義務)
 
