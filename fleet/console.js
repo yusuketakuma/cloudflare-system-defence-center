@@ -10,6 +10,7 @@ import { historyView, HISTORY_DAYS, ONLINE_MS } from './history.js';
 import { normalizeAliases } from './intelligence.js';
 import { adminScopeGuard, fleetHealthGuard, lookupMembership } from './tenancy.js';
 import { requestTenantStop } from './retention.js';
+import { healthGrantView, healthGrantMutation, HEALTH_GRANT_DURATIONS } from './health-grants.js';
 import { setNotificationPolicy, NOTIFICATION_CONSENT } from './notifications.js';
 import { supportAdminMutation } from './support/broker.js';
 import { autoAdminMutation, contractResponse } from './releases/auto/broker.js';
@@ -64,7 +65,7 @@ const script=`document.addEventListener('change',e=>{if(e.target.id!=='diagnosti
 // ui: {env,active} picks the highlighted nav entry and shows optional entries only when their feature flag is on.
 function page(title,content,csrf,nonce,prefix='',{env={},active='',updatedAt='',portfolio=false,self=false}={}) {
   // provisioningはlegacySelf専用(顧客scopeでは常に403)のため顧客ナビには出さない。
-  const flags={support:env.SUPPORT_ENABLED==='true',web:env.WEB_ENABLED==='true',provision:env.PROVISION_ENABLED==='true'&&!prefix,rollout:env.MCS_ROLLOUT_ENABLED==='true'&&!prefix,customer:env.CUSTOMER_ENABLED==='true',portfolio,self};
+  const flags={support:env.SUPPORT_ENABLED==='true',web:env.WEB_ENABLED==='true',provision:env.PROVISION_ENABLED==='true'&&!prefix,rollout:env.MCS_ROLLOUT_ENABLED==='true'&&!prefix,customer:env.CUSTOMER_ENABLED==='true',access:env.CUSTOMER_ENABLED==='true'&&(portfolio?self:!prefix),portfolio,self};
   return new Response(shell({title,content,csrf,nonce,prefix,active,flags,script,updatedAt}),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`}});
 }
 const form=(api,inputs,label,danger=false)=>`<form data-api="${api}">${inputs}<button type="submit"${danger?' class="danger"':''}>${label}</button></form>`;
@@ -344,6 +345,7 @@ async function supportPage(env,s,repo,identity,path,now,prefix='') {
 async function adminMutation(path,b,env,s,repo,admin,id,now) {
   if(path==='/admin/v1/notifications/policy')return setNotificationPolicy(b,env,s,repo,admin,id,now);
   if(path==='/admin/v1/inventory/policy')return setInventoryPolicy(b,s,repo,admin,id,now);
+  if(path.startsWith('/admin/v1/access/health-grants'))return healthGrantMutation(path,b,env,s,repo,admin,id,now);
   if(path==='/admin/v1/enrollments') {
     exactFields(b,['alias']);
     if(typeof b.alias!=='string'||b.alias.length<1||b.alias.length>40||/[\x00-\x1f\x7f]/.test(b.alias)) throw new HttpError(400,'INVALID_ALIAS');
@@ -480,6 +482,16 @@ function inventoryExport(value) {
 const packageTable=packages=>`${packages.length>8?filterBox({target:'packages',label:'packageを絞り込み',placeholder:'名前・版'}):''}${table({caption:`導入package（${packages.length}件）`,id:'packages',sortable:true,columns:[{label:'package'},{label:'導入版'}],rows:packages.map(p=>[p.name,p.version]),empty:'報告されたpackageはありません。'})}`;
 const sourceTable=sources=>table({caption:'情報源',columns:[{label:'情報源'},{label:'状態'},{label:'取得時刻'},{label:'版'}],rows:sources.map(r=>[r.source,r.health,{text:jst(r.fetched_at),sort:r.fetched_at},r.source_revision]),empty:'未照合です。'});
 const findingTable=rows=>`${rows.length>5?filterBox({target:'findings',label:'検出結果を絞り込み',placeholder:'CVE・対象・状態'}):''}${table({caption:`検出結果（${rows.length}件）`,id:'findings',sortable:true,columns:[{label:'出典ID'},{label:'CVE'},{label:'対象'},{label:'照合した版'},{label:'構成'},{label:'版の一致'},{label:'到達性'},{label:'情報の状態'},{label:'実悪用情報'},{label:'解決状態'}],rows,empty:'検出結果はありません。'})}`;
+// 全顧客の閲覧権限（/access）: 自分の fleet.health.read の状態、発行・失効、履歴。
+function healthGrantContent(v,now) {
+  const STATE={active:['good','有効'],scheduled:['info','開始前'],expired:['neutral','期限切れ'],revoked:['neutral','失効'],stale:['warning','無効（epoch変更）']};
+  const c=v.current,missing=[...(v.ready.realm?[]:['realmが未初期化・隔離中・epoch不一致']),...(v.ready.contract?[]:['自社契約の行なし'])];
+  const issue=form('/admin/v1/access/health-grants',`<label>期間 <select name="duration">${Object.entries(HEALTH_GRANT_DURATIONS).map(([key,[text]])=>`<option value="${key}">${text}</option>`).join('')}</select></label>`,c?'発行し直す':'発行する');
+  return `${entityHeader({title:'全顧客の稼働',pills:[c?['good','有効']:['neutral','権限なし'],...(c?[[c.expires_at-now<86400000?'warning':'info',remaining(c.expires_at,now)]]:[]),...missing.map(m=>['critical',m])],
+    meta:c?{html:`<a href="/tenants">接続先一覧 ${icon('arrow')}</a> · 期限 ${escapeHTML(jst(c.expires_at))}`}:''})}
+${panel('操作',missing.length&&!c?'<p class="empty">この状態では発行できません。</p>':`<p class="meta">契約が有効な全顧客の稼働を読めます。閲覧は各顧客の監査に残ります。</p>${actions([...(missing.length?[]:[issue]),...(c?[form('/admin/v1/access/health-grants/revoke',hidden('grant_id',c.grant_id),'失効する',true)]:[])])}`,{id:'actions',icon:'shield'})}
+${panel('履歴',table({caption:`自分のgrant（${v.history.length}件）`,columns:[{label:'開始'},{label:'期限'},{label:'状態'}],rows:v.history.map(g=>[whenCell(g.not_before,now),{text:jst(g.expires_at),sort:g.expires_at},{html:pill(...STATE[g.state])}]),empty:'発行した記録はありません。'}),{id:'history',icon:'clock'})}`;
+}
 // 接続先一覧には2つの読み方がある。どちらも同じ要約（installationSummary）と同じ画面（portfolioPage）を使う。
 // ・既定: このidentityが現在 fleet.read を持つ接続先だけを、接続先ごとに既存のguardと閲覧監査を通して読む。
 //   D1呼び出しは1接続先あたり読取1回+閲覧監査commit1回のため、1画面の件数を PORTFOLIO_PAGE で固定する。
@@ -565,7 +577,7 @@ ${kpiRow([{label:'要対応の接続先',value:tones('critical'),unit:'件',tone
 ${wideMap?map:''}<div class="grid-2">${wideMap?'':map}${panel('端末の通信',statusBar({key:'fleet',title:'有効な端末の通信状態',segments:FRESHNESS.map(([k,l,t])=>({label:l,tone:t,value:sum(k)})),empty:'有効な端末はありません。'}),{id:'freshness',icon:'signal'})}${panel('配備版',stateBars({key:'versions',title:'配備版ごとの接続先数',items:versionItems,empty:'版の報告はありません。'}),{id:'versions',icon:'tag'})}</div>
 ${panel('接続先',`${filterBox({target:'tenant-list',label:'接続先を絞り込み',placeholder:'接続先・状態・版',chips})}${table({caption:`接続先（${all.length}件${all.length>rows.length?`中 ${rows.length}件`:''}${fleet?.truncated?'・上限まで表示':''}）`,id:'tenant-list',sortable:true,keys:rows.map(r=>r.tone),columns:[{label:'接続先'},{label:'状態'},{label:'端末',num:true},{label:'通信'},{label:'配備版'},{label:'最終接続'},lastColumn],
   rows:rows.map(r=>[nameCell(r),{html:pill(r.tone,r.detail),sort:3-TONE_ORDER[r.tone]},r.truncated?`${r.active}+`:r.active,{html:miniBar(FRESHNESS.map(([k,l,t])=>({label:l,tone:t,value:r[k]}))),sort:r.active?r.online/r.active:-1},versionCell(r),r.last?whenCell(r.last,now):'未接続',lastCell(r)]),empty:'閲覧できる接続先はありません。'})}`,{id:'tenants',icon:'tenants'})}${pager}`
-    :`<p class="empty">閲覧できる接続先はありません。</p>${pager}`;
+    :`<p class="empty">閲覧できる接続先はありません。</p>${self&&env.CUSTOMER_ENABLED==='true'&&pageNo===1?`<p><a href="/access">全顧客の閲覧権限 ${icon('arrow')}</a></p>`:''}${pager}`;
   return page('接続先一覧',content,'',crypto.randomUUID(),'',{env,active:'tenants',updatedAt:jst(now),portfolio:true,self});
 }
 async function tenantPortfolio(request,env,clock,fetcher,pageNo) {
@@ -946,7 +958,8 @@ export function createConsole(clock=()=>Date.now(),fetcher=fetch,{observer=null}
       if(diagnosticDevice){if(request.headers.has('range')||!uuid(diagnosticDevice))throw new HttpError(400,'UNKNOWN_ROUTE');return await diagnosticsPage(env,s,base,identity,diagnosticDevice,now);}
       if(path==='/provisioning')return await provisioningPage(env,s,base,identity,now);
       if(path==='/support'||path.startsWith('/support/'))return await supportPage(env,s,base,identity,path,now);
-      if(['/','/devices','/enrollments','/audit','/rollouts'].includes(path)||/^\/devices\/[0-9a-f-]{36}(?:\/(?:inventory|telemetry|history))?$/.test(path)||/^\/rollouts\/[0-9a-f-]{36}$/.test(path)) await repo.commit(s.tenant,id,now,'read','1=1',[],[],{admin:identity,audit:{action:'CONSOLE_VIEWED',resource:path==='/audit'?'audit':path==='/enrollments'?'enrollments':path.startsWith('/rollouts')?'rollouts':path==='/'?'overview':'devices'}});
+      if(path==='/access'&&env.CUSTOMER_ENABLED!=='true')throw new HttpError(400,'UNKNOWN_ROUTE');
+      if(['/','/devices','/enrollments','/audit','/rollouts','/access'].includes(path)||/^\/devices\/[0-9a-f-]{36}(?:\/(?:inventory|telemetry|history))?$/.test(path)||/^\/rollouts\/[0-9a-f-]{36}$/.test(path)) await repo.commit(s.tenant,id,now,'read','1=1',[],[],{admin:identity,audit:{action:'CONSOLE_VIEWED',resource:path==='/audit'?'audit':path==='/access'?'access':path==='/enrollments'?'enrollments':path.startsWith('/rollouts')?'rollouts':path==='/'?'overview':'devices'}});
       const csrf=await csrfToken(env,identity,now,s.tenant),nonce=crypto.randomUUID();
       // 顧客scopeと同じcard表示。横長tableは12列が潰れて読めないため使わない。
       const deviceTable=rows=>rows.length?`${rows.length>3?filterBox({target:'device-cards',label:'端末を絞り込み',placeholder:'別名・状態・版'}):''}${deviceCards(deviceItems(rows,now,''),{id:'device-cards'})}`:'<p class="empty">端末はまだ登録されていません。登録画面でコードを発行してください。</p>';
@@ -1050,6 +1063,7 @@ ${panel('最近の監査（10件）',`${table({caption:'最近の監査（10件�
         const rows=await repo.rows(s.tenant,"SELECT enrollment_id,alias,state,fingerprint,device_id FROM enrollments WHERE tenant_id=? AND state IN ('issued','claimed','admin_approved') ORDER BY issued_at DESC LIMIT 20");
         return page('端末登録',`${note('登録の手順',`<ol><li>登録コードを発行し、Macの mcs connect へ入力します。</li><li>Macがclaimするとfingerprintが記録されます。</li><li>環境・別名・送信範囲・fingerprintをMacの表示と照合して承認します。拒否は紐付く端末の登録と全credentialを失効します。</li></ol>`)}<h2>登録コードの発行</h2>${form('/admin/v1/enrollments','<label>管理用の別名（患者情報を含めない） <input name="alias" maxlength="40" required autocomplete="off"></label>','登録コードを発行する')}<h2>承認待ち</h2>${rows.map(row=>`<article><h3>${escapeHTML(row.alias)} ${pill('warning',label(row.state))}</h3><p class="meta">登録ID <code>${escapeHTML(row.enrollment_id)}</code>${row.device_id?` · 端末 <code>${escapeHTML(row.device_id)}</code>`:''}</p>${row.fingerprint?`<p>Macの表示と照合するfingerprint <code>${row.fingerprint.slice(0,16)}</code></p>${actions([form('/admin/v1/enrollments/approve',hidden('enrollment_id',row.enrollment_id)+'<label>Macのfingerprintを入力 <input name="fingerprint" pattern="[0-9a-f]{16}" minlength="16" maxlength="16" required autocomplete="off"></label>','一致を確認して管理者承認する'),form('/admin/v1/enrollments/reject',hidden('enrollment_id',row.enrollment_id),'この登録を拒否する',true)])}`:'<p class="meta">Macからのclaimを待っています。</p>'}</article>`).join('')||'<p class="empty">承認待ちはありません。</p>'}`,csrf,nonce,'',{env,active:'enrollments',updatedAt:jst(now)});
       }
+      if(path==='/access')return page('全顧客の閲覧権限',healthGrantContent(await healthGrantView(env,s,repo,identity,now),now),csrf,nonce,'',{env,active:'access',updatedAt:jst(now)});
       if(path==='/rollouts')return await rolloutPage(env,s,repo,identity,null,now,csrf,nonce);
       if(/^\/rollouts\/[0-9a-f-]{36}$/.test(path))return await rolloutPage(env,s,repo,identity,path.slice(10),now,csrf,nonce);
       if(path==='/audit') {
