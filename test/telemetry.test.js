@@ -12,7 +12,11 @@ const hw={schema_version:'sdc.telemetry.hardware.v1',chip:'Apple M4',model:'Mac1
 const ops={schema_version:'sdc.telemetry.operations.v1',uptime_seconds:3600,boot_id:'boot-synthetic-1',services:[{name:'mcs',state:'running'},{name:'hermes',state:'stopped'}]};
 const logs=(extra={})=>({schema_version:'sdc.telemetry.logs.v1',window_seconds:3600,entries:[{at:NOW-60000,level:'info',source:'collector',message:'synthetic cycle complete'}],dropped:0,...extra});
 const mcs=(extra={})=>({schema_version:'sdc.telemetry.mcs.v1',health_overall:'degraded',run_status:'partial',state_reasons:['extract_backlog','notify_unknown'],backup_state:'ok',last_ok_age_seconds:120,...extra});
-const report=(extra={})=>({schema_version:'sdc.device-telemetry.v1',report_id:crypto.randomUUID(),sequence:1,observed_at:NOW,sections:{hardware:hw,operations:ops,logs:logs(),mcs:mcs()},...extra});
+const errors={schema_version:'sdc.telemetry.errors.v1',window_seconds:3600,total:2,by_source:[{source:'extract_loop_error',count:2}],truncated:0};
+const performance={schema_version:'sdc.telemetry.performance.v1',disk_free_mb:8192,ledger_bytes:1048576,ledger_wal_bytes:2048};
+const jobs={schema_version:'sdc.telemetry.jobs.v1',semantic_pending:3,semantic_oldest_age_seconds:90,notification_unsettled_attempts:2};
+const release={schema_version:'sdc.telemetry.release.v1',runtime_mode:'standalone',installed_commit:'a1b2c3',python_version:'3.13.7',macos_version:'15.3'};
+const report=(extra={})=>({schema_version:'sdc.device-telemetry.v1',report_id:crypto.randomUUID(),sequence:1,observed_at:NOW,sections:{hardware:hw,operations:ops,logs:logs(),mcs:mcs(),errors,performance,jobs,release},...extra});
 
 async function setup(t,envExtra={}) {
   const db=fleetDatabase();t.after(()=>db.close());const env={...fleetEnv(db),...envExtra};
@@ -35,13 +39,14 @@ test('telemetry endpoint is enabled by default and explicit false disables it',a
 test('accepts a bounded report and stores only allowlisted section fields',async t=>{
   const x=await setup(t),b=report();
   const r=await x.send(b);assert.equal(r.status,200,JSON.stringify(await r.clone().json()));
-  const j=await r.json();assert.equal(j.code,'accepted');assert.deepEqual(j.sections.sort(),['hardware','logs','mcs','operations']);
+  const j=await r.json();assert.equal(j.code,'accepted');assert.deepEqual(j.sections.sort(),['errors','hardware','jobs','logs','mcs','operations','performance','release']);
   const row=x.db.sqlite.prepare('SELECT * FROM device_telemetry_reports').get();
   assert.equal(row.report_id,b.report_id);assert.equal(row.sequence,1);assert.equal(row.observed_at,NOW);
   const stored=JSON.parse(row.sections);
   assert.equal(stored.hardware.chip,'Apple M4');assert.equal(stored.operations.services.length,2);
   assert.equal(stored.logs.entries.length,1);
   assert.equal(stored.mcs.health_overall,'degraded');assert.deepEqual(stored.mcs.state_reasons,['extract_backlog','notify_unknown']);
+  assert.equal(stored.errors.total,2);assert.equal(stored.performance.disk_free_mb,8192);assert.equal(stored.jobs.semantic_pending,3);assert.equal(stored.release.installed_commit,'a1b2c3');
 });
 
 test('identical replay is a duplicate and a changed body under the same id conflicts',async t=>{
@@ -68,6 +73,11 @@ test('rejects unknown fields, unknown sections, PII messages and out-of-range va
     {...b,sections:{mcs:mcs({health_overall:'healthy'})}},
     {...b,sections:{mcs:mcs({state_reasons:['patient name']})}},
     {...b,sections:{mcs:{schema_version:'sdc.telemetry.mcs.v1'}}},
+    {...b,sections:{errors:{...errors,total:1}}},
+    {...b,sections:{errors:{...errors,by_source:[{source:'bad source',count:1}]}}},
+    {...b,sections:{performance:{schema_version:'sdc.telemetry.performance.v1'}}},
+    {...b,sections:{jobs:{...jobs,semantic_pending:-1}}},
+    {...b,sections:{release:{...release,runtime_mode:'linux'}}},
     {...b,sections:{logs:logs({entries:[{at:NOW,level:'info',source:'/etc/passwd'}]})}},
     {...b,observed_at:NOW+600000},
     {...b,sequence:0},
@@ -123,4 +133,27 @@ test('console renders latest sections escaped and keeps an honest empty state',a
   x.db.sqlite.prepare("INSERT INTO device_credentials(tenant_id,device_id,key_id,generation,status,ciphertext,kek_id,fingerprint,created_at) VALUES('self',?,?,1,'active',?,'synthetic-1',?,?)").run(other.device_id,other.key_id,await encryptKey(x.env,scope(x.env),other.device_id,other.key_id,KEY),await digest(KEY),NOW);
   const empty=await get(other.device_id);assert.equal(empty.status,200);
   assert.ok((await empty.text()).includes('未受信'),'other device must not see this telemetry');
+});
+
+test('overview chooses the same latest report as device detail when receive times tie',async t=>{
+  const x=await setup(t);
+  const lowCommit='1'.repeat(40),highCommit='2'.repeat(40);
+  const low=report({report_id:'11111111-1111-4111-8111-111111111111',sequence:1,sections:{release:{...release,installed_commit:lowCommit}}});
+  const high=report({report_id:'ffffffff-ffff-4fff-8fff-ffffffffffff',sequence:2,sections:{release:{...release,installed_commit:highCommit}}});
+  assert.equal((await x.send(low)).status,200);assert.equal((await x.send(high)).status,200);
+  const detail=await(await x.console.fetch(new Request('https://console.invalid/devices/'+x.identity.device_id+'/telemetry',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env)).text();
+  const overview=await(await x.console.fetch(new Request('https://console.invalid/',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env)).text();
+  assert.ok(detail.includes(highCommit));assert.ok(!detail.includes(lowCommit));
+  assert.ok(overview.includes(highCommit.slice(0,12)));assert.ok(!overview.includes(lowCommit.slice(0,12)),'overview must use the detail page tie-break order');
+});
+
+test('overview aggregates only the latest telemetry report per device',async t=>{
+  const x=await setup(t);
+  assert.equal((await x.send(report())).status,200);
+  const page=await x.console.fetch(new Request('https://console.invalid/',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.ok(html.includes('テレメトリ集計'));
+  assert.ok(html.includes('Synthetic'));
+  assert.ok(html.includes('a1b2c3'));
 });
