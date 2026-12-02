@@ -510,6 +510,10 @@ export async function stageEvaluation(repo, rollout, policy, now) {
   return { blockers: [...blockers], verified: verifiedCount, stage_rule: stageRule ?? null, no_new_targets: noNewTargets };
 }
 
+// 新規対象0件で、不足が現stageの新規成功件数だけのとき、人が明示skipできる(08章)。
+export const stageSkippable = evaluation =>
+  evaluation.no_new_targets && evaluation.blockers.length === 1 && evaluation.blockers[0] === 'NO_NEW_SUCCESS';
+
 // stage突入時のassignment/wave発行。planStageTargetsの凍結行だけから決定的に作る。
 // assignment_idは(rollout,tenant,installation,device,profile)から導出し再起動でも同一。
 // 凍結planのうち未割当のdeviceだけを決定的に返す(割当発行と新規対象判定で共有)。
@@ -723,8 +727,7 @@ export async function rolloutAction(body, { repo, s, admin, now, env }) {
     if (rollout.status === 'active') {
       const evaluation = await stageEvaluation(repo, rollout, policy, now);
       // 新規対象0件のstageはreason_code=NO_NEW_TARGETSの明示skipで昇格を許す(08章)。
-      const skippable = evaluation.no_new_targets && evaluation.blockers.length === 1 && evaluation.blockers[0] === 'NO_NEW_SUCCESS';
-      check(evaluation.blockers.length === 0 || (skippable && request.reason_code === 'NO_NEW_TARGETS'), 409, 'STAGE_NOT_READY');
+      check(evaluation.blockers.length === 0 || (stageSkippable(evaluation) && request.reason_code === 'NO_NEW_TARGETS'), 409, 'STAGE_NOT_READY');
       nextStatus = 'awaiting_approval'; epochDelta = 0;
       const evidenceId = await derivedUuid('rollout-evidence', { rollout_id: rollout.rollout_id, stage: rollout.current_stage, revision: rollout.revision });
       extraWrites.push([`INSERT INTO mcs_rollout_health_evidence(rollout_id,stage,evidence_id,aggregate_sha256,coverage,observed_from,observed_until,counts,health_revision,created_at)
