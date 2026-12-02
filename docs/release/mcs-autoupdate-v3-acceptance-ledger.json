@@ -2714,7 +2714,7 @@
     "d1e360944faa5ce483906e2f88607d1fa6e116e2"
    ],
    "evidence": "csdc: node --test test/release-auto-rollout.test.js test/release-auto-console.test.js",
-   "notes": "pilot_minimum_exceptionはwire契約項目でなく運用表示要件(03_CONTRACTS/FIELD_CATALOG/schemaに無し)のためConsole層で実装。rollout.js pilotMinimumExceptionがp>ceil(N/10)かつ次stage=pct10を判定し、rollout詳細ページへ警告panel(pilot/tenant/floor実数値・「10%厳守ではありません」明記)とadvance form内の必須checkbox確認を表示。境界(N=30,p=4例外・N=10,p=1境界非例外・他stage非該当)を単体試験、HTTP描画をページ試験で確認。承認はConsole UI層の明示操作でありAPI直叩きは契約上区別不能(凍結契約に確認項目なし) — この限界を記録。修正過程で/rollouts/{id}のslice off-by-oneによる詳細ページ常時400を検出・修正"
+   "notes": "pilot_minimum_exceptionはwire契約項目でなく運用表示要件(03_CONTRACTS/FIELD_CATALOG/schemaに無し)のためConsole層で実装。rollout.js pilotMinimumExceptionがp>ceil(N/10)かつ次stage=pct10を判定し、rollout詳細ページへ警告panel(pilot/tenant/floor実数値)とadvance form内の必須checkbox確認を表示(2026-12-02: 所有者の指示でpanelの文言「10%厳守ではありません」を削除。実数値と必須確認は残り、「10%厳守と誤表示しない」は引き続き満たす)。境界(N=30,p=4例外・N=10,p=1境界非例外・他stage非該当)を単体試験、HTTP描画をページ試験で確認。承認はConsole UI層の明示操作でありAPI直叩きは契約上区別不能(凍結契約に確認項目なし) — この限界を記録。修正過程で/rollouts/{id}のslice off-by-oneによる詳細ページ常時400を検出・修正"
   },
   {
    "id": "AT120",

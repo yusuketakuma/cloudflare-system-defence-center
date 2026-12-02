@@ -236,7 +236,7 @@ dialog.palette::backdrop{background:var(--overlay)}
 @media print{.side,.topbar,.toc,.filter,details.hint>summary{display:none}.app{display:block}}`;
 
 // [href, label, key, feature flag, icon]. The portfolio entry is absolute: it sits above any one installation.
-const PORTFOLIO=['全体',[['/tenants','接続先一覧','tenants','customer','tenants']]];
+const PORTFOLIO=['全体',[['/tenants','接続先一覧','tenants','customer','tenants'],['/access','全顧客の閲覧権限','access','access','shield']]];
 const NAV=[
   ['状態監視',[['/','概要','overview',null,'overview'],['/devices','端末一覧','devices',null,'devices']]],
   ['登録と配布',[['/enrollments','端末登録','enrollments',null,'enroll'],['/provisioning','初回設定の配布','provisioning','provision','provision'],['/rollouts','段階配信','rollouts','rollout','rollout']]],
