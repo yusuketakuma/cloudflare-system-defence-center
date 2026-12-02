@@ -39,3 +39,14 @@ CREATE TABLE device_telemetry_metrics (
 );
 CREATE INDEX device_telemetry_metrics_fleet ON device_telemetry_metrics(tenant_id,bucket_start);
 CREATE INDEX device_telemetry_metrics_device_time ON device_telemetry_metrics(tenant_id,device_id,observed_at DESC);
+
+-- telemetry送信を開始した事实だけは保持し、metrics保持期限後も欠損通知と最新report特定を正しく行う。
+CREATE TABLE device_telemetry_activity (
+ tenant_id TEXT NOT NULL,
+ device_id TEXT NOT NULL,
+ first_received_at INTEGER NOT NULL,
+ last_received_at INTEGER NOT NULL,
+ last_report_id TEXT NOT NULL,
+ PRIMARY KEY(tenant_id,device_id),
+ FOREIGN KEY(tenant_id,device_id) REFERENCES devices(tenant_id,device_id)
+);

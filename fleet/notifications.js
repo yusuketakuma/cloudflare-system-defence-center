@@ -298,12 +298,12 @@ export async function notifyLifecycleEvents(env,s,repo,now,{offlineMs=86400000,b
     if(await queueSystemNotice(repo,env,s,g,{code:'DEVICE_OFFLINE',deviceId:d.device_id,dedupe:`${d.device_id}:${day}`,detail:'device offline >24h'}))queued++;
   // telemetryの固定カウンタだけを見る基盤通知。患者情報・自由文・job payloadは読まない。
   // 送信を一度も開始していない端末は、明示opt-inの有無を中央が区別できないため欠損通知の対象外。
-  const telemetry=await rows(repo,`SELECT m.device_id,m.received_at,m.errors_total,m.disk_free_mb,m.semantic_pending,m.semantic_oldest_age_seconds,
+  const telemetry=await rows(repo,`SELECT a.device_id,a.last_received_at AS received_at,m.errors_total,m.disk_free_mb,m.semantic_pending,m.semantic_oldest_age_seconds,
       m.extract_qc_pending,m.extract_qc_oldest_age_seconds,m.notification_pending_cards,m.notification_oldest_pending_age_seconds
-    FROM device_telemetry_metrics m JOIN devices d ON d.tenant_id=m.tenant_id AND d.device_id=m.device_id
-    WHERE m.tenant_id=? AND d.installation_id=? AND d.environment=? AND d.state='active'
-      AND m.received_at=(SELECT MAX(x.received_at) FROM device_telemetry_metrics x WHERE x.tenant_id=m.tenant_id AND x.device_id=m.device_id)
-    ORDER BY m.device_id LIMIT 50`,[s.tenant,s.installation,s.environment]);
+    FROM device_telemetry_activity a JOIN devices d ON d.tenant_id=a.tenant_id AND d.device_id=a.device_id
+    LEFT JOIN device_telemetry_metrics m ON m.tenant_id=a.tenant_id AND m.device_id=a.device_id AND m.report_id=a.last_report_id
+    WHERE a.tenant_id=? AND d.installation_id=? AND d.environment=? AND d.state='active'
+    ORDER BY a.device_id LIMIT 50`,[s.tenant,s.installation,s.environment]);
   for(const m of telemetry) {
     if((m.errors_total??0)>=3&&await queueSystemNotice(repo,env,s,g,{code:'TELEMETRY_ERRORS',deviceId:m.device_id,dedupe:`${m.device_id}:${day}`,
       detail:`telemetry errors total=${m.errors_total}`}))queued++;

@@ -188,7 +188,7 @@ export async function runRetention(env,s,repo) {
     AND r.state='confirmed_absent' AND r.proof_hash IS NOT NULL AND r.mode='active')
     AND NOT EXISTS(SELECT 1 FROM support_transfers WHERE tenant_id=? AND state!='deleted') AND (${configClear.sql}) AND (${applyClear.sql})`;
   await repo.commit(s.tenant,crypto.randomUUID(),repo.now(),'destroyed',destruction,[...scope.args,s.tenant,eligible.stop_id,env.REALM_EPOCH,s.tenant,...configClear.args,...applyClear.args],[
-    ...['inventory_pages','inventory_snapshots','intelligence_status','vulnerability_findings','heartbeat_transitions','device_telemetry_reports','device_telemetry_metrics','nonces','ingest_receipts'].map(table=>[`DELETE FROM ${table} WHERE tenant_id=? AND $COMMIT`,[s.tenant]]),
+    ...['inventory_pages','inventory_snapshots','intelligence_status','vulnerability_findings','heartbeat_transitions','device_telemetry_reports','device_telemetry_metrics','device_telemetry_activity','nonces','ingest_receipts'].map(table=>[`DELETE FROM ${table} WHERE tenant_id=? AND $COMMIT`,[s.tenant]]),
     ...historyRetentionWrites(s.tenant),
     ['UPDATE support_diagnostic_results SET result=NULL WHERE tenant_id=? AND $COMMIT',[s.tenant]],
     ['UPDATE support_restart_results SET result=NULL WHERE tenant_id=? AND $COMMIT',[s.tenant]],
