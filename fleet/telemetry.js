@@ -67,10 +67,46 @@ const validateMcs=s=>{
   return pick(s,['schema_version','health_overall','run_status','state_reasons','backup_state','last_ok_age_seconds']);
 };
 
+const validateErrors=s=>{
+  subset(s,['schema_version','window_seconds','total','by_source','truncated'],['schema_version','window_seconds','total','by_source','truncated']);
+  check(s.schema_version==='sdc.telemetry.errors.v1'&&int(s.window_seconds)&&s.window_seconds>=1&&s.window_seconds<=86400);
+  check(int(s.total)&&int(s.truncated));
+  check(Array.isArray(s.by_source)&&s.by_source.length<=16);
+  let counted=0;
+  for(const item of s.by_source){exactFields(item,['source','count']);check(token(item.source)&&int(item.count));counted+=item.count;}
+  check(counted<=s.total);
+  return pick(s,['schema_version','window_seconds','total','by_source','truncated']);
+};
+const PERFORMANCE=['disk_free_mb','ledger_bytes','ledger_free_bytes','ledger_wal_bytes','snapshot_age_s','manual_backup_bytes'];
+const validatePerformance=s=>{
+  subset(s,['schema_version',...PERFORMANCE],['schema_version']);
+  check(s.schema_version==='sdc.telemetry.performance.v1');
+  for(const k of PERFORMANCE)check(s[k]===undefined||int(s[k]));
+  check(PERFORMANCE.some(k=>s[k]!==undefined));
+  return pick(s,['schema_version',...PERFORMANCE]);
+};
+const JOBS=['semantic_pending','semantic_oldest_age_seconds','extract_qc_pending','extract_qc_oldest_age_seconds','notification_pending_cards','notification_oldest_pending_age_seconds','notification_queued_renders','notification_unknown_renders','notification_unsettled_attempts'];
+const validateJobs=s=>{
+  subset(s,['schema_version',...JOBS],['schema_version']);
+  check(s.schema_version==='sdc.telemetry.jobs.v1');
+  for(const k of JOBS)check(s[k]===undefined||int(s[k]));
+  check(JOBS.some(k=>s[k]!==undefined));
+  return pick(s,['schema_version',...JOBS]);
+};
+const RELEASE=['installed_commit','loaded_commit','python_version','macos_version'];
+const validateRelease=s=>{
+  subset(s,['schema_version',...RELEASE,'runtime_mode'],['schema_version']);
+  check(s.schema_version==='sdc.telemetry.release.v1');
+  for(const k of RELEASE)check(s[k]===undefined||token(s[k]));
+  check(s.runtime_mode===undefined||['hermes','standalone'].includes(s.runtime_mode));
+  check([...RELEASE,'runtime_mode'].some(k=>s[k]!==undefined));
+  return pick(s,['schema_version',...RELEASE,'runtime_mode']);
+};
+
 // 新しい情報種別は、このregistryに独立validatorを1つ追加する。未知セクションを
 // 黙って保存せず、中央更新で契約・validator・表示を同時にそろえる。
 export const telemetryEnabled=env=>env.TELEMETRY_ENABLED!=='false';
-const SECTIONS={hardware:validateHardware,operations:validateOperations,logs:validateLogs,mcs:validateMcs};
+const SECTIONS={hardware:validateHardware,operations:validateOperations,logs:validateLogs,mcs:validateMcs,errors:validateErrors,performance:validatePerformance,jobs:validateJobs,release:validateRelease};
 
 export function validateTelemetryReport(b,now){
   exactFields(b,['schema_version','report_id','sequence','observed_at','sections']);

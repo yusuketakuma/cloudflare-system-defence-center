@@ -93,10 +93,35 @@ function telemetryContent(device,v,now,back){
   if(s.hardware){const h=s.hardware;content+=`<h3>ハードウェア</h3><dl>${[['chip','CPU'],['model','機種'],['memory_bytes','メモリ（bytes）'],['os_name','OS'],['os_version','OSバージョン'],['disk_total_bytes','ディスク総量（bytes）'],['disk_free_bytes','ディスク空き（bytes）']].filter(([k])=>h[k]!==undefined).map(([k,l])=>`<dt>${l}</dt><dd>${esc(h[k])}</dd>`).join('')}</dl>`;}
   if(s.operations){const o=s.operations;content+=`<h3>稼働状態</h3><dl>${o.uptime_seconds!==undefined?`<dt>稼働秒数</dt><dd>${esc(o.uptime_seconds)}</dd>`:''}${o.boot_id?`<dt>起動ID</dt><dd><code>${esc(o.boot_id)}</code></dd>`:''}</dl>${o.services?.length?`<div class="scroll"><table><tr><th>サービス</th><th>状態</th></tr>${o.services.map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(v.state)}</td></tr>`).join('')}</table></div>`:''}`;}
   if(s.mcs){const m=s.mcs;content+=`<h3>MCS健全性</h3><dl>${[['health_overall','健全性'],['run_status','実行状態'],['backup_state','バックアップ状態'],['last_ok_age_seconds','最後の正常観測からの経過秒数']].filter(([k])=>m[k]!==undefined).map(([k,l])=>`<dt>${l}</dt><dd>${esc(m[k])}</dd>`).join('')}</dl>${m.state_reasons?.length?`<p>状態理由: ${m.state_reasons.map(v=>`<code>${esc(v)}</code>`).join(' ')}</p>`:''}`;}
+  if(s.errors){const e=s.errors;content+=`<h3>エラー集計（直近${esc(e.window_seconds)}秒）</h3><p>合計 ${esc(e.total)} 件${e.truncated?` / source集計省略 ${esc(e.truncated)} 件`:''}</p>${e.by_source.length?`<div class="scroll"><table><tr><th>event</th><th>回数</th></tr>${e.by_source.map(v=>`<tr><td><code>${esc(v.source)}</code></td><td>${esc(v.count)}</td></tr>`).join('')}</table></div>`:'<p>error/criticalイベントはありません。</p>'}`;}
+  const metricSection=(key,title,labels)=>{const m=s[key];if(!m)return '';return `<h3>${title}</h3><dl>${labels.filter(([k])=>m[k]!==undefined).map(([k,l])=>`<dt>${l}</dt><dd>${esc(m[k])}</dd>`).join('')}</dl>`;};
+  content+=metricSection('performance','容量・性能カウンタ',[['disk_free_mb','ディスク空き（MB）'],['ledger_bytes','ledgerサイズ（bytes）'],['ledger_free_bytes','ledger空きページ（bytes）'],['ledger_wal_bytes','ledger WAL（bytes）'],['snapshot_age_s','snapshot経過秒数'],['manual_backup_bytes','手動backup（bytes）']]);
+  content+=metricSection('jobs','ジョブ滞留',[['semantic_pending','semantic待機'],['semantic_oldest_age_seconds','semantic最長待機秒数'],['extract_qc_pending','extract QC待機'],['extract_qc_oldest_age_seconds','extract QC最長待機秒数'],['notification_pending_cards','通知カード待機'],['notification_oldest_pending_age_seconds','通知カード最長待機秒数'],['notification_queued_renders','通知render待機'],['notification_unknown_renders','通知render不明'],['notification_unsettled_attempts','通知未確定attempt']]);
+  content+=metricSection('release','版・実行環境',[['runtime_mode','実行モード'],['installed_commit','配備版（commit）'],['loaded_commit','実行中の版（commit）'],['python_version','Python'],['macos_version','macOS']]);
   if(s.logs){const l=s.logs;content+=`<h3>ログ（直近${esc(l.window_seconds)}秒の窓 / 欠落${esc(l.dropped??0)}件）</h3>${l.entries.length?`<div class="scroll"><table><tr><th>時刻</th><th>重大度</th><th>送信元</th><th>内容</th></tr>${l.entries.map(e=>`<tr><td>${esc(jst(e.at))}</td><td>${esc(e.level)}</td><td>${esc(e.source)}</td><td>${esc(e.message??'—')}</td></tr>`).join('')}</table></div>`:'<p>この窓のログ項目はありません。</p>'}`;}
   content+=`<h2>受信履歴（最新20件）</h2>${v.reports.length?`<div class="scroll"><table><tr><th>レポートID</th><th>sequence</th><th>観測</th><th>受信</th><th>項目</th></tr>${v.reports.map(r=>`<tr><td><code>${esc(r.report_id.slice(0,8))}</code></td><td>${esc(r.sequence)}</td><td>${esc(jst(r.observed_at))}</td><td>${esc(jst(r.received_at))}</td><td>${esc(Object.keys(r.sections).join(', ')||'なし')}</td></tr>`).join('')}</table></div>`:'<p>履歴はありません。</p>'}`;
   return content;
 }
+async function telemetryFleetPanel(env,s,repo,devices,now,prefix='') {
+  if(!telemetryEnabled(env))return '';
+  const rows=devices.length?await repo.rows(s.tenant,`SELECT t.device_id,t.received_at,t.sections FROM device_telemetry_reports t
+    JOIN (SELECT device_id,MAX(received_at) AS latest FROM device_telemetry_reports WHERE tenant_id=? GROUP BY device_id) x
+      ON x.device_id=t.device_id AND x.latest=t.received_at WHERE t.tenant_id=?`,[s.tenant]):[];
+  const byDevice=new Map();
+  for(const row of rows) {
+    if(byDevice.has(row.device_id))continue;
+    try{byDevice.set(row.device_id,{...row,sections:JSON.parse(row.sections)});}catch{}
+  }
+  const visible=devices.map(d=>deviceView(d,now)).filter(v=>byDevice.has(v.device_id));
+  const esc=escapeHTML;
+  const body=table({caption:'端末別telemetry最新集計',columns:[{label:'端末'},{label:'受信'},{label:'error数'},{label:'semantic待機'},{label:'通知未確定'},{label:'空きMB'},{label:'配備版'}],
+    rows:visible.map(v=>{
+      const t=byDevice.get(v.device_id),sections=t.sections||{};
+      return [{html:`<a href="${esc(prefix)}/devices/${esc(v.device_id)}/telemetry">${esc(v.alias)}</a>`},jst(t.received_at),sections.errors?.total??'—',sections.jobs?.semantic_pending??'—',sections.jobs?.notification_unsettled_attempts??'—',sections.performance?.disk_free_mb??'—',short(sections.release?.installed_commit??'—')];
+    }),empty:'telemetryはまだ受信していません。'});
+  return panel('テレメトリ集計',body,{id:'telemetry-summary',description:'各端末の最新reportだけを集計します。error数・queue滞留・容量・配備版は開発優先度の確認用で、患者情報や生ログ本文は含みません。'});
+}
+
 async function caseDiagnosticContent(env,s,repo,identity,c,consent,admin,prefix) {
   const view=await readCaseArtifacts({case_id:c.case_id,device_id:c.device_id},env,s,repo,identity);
   let content='<h2>案件別の固定診断資料</h2><p>16KiB以下の固定イベントJSONだけを扱います。送信前に資料ID・SHA-256・bytes・対象をMacと照合して個別承認します。受領は適用や解決の完了ではありません。</p>';
@@ -512,10 +537,12 @@ async function customerConsole(request,env,clock,fetcher,path,id) {
     const noticePanel=env.NOTIFICATIONS_ENABLED==='true'?panel('通知の配信状況',statusBar({key:'notices',title:'通知の状態',unit:'件',segments:[['pending','送信待ち','warning'],['dispatching','結果確認中','warning'],['accepted','送信先受付','good'],['failed','未達','critical'],['unknown','結果不明','critical'],['canceled','取消済み','neutral']].map(([k,l,t])=>({label:l,tone:t,value:noticeCount(k)})),empty:'通知履歴はありません。'}),{id:'notices',description:'送信先の受付と人による確認は別です。端末詳細画面で状態を照合してください。'}):'';
     const supportPanels=support?`<div class="grid-2">${panel('支援案件',statusBar({key:'cases',title:'サポート案件',unit:'件',segments:[['open','開いている','info'],['closed','終了','good'],['expired','期限切れ','neutral'],['canceled','取消','neutral']].map(([k,l,t])=>({label:l,tone:t,value:cases[k]??0})),empty:'案件はありません。'})+`<p><a href="${prefix}/support">サポート案件を開く</a></p>`,{id:'cases'})}${panel('支援操作',statusBar({key:'ops',title:'支援操作（診断）',unit:'件',segments:OP_GROUPS.map(([g,t,states])=>({label:g,tone:t,value:sumStates(ops,states)})),empty:'操作はありません。'}),{id:'ops',description:'中央の記録上の状態です。完了は端末での適用の実証ではありません。'})}</div>`:'';
     const auditPanels=auditAgg?`<div class="grid-2">${panel('監査の推移',activityChart({key:'audit',title:'監査イベント数（直近14日）',points}),{id:'activity',description:'サーバー時刻のUTC日で集計します。'})}${integrity?panel('監査の整合',facts([['chain head（sha256）',{html:`<code>${escapeHTML(integrity.chain?.head_hash??'未連鎖')}</code>`}],['chain seq',integrity.chain?.seq??'—'],['未連鎖の行',integrity.pending_unlinked],['最新の署名digest',integrity.latest_digest?{html:`<code>${escapeHTML(integrity.latest_digest.head_hash)}</code>`}:'未発行'],['digest発行時刻',integrity.latest_digest?jst(integrity.latest_digest.created_at):'—']]),{id:'integrity',description:'保持削除後も系列の存在を独立検証できるよう、hash chainと署名digestを記録します。'}):''}</div>`:'';
+    const telemetryPanel=await telemetryFleetPanel(env,s,readRepo,devices,now,prefix);
     let content=`<p class="meta">表示時刻はすべて日本時間（JST）です。最終更新: ${escapeHTML(jst(now))}。現在の担当grantが許可する対象だけを表示します。環境: ${escapeHTML(s.environment)}。通信・観測・プロセスは別々の証拠で、running は安全性の保証ではありません。</p>
 ${kpiRow(kpis)}
 <div class="grid-2">${panel('要確認',attentionList(todo),{id:'attention',description:'人の確認が必要な項目と、次に開く画面です。'})}${panel('通信の鮮度',statusBar({key:'freshness',title:'有効な端末の通信状態',segments:[['online','オンライン（15分以内）','good'],['stale','遅延（15分〜24時間）','warning'],['offline','オフライン（24時間超）','critical'],['never_seen','未接続','neutral']].map(([k,l,t])=>({label:l,tone:t,value:fresh(k)})),empty:'有効な端末はありません。'}),{id:'freshness'})}</div>
 ${panel('端末',deviceCards(deviceItems(devices,now,prefix)),{id:'devices'})}
+${telemetryPanel}
 ${kevPanel}
 ${noticePanel}
 ${supportPanels}
@@ -752,9 +779,11 @@ export function createConsole(clock=()=>Date.now(),fetcher=fetch,{observer=null}
         const supportPanels=support?panel('支援操作の状態',`${opKinds.map(([name,c])=>statusBar({key:'ops',title:name,unit:'件',segments:OP_GROUPS.map(([g,t,states])=>({label:g,tone:t,value:sumStates(c,states)})),empty:`${name}の操作はありません。`})).join('')}`,{id:'support-ops',description:'中央の記録上の状態です。完了は端末での適用・復帰の実証ではありません。'})
           +panel('案件と資料転送',`${statusBar({key:'cases',title:'サポート案件',unit:'件',segments:[['open','開いている','info'],['closed','終了','good'],['expired','期限切れ','neutral'],['canceled','取消','neutral']].map(([k,l,t])=>({label:l,tone:t,value:cases[k]??0})),empty:'案件はありません。'})}${!transfer?'':statusBar({key:'transfers',title:'R4c-1 資料転送',unit:'件',segments:[['受信・検証中','warning',['prepared','receiving','staged','validated','reconciling']],['閲覧可能','good',['available']],['取消・期限切れで閲覧不可','neutral',['closed']],['削除済み','neutral',['deleted']]].map(([l,t,states])=>({label:l,tone:t,value:sumStates(transfers,states)})),empty:'転送はありません。'})}<p><a href="/support">サポート案件を開く</a></p>`,{id:'support-cases'}):'';
         const rolloutPanel=rolloutStats?panel('自動更新の段階配信',`${statusBar({key:'rollouts',title:'rolloutの状態',unit:'件',segments:[['draft','下書き','info'],['active','配信中','good'],['awaiting_approval','承認待ち','warning'],['paused','一時停止','warning'],['cancelling','中止処理中','critical'],['cancelled','中止済み','neutral'],['completed','完了','neutral']].map(([k,l,t])=>({label:l,tone:t,value:rolloutCount(k)})),empty:'rolloutはまだありません。'})}${rolloutStats.unresolved?`<p class="warning">未解決の更新operationが ${rolloutStats.unresolved} 件あります。個別の照合が必要です。</p>`:''}<p><a href="/rollouts">段階配信の管理を開く</a></p>`,{id:'rollouts',description:'中央の記録上の状態です。端末での適用完了を意味しません。'}):'';
+        const telemetryPanel=await telemetryFleetPanel(env,s,repo,devices,now);
         return page('概要',`<p class="meta">表示時刻はすべて日本時間（JST）です。最終更新: ${escapeHTML(jst(now))}。通信・観測・プロセスは別々の証拠で、running は安全性の保証ではありません。</p>
 ${kpiRow(kpis)}
 <div class="grid-2">${panel('要確認',attentionList(todo),{id:'attention',description:'人の確認が必要な項目と、次に開く画面です。'})}${panel('通信の鮮度',statusBar({key:'freshness',title:'有効な端末の通信状態',segments:[['online','オンライン（15分以内）','good'],['stale','遅延（15分〜24時間）','warning'],['offline','オフライン（24時間超）','critical'],['never_seen','未接続','neutral']].map(([k,l,t])=>({label:l,tone:t,value:fresh(k)})),empty:'有効な端末はありません。'}),{id:'freshness',description:'最終接続はサーバー時刻です。端末の主張する観測時刻とは別です。'})}</div>
+${telemetryPanel}
 <div class="grid-2">${panel('受付量と上限',limits?`${meter({label:`本日（UTC ${day}）の受付`,used:used('fleet',day),limit:limits.fleet_day})}${meter({label:`今月（UTC ${month}）の受付`,used:used('fleet',month),limit:limits.fleet_month})}${facts([['端末ごとの1日上限',`${limits.device_day} 件`]])}<p class="meta">未認証の失敗（401）はこの集計に含まれません。費用の上限ではありません。</p>`:'<p class="warning">上限が未設定のため、受付は停止しています。</p>',{id:'quota'})}${panel('監査の推移',activityChart({key:'audit',title:'監査イベント数（直近14日）',points}),{id:'activity',description:'サーバー時刻のUTC日で集計します。'})}</div>
 ${supportPanels}
 ${rolloutPanel}
