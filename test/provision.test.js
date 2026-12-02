@@ -616,7 +616,7 @@ test('PROVISION Console exposes scoped individual distribution controls with CSP
   const x=await setup(t);await x.issue();
   const r=await x.console.fetch(new Request('https://console.invalid/provisioning',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
   assert.equal(r.status,200);const text=await r.text();
-  assert.match(text,/Macで先に作成・保存したroot ID/);assert.match(text,/data-provision="true"/);assert.match(text,/sdc.provision.issue.v1/);
+  assert.match(text,/Macで作成したroot ID/);assert.match(text,/data-provision="true"/);assert.match(text,/sdc.provision.issue.v1/);
   assert.match(text,/provision-download/);assert.match(text,/aria-label="発行した公開設定JSON"/);assert.doesNotMatch(text,/style="/);
   assert.match(r.headers.get('content-security-policy'),/default-src 'none'/);assert.equal(r.headers.get('cache-control'),'no-store');
   const revoked={...x.env,PROVISION_ENABLED:'false'};

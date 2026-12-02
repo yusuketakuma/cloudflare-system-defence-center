@@ -36,7 +36,7 @@ test('R4c2 Console uses only the verified excerpt and closed typed profile with 
 test('R4c2 Console separates registration read access approval and cleanup while preserving unknown and holds',()=>{
   const unknown=operation({effect_expires_at:NOW-1,operation:{state:'restore_unknown',state_revision:5,slot_held:true,integrity_hold:true,cleanup_requested:true}});
   const html=content({registered:false,operations:[unknown]});
-  for(const text of ['registered:false','未登録・未受入','復帰結果不明','保持中','自動解除しません','復帰要求（cleanup_requested）','writer終端は未確認','報告は未取得','未実行・成功を意味しません'])assert.ok(html.includes(text),text);
+  for(const text of ['未登録','復帰結果不明','保持中','矛盾の保留','復帰要求（cleanup_requested）','復帰が未確認','報告は未取得'])assert.ok(html.includes(text),text);
   assert.doesNotMatch(html,/data-configuration="(?:propose|approve|revoke)"/);
   const proposed=operation();
   assert.ok(content({operations:[proposed],admin:true,operate:false}).includes('data-configuration="approve"'));
@@ -50,7 +50,6 @@ test('R4c2 Console separates registration read access approval and cleanup while
 test('R4c2 Console escapes all operation and excerpt attributes and does not infer success from a report',()=>{
   const value='<img src=x onerror="synthetic">',op=operation({operation_id:value,intent_hash:value,approval_hash:value,config_profile_id:value,changes:[{key:value,from:60,to:30}],report:{report_id:value,phase:'apply',state:'verified',sequence:4}});
   const html=content({operations:[op]});assert.ok(!html.includes('<img'));assert.ok(html.includes('&lt;img'));assert.ok(html.includes('&quot;synthetic&quot;'));
-  assert.ok(html.includes('中央で実機の動作を独立に確認したものではありません'));assert.ok(html.includes('元への復帰を分け'));
   const excerpt=content({excerpts:[{...profile(),excerpt_transfer_id:value}]});assert.ok(!excerpt.includes('<img'));assert.ok(excerpt.includes('&lt;img'));
 });
 

@@ -82,7 +82,7 @@ test('R1 console shows every axis in JST on one overview screen',async t=>{
   const x=await setup(t),id=crypto.randomUUID();
   x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at,last_contact_at,highest_sequence,snapshot) VALUES('self',?,'self','synthetic','合成Mac','pending',?,?,7,?)").run(id,NOW,NOW,JSON.stringify({connector_version:'0.1.0',installed:{mcs_commit:null,python_version:'3.14.8',macos_version:'26.5'},runtime:{mode:'hermes',mcs_process:'running',loaded_commit:null},dropped_events:0}));
   const html=await (await x.worker.fetch(x.req('/'),x.env)).text();
-  for(const text of ['概要','システムの状態','受付量と上限','最近の監査','合成Mac','3.14.8','26.5','稼働中（running）','オンライン（15分以内）（online）',jst(NOW)])assert.ok(html.includes(text),text);
+  for(const text of ['概要','システムの状態','受付量と上限','最近の監査','合成Mac','3.14.8','26.5','稼働中','オンライン','承認待ち',jst(NOW)])assert.ok(html.includes(text),text);
   assert.match(jst(Date.UTC(2026,9,22,15,0,0)),/^2026\/10\/23 00:00:00 JST$/);
   assert.equal(jst(null),'未取得');
 });

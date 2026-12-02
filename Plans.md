@@ -345,3 +345,18 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 契約: `contracts/telemetry/v1/` に `errors` `performance` `jobs` `release` を追加。未知セクション/未知項目は拒否し、section別validator registry・schema・README・Console表示を同時更新。MCS側contract copyとはbyte一致を維持する。
 - 実装: `fleet/telemetry.js` に4 validatorを追加。Console端末telemetry詳細へエラー集計・容量カウンタ・job滞留・版情報表示を追加し、概要へ端末別最新telemetry集計を追加。保存は従来どおりsection名をキーにしたJSONでmigration不要。
 - 送信側連携: hermes-mcs側はdurable outbox・同一report再送・5分間隔のerror/critical優先点検を実装。中央は順序強制せず、duplicate/409 semanticsを変更しない。
+
+## 2026-12-02 Console UI/UX 再構築（フェーズ1）
+
+- 目的: 全情報を1か所で把握でき、グラフと対話操作で状況を読めるConsoleへ作り替える。API・DB・権限・実行flag・CSPは不変。
+- 設計: [docs/design/console-ux.md](docs/design/console-ux.md)。状況ブリーフィング、バイタルリング、イベントの流れ（全領域の時間軸）、深刻度順の自己再編、検索パレットの5点を軸にする。
+- 実装: `fleet/console-ui.js` を配色トークン化しダーク対応。共通script（配色切替・検索・目次・tooltip・キーボード移動・並べ替え・絞り込み）を追加。`fleet/console.js` の自社・顧客の概要、端末一覧、監査画面を新部品へ移行。自社の端末表示は12列tableからcardへ統一。
+- フェーズ2（同日・全画面へ展開）: 本文直下の見出しごとのカード化（`sectionize`）、広い画面の2列表示と「全幅で表示」、端末4画面の共通ヘッダーとtab、端末詳細の項目3群化、テレメトリの単位整形・推移線・横棒、構成と脆弱性・Web観測の並べ替えと絞り込み、操作formの枠と危険操作の区別。rollout詳細で `<code>` が文字として表示されていた既存の不具合を修正。
+- 試験: `npm run check` pass、`npm test` 1295/1295 pass。全試験が生成した22種の実画面をChromium（1600px/1360px/390px、ライト/ダーク）で描画し、tooltip・検索・並べ替え・絞り込み・全幅切替を確認。`python3 test/run_sandbox.py` は固定imageが無く未実行。
+- フェーズ3（同日）: 説明文を折りたたみ（`note`・panelの補足）へ移して重複を削除、inline SVGのアイコン（`icon`）、経過時刻の表示、スマホ幅のナビ折りたたみ、操作欄の横並びと診断本文削除の危険表示、案件・rolloutの共通ヘッダー、rollout画面の日本語化。接続先一覧 `/tenants` を追加（現在 `fleet.read` を持つ接続先だけを接続先ごとの既存guard＋閲覧監査で集計。新しい権限・flag・migrationなし）。
+- 試験（フェーズ3後）: `npm run check` pass、`npm test` 1297/1297 pass（接続先一覧の分離・監査・経路の試験1件、新部品の試験1件を追加）。試験が生成した実画面と60接続先の合成画面をChromium（1600px/390px）で描画し、script errorと横はみ出しなし。`python3 test/run_sandbox.py` は固定imageが無く未実行。
+- フェーズ3追加（同日）: 画面が主張しない内容の断り書き（「〜を意味しません」「〜とは表示しません」等）を全画面から削除し、手順と操作の影響だけを残した。接続先一覧へ配備版の分布・実行中の版との不一致・閲覧期限・状態chipを追加。並べ替え可能な表へCSV出力、全画面へ表示の経過時間と再読み込みを追加。新しい権限・flag・migration・読取りの追加はなし。rollout詳細の「10%厳守ではありません」は所有者の指示で削除した（受入台帳の該当記載は当時の記録として残し、画面とは一致しない）。
+- 試験（フェーズ3追加後）: `npm run check` pass、`npm test` 1298/1298 pass（文言を検査していた試験10件を更新、部品の試験1件を追加、接続先一覧の試験を拡張）。実際のCSP headerを付けた60接続先の合成画面で、chip絞り込み・CSV出力・再読み込みをChromiumで確認。
+- 履歴（同日・別PR）: heartbeat受理の間隔が15分を超えた区間を `contact_gaps`（migration 0040）へ受理と同じcommitで1行保存し、保持はheartbeat由来の記録と同じ日数（`heartbeat_days`、既定30日）、顧客データ破棄時にも削除。端末に「履歴」tab（`/devices/{id}/history`、自社・顧客とも）を追加し、接続率・途切れ・状態変化（既存の `heartbeat_transitions`）を表示。接続先一覧の候補は、現在のmembership・契約・grantを同じSQLで確かめ、全ページを通して重い順に並べる。配備はmigration 0040を先に適用する（未適用のままcodeだけ配備するとheartbeat受理が失敗する）。
+- 全顧客の稼働（同日・別PR、[ADR-0017](docs/decisions/0017-fleet-health-permission.md)）: global permission `fleet.health.read` を追加（migration 0041、`tenant_id='self'` のinstallation grantだけ。自動付与なし）。このgrantを持つ自社 `operator_owner` には、接続先一覧が契約の有効な全顧客の稼働を出す。guardを含む1回のSELECTで稼働の列だけを読み、閲覧監査 `FLEET_HEALTH_VIEWED` を自社へ毎回、各顧客へ1時間に1行残す。顧客の画面と更新操作は従来どおり接続先ごとのgrantが要る。接続先一覧の要約と描画を2つの読み方で共有する形に整理した。配備はmigration 0041を先に適用する。試験: `npm run check` pass、`npm test` 1311/1311 pass（7件追加）。140顧客の合成画面をChromium（1440px/390px、light/dark）で描画し、script errorと横はみ出しなし。
+- 残: サポート案件詳細・段階配信の操作formの型統一、時刻の巻き戻し表示。

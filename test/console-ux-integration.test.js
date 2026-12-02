@@ -28,11 +28,11 @@ async function overview(t,flags={},states={}) {
 
 test('UX overview with every optional flag off reads no optional table and hides their navigation',async t=>{
   const {html,seen}=await overview(t);
-  for(const text of ['有効な端末','要確認の端末','登録待ち','本日の受付','通信の鮮度','監査の推移','システムの状態','受付量と上限','最近の監査','有効な機能'])assert.ok(html.includes(text),text);
+  for(const text of ['有効な端末','要確認の端末','登録待ち','本日の受付','通信の鮮度','監査の推移','システムの状態','受付量と上限','最近の監査','有効な機能','全体の状態','イベントの流れ','監査イベント（14日）'])assert.ok(html.includes(text),text);
   for(const text of ['開いている案件','支援操作（進行中）','診断バッチ受領','有効な初回設定','支援操作の状態'])assert.ok(!html.includes(text),text);
   assert.ok(!seen.some(s=>/support_|provision_heads|diagnostic_batches/.test(s.sql)),'no optional table is read');
   assert.ok(!html.includes('href="/support"')&&!html.includes('href="/web/observations"'));
-  assert.match(html,/<a href="\/" aria-current="page">概要<\/a>/);
+  assert.match(html,/<a href="\/" aria-current="page"><svg class="ico"[^>]*>[\s\S]*?<\/svg>概要<\/a>/);
   assert.doesNotMatch(html,/style="|<img|data:/);
 });
 
@@ -86,7 +86,7 @@ test('UX config reader keeps known metadata visible while registration is off an
   assert.ok(!repo.seen.some(s=>/support_transfers/.test(s.sql)),'no excerpt read while unregistered');
   assert.ok(repo.seen.filter(s=>s.sql.includes('FROM support_config_operations o')).every(s=>s.args[0]==='self'&&s.args.includes(uid(1))&&s.args.includes(uid(2))));
   const html=configContent(v,{case_id:uid(1),device_id:uid(2),state:'open',case_epoch:1,expires_at:NOW+1800000},{active:true,local_consent_epoch:1,expires_at:NOW+1800000},{admin:true,operate:true},'',NOW);
-  for(const text of ['registered:false','復帰結果不明','自動解除しません','報告は未取得'])assert.ok(html.includes(text),text);
+  for(const text of ['未登録','復帰結果不明','矛盾の保留','報告は未取得'])assert.ok(html.includes(text),text);
   assert.doesNotMatch(html,/data-configuration="(?:propose|approve)"/);
   // An invalid policy is treated as unregistered for display; the write handlers fail closed on their own.
   const invalid=await readConfigConsole({case_id:uid(1),device_id:uid(2)},{...ENV,SUPPORT_ENABLED:'true',SUPPORT_CONFIG_ENABLED:'true',SUPPORT_CONFIG_POLICY:'{}'},S,fakeRepo(STORED),ADMIN,NOW);

@@ -66,6 +66,22 @@ export function adminScopeGuard(env,s,verifiedIdentity,{permission='fleet.read',
   return {sql,args};
 }
 
+/**
+ * Global read of operating health across every customer (ADR-0017): the self operator_owner plus a current, revocable
+ * 'fleet.health.read' grant held in the self tenant, bound to the self contract's policy epoch and the realm epoch.
+ * It never implies fleet.read: device identities, inventory, audit and every write stay behind the per-tenant guard.
+ */
+export function fleetHealthGuard(env,verifiedIdentity) {
+  identity(verifiedIdentity);
+  if(!epoch(env.REALM_EPOCH)||env.CUSTOMER_ENABLED!=='true'||typeof env.ENVIRONMENT!=='string'||!/^[a-z0-9_-]{1,32}$/.test(env.ENVIRONMENT))deny();
+  return {sql:`EXISTS(SELECT 1 FROM realm_settings WHERE realm_id=1 AND initialized=1 AND quarantine=0 AND realm_epoch=?) AND ?>${now}
+    AND EXISTS(SELECT 1 FROM admin_memberships m WHERE m.tenant_id='self' AND m.issuer=? AND m.subject=? AND m.active=1 AND m.role='operator_owner')
+    AND EXISTS(SELECT 1 FROM admin_scope_grants g JOIN tenant_contracts c ON c.tenant_id=g.tenant_id
+      WHERE g.tenant_id='self' AND g.issuer=? AND g.subject=? AND g.environment=? AND g.permission='fleet.health.read' AND g.scope_kind='installation'
+      AND g.policy_epoch=c.policy_epoch AND g.realm_epoch=? AND g.revoked_at IS NULL AND g.not_before<=${now} AND g.expires_at>${now})`,
+    args:[env.REALM_EPOCH,verifiedIdentity.expiresAt,verifiedIdentity.issuer,verifiedIdentity.subject,verifiedIdentity.issuer,verifiedIdentity.subject,env.ENVIRONMENT,env.REALM_EPOCH]};
+}
+
 export async function lookupMembership(db,s,verifiedIdentity,env,options={}) {
   const guard=adminScopeGuard(env,s,verifiedIdentity,options),alias=options.resourceAlias;
   const from=alias?` JOIN devices ${alias} ON ${alias}.tenant_id=m.tenant_id` : '';

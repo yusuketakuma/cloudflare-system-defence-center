@@ -5,6 +5,7 @@ import { diagnosticsRetentionWrites } from './diagnostics/events.js';
 import { transferRetentionWrites } from './support/transfer-maintenance.js';
 import { configRetentionWrites, configDestructionGuard } from './support/config-maintenance.js';
 import { applyRetentionWrites, applyDestructionGuard } from './releases/apply.js';
+import { historyRetentionWrites } from './history.js';
 // 0019 may be absent on a database migrated before R5b; without its tables no apply state, slot or hold can exist.
 const applyTables=async repo=>Boolean(await repo.db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='release_apply_operations'").first());
 
@@ -163,6 +164,7 @@ export async function runRetention(env,s,repo) {
     ...configRetentionWrites(s,{mode:env.SUPPORT_ENABLED==='true'&&env.SUPPORT_CONFIG_ENABLED==='true'?'expire':'stop'}),
     ...(await applyTables(repo)?applyRetentionWrites(s,{mode:env.SUPPORT_ENABLED==='true'&&env.RELEASE_ENABLED==='true'&&env.RELEASE_APPLY_ENABLED==='true'?'expire':'stop'}):[]),
     [`DELETE FROM heartbeat_transitions WHERE tenant_id=? AND received_at<$NOW-${days('heartbeat_days',30)}*${DAY} AND $COMMIT`,[s.tenant,s.tenant]],
+    ...historyRetentionWrites(s.tenant,`$NOW-${days('heartbeat_days',30)}*${DAY}`),
     [`DELETE FROM device_telemetry_reports WHERE tenant_id=? AND received_at<$NOW-7*${DAY} AND $COMMIT`,[s.tenant]],
     [`DELETE FROM inventory_pages WHERE tenant_id=? AND (device_id,snapshot_id) IN (SELECT device_id,snapshot_id FROM inventory_snapshots WHERE tenant_id=? AND ${oldInventory}) AND $COMMIT`,[s.tenant,s.tenant,s.tenant]],
     [`DELETE FROM inventory_snapshots WHERE tenant_id=? AND ${oldInventory} AND $COMMIT`,[s.tenant,s.tenant]],
@@ -186,6 +188,7 @@ export async function runRetention(env,s,repo) {
     AND NOT EXISTS(SELECT 1 FROM support_transfers WHERE tenant_id=? AND state!='deleted') AND (${configClear.sql}) AND (${applyClear.sql})`;
   await repo.commit(s.tenant,crypto.randomUUID(),repo.now(),'destroyed',destruction,[...scope.args,s.tenant,eligible.stop_id,env.REALM_EPOCH,s.tenant,...configClear.args,...applyClear.args],[
     ...['inventory_pages','inventory_snapshots','intelligence_status','vulnerability_findings','heartbeat_transitions','device_telemetry_reports','nonces','ingest_receipts'].map(table=>[`DELETE FROM ${table} WHERE tenant_id=? AND $COMMIT`,[s.tenant]]),
+    ...historyRetentionWrites(s.tenant),
     ['UPDATE support_diagnostic_results SET result=NULL WHERE tenant_id=? AND $COMMIT',[s.tenant]],
     ['UPDATE support_restart_results SET result=NULL WHERE tenant_id=? AND $COMMIT',[s.tenant]],
     ["UPDATE provision_heads SET state='revoked',generation=generation+1,updated_at=$TIME WHERE tenant_id=? AND state='active' AND generation<2147483647 AND $COMMIT",[s.tenant]],

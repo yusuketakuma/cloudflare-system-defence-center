@@ -39,3 +39,5 @@ v2.1本文は提供内容を保持し、見出しをMarkdown化した。［B01�
 
 - [R4b 初回登録基線の取得](design/r4b-registration-read.md) / [ADR-0011](decisions/0011-restart-registration-read.md) / [追加OpenAPI](api/restart-registration-openapi.yaml) / [結果票](release/r4b-registration-results.json) — 保存済み案件receiptに束縛して現在のservice revisionを取得する追加1 POST。旧R4a/R4b契約は維持。真正origin/pin配布、製品caller、実機・配備は別途受入。
 - [R5 署名付きリリースの設計](design/r5-release-updates.md) / [R5a 契約構成](design/r5a-contract-layout.md) / [部品結果](release/r5a-contract-results.json) — 1014/1014は純契約と署名部品の履歴です。その後、[中央の配布API・耐久state](release/r5a-central-results.json)と[適用認可の中央実装](release/r5b-central-results.json)を接続しています。製品の本番入口・真正root配布・実機での更新完了は別に受け入れ、更新はOFFを維持します。
+
+Consoleの画面設計と段階計画は [Console UI/UX 再構築の設計](design/console-ux.md) を参照してください。

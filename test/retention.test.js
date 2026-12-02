@@ -193,6 +193,7 @@ test('R3 retention uses DB time preserves latest and last complete inventory and
   snapshot(x.db,'tenant-a',x.a.device,1,'rejected');const other=snapshot(x.db,'tenant-b',x.b.device,100);
   for(const [tenant,device]of [['tenant-a',x.a.device],['tenant-b',x.b.device]]) {
     sql(x.db,'INSERT INTO heartbeat_transitions VALUES(?,?,?,?,?,?,?,?)',tenant,device,crypto.randomUUID(),crypto.randomUUID(),NOW-40*DAY,NOW-40*DAY,'{}','synthetic_hash');
+    sql(x.db,'INSERT INTO contact_gaps VALUES(?,?,?,?,?)',tenant,device,crypto.randomUUID(),NOW-41*DAY,NOW-40*DAY);
     sql(x.db,"INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,epoch,result,created_at) VALUES(?,?,'system','synthetic','SYNTHETIC_EVENT','synthetic',NULL,'ok',?)",tenant,crypto.randomUUID(),NOW-181*DAY);
     for(const [id,resolution,resolved]of [['fixed','fixed_verified',NOW-181*DAY],['open','open',null],['reopened','open',NOW-181*DAY],['recent','withdrawn',NOW-179*DAY]])
       sql(x.db,'INSERT INTO vulnerability_findings VALUES(?,?,?,?,?,?)',tenant,device,id,JSON.stringify({resolution}),NOW-181*DAY,resolved);
@@ -204,6 +205,7 @@ test('R3 retention uses DB time preserves latest and last complete inventory and
   for(const id of [complete,partial,other])assert.equal(row(x.db,'SELECT COUNT(*) n FROM inventory_snapshots WHERE snapshot_id=?',id).n,1);
   assert.equal(row(x.db,'SELECT fetched_at FROM inventory_snapshots WHERE snapshot_id=?',complete).fetched_at,NOW-40*DAY);
   assert.equal(count(x.db,'heartbeat_transitions','tenant-a'),0);assert.equal(count(x.db,'heartbeat_transitions','tenant-b'),1);
+  assert.equal(count(x.db,'contact_gaps','tenant-a'),0);assert.equal(count(x.db,'contact_gaps','tenant-b'),1);
   assert.equal(count(x.db,'audit_events','tenant-a'),0);assert.equal(count(x.db,'audit_events','tenant-b'),1);
   assert.equal(count(x.db,'vulnerability_findings','tenant-a'),3);assert.equal(count(x.db,'vulnerability_findings','tenant-b'),4);
   assert.equal(row(x.db,"SELECT COUNT(*) n FROM vulnerability_findings WHERE tenant_id='tenant-a' AND finding_id='open'").n,1);
@@ -226,13 +228,14 @@ test('R3 unknown restrictions block secret destruction even after an approved de
 
 test('R3 approved destruction follows release confirmation and keeps device key epoch and sequence tombstones',async t=>{
   const x=await setup(t),body=x.body();await x.stop(body);snapshot(x.db,'tenant-a',x.a.device,0);
+  sql(x.db,'INSERT INTO contact_gaps VALUES(?,?,?,?,?)','tenant-a',x.a.device,crypto.randomUUID(),NOW-2*DAY,NOW-DAY);
   const restrictions=new Restrictions();await reconcileTenantStop(x.env,x.a.s,x.a.repo,{restrictions});
   assert.equal((await runRetention(x.env,x.a.s,x.a.repo)).destroyed,false);
   x.advance(DAY);assert.equal((await runRetention(x.env,x.a.s,x.a.repo)).destroyed,true);
   const device=row(x.db,'SELECT * FROM devices WHERE device_id=?',x.a.device),credential=row(x.db,'SELECT * FROM device_credentials WHERE key_id=?',x.a.key);
   assert.equal(device.state,'revoked');assert.equal(device.highest_sequence,9);assert.equal(device.policy_epoch,2);assert.equal(device.snapshot,null);assert.equal(device.alias,'removed');
   assert.equal(credential.status,'revoked');assert.equal(credential.ciphertext,'destroyed');assert.equal(credential.generation,1);
-  assert.equal(count(x.db,'inventory_snapshots','tenant-a'),0);assert.equal(count(x.db,'inventory_pages','tenant-a'),0);
+  assert.equal(count(x.db,'inventory_snapshots','tenant-a'),0);assert.equal(count(x.db,'inventory_pages','tenant-a'),0);assert.equal(count(x.db,'contact_gaps','tenant-a'),0);
   assert.equal(row(x.db,"SELECT state FROM tenant_contracts WHERE tenant_id='tenant-a'").state,'deleted');
   assert.equal(row(x.db,'SELECT ciphertext FROM device_credentials WHERE key_id=?',x.b.key).ciphertext,'synthetic_ciphertext');
   assert.equal((await x.stop(body)).data.stop_id,body.stop_id);

@@ -303,7 +303,7 @@ test('R4b Console shows target effects operation ID and unknown verification wit
   const get=()=>controller.fetch(new Request(url,{headers:{'cf-access-jwt-assertion':jwt.jwt}}),x.env);
   // The fixture token's default self principal has no customer membership.
   await denied(await get());const token=await jwt.token({sub:x.admin.subject});const r=await controller.fetch(new Request(url,{headers:{'cf-access-jwt-assertion':token}}),x.env);assert.equal(r.status,200);const html=await r.text();
-  for(const text of ['サービスの再起動','mcs.standalone.restart.v1',GEN,o.operationId,'技術検証結果は未取得','最大30秒'])assert.ok(html.includes(text),text);assert.equal(x.row(o.operationId).state,'proposed');assert.equal(x.row(o.operationId).approval_id,null);
+  for(const text of ['サービスの再起動','mcs.standalone.restart.v1',GEN,o.operationId,'技術検証結果は未取得'])assert.ok(html.includes(text),text);assert.equal(x.row(o.operationId).state,'proposed');assert.equal(x.row(o.operationId).approval_id,null);
   x.db.sqlite.prepare('UPDATE admin_memberships SET active=0 WHERE tenant_id=? AND subject=?').run(x.s.tenant,x.admin.subject);const revoked=await controller.fetch(new Request(url,{headers:{'cf-access-jwt-assertion':token}}),x.env);assert.equal(revoked.status,403);
 });
 
