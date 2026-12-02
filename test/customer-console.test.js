@@ -194,6 +194,17 @@ test('R3 Console audit installation identifiers with underscores are not LIKE wi
   assert.equal(r.status,200);const html=await r.text();assert.ok(html.includes('SYNTHETIC_EXACT_PREFIX'));assert.ok(!html.includes('SYNTHETIC_WILDCARD_OTHER'));
 });
 
+test('R3 Console overview audit trend counts only records inside the granted installation',async t=>{
+  const x=await setup(t);x.grant();x.grant({permission:'audit.read',kind:'installation'});
+  const event=resource=>run(x.db,"INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,result,created_at) VALUES('tenant-a',?,'device','synthetic-actor','SYNTHETIC',?,'SYNTHETIC',?)",crypto.randomUUID(),resource,NOW);
+  for(let i=0;i<2;i++)event(x.devices['tenant-a']);
+  for(let i=0;i<5;i++)event(x.otherEnvironment);
+  for(let i=0;i<4;i++)event('/tenants/tenant-a/installation-test/devices');
+  const html=await(await x.get('/')).text();
+  // 許可範囲内は端末の2件とこの閲覧自体の記録1件。別installationの9件を件数へ混ぜない。
+  assert.ok(html.includes('監査イベント数（直近14日）'));assert.ok(html.includes('最大 3件'),/最大 \d+件/.exec(html)?.[0]);
+});
+
 test('R3 Console quarantine stale realm unknown routes HEAD and Range cannot bypass authority',async t=>{
   const x=await setup(t);x.grant();
   assert.equal((await x.get('/unknown')).status,400);assert.equal((await x.get('/devices',undefined,{range:'bytes=0-1'})).status,400);
