@@ -5,7 +5,7 @@ import { adminScopeGuard, tenantRealmGuard } from './tenancy.js';
 export const NOTIFICATION_CONSENT='sdc-notification-v1';
 // 配送契約 code は finding由来の FINDING_STATE_CHANGED に加えて、基盤イベント
 // (rollout自動停止/滞留・端末オフライン)を同じoutbox・policy・consent経路で送る。
-export const NOTICE_CODES=['FINDING_STATE_CHANGED','ROLLOUT_AUTO_PAUSED','ROLLOUT_BLOCKED','DEVICE_OFFLINE'];
+export const NOTICE_CODES=['FINDING_STATE_CHANGED','ROLLOUT_AUTO_PAUSED','ROLLOUT_BLOCKED','DEVICE_OFFLINE','TELEMETRY_ERRORS','TELEMETRY_DISK_LOW','TELEMETRY_JOBS_STALLED','TELEMETRY_MISSING'];
 const HOUR=3600000, NOW='(unixepoch()*1000)';
 const ref=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(v);
 const hex=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
@@ -296,5 +296,28 @@ export async function notifyLifecycleEvents(env,s,repo,now,{offlineMs=86400000,b
     AND COALESCE(last_contact_at,0)<=? AND COALESCE(last_contact_at,0)>0 ORDER BY device_id LIMIT 25`,[s.tenant,s.installation,s.environment,now-offlineMs]);
   for(const d of offline)
     if(await queueSystemNotice(repo,env,s,g,{code:'DEVICE_OFFLINE',deviceId:d.device_id,dedupe:`${d.device_id}:${day}`,detail:'device offline >24h'}))queued++;
+  // telemetryの固定カウンタだけを見る基盤通知。患者情報・自由文・job payloadは読まない。
+  // 送信を一度も開始していない端末は、明示opt-inの有無を中央が区別できないため欠損通知の対象外。
+  const telemetry=await rows(repo,`SELECT a.device_id,a.last_received_at AS received_at,m.errors_total,m.disk_free_mb,m.semantic_pending,m.semantic_oldest_age_seconds,
+      m.extract_qc_pending,m.extract_qc_oldest_age_seconds,m.notification_pending_cards,m.notification_oldest_pending_age_seconds
+    FROM device_telemetry_activity a JOIN devices d ON d.tenant_id=a.tenant_id AND d.device_id=a.device_id
+    LEFT JOIN device_telemetry_metrics m ON m.tenant_id=a.tenant_id AND m.device_id=a.device_id AND m.report_id=a.last_report_id
+    WHERE a.tenant_id=? AND d.installation_id=? AND d.environment=? AND d.state='active'
+    ORDER BY a.device_id LIMIT 50`,[s.tenant,s.installation,s.environment]);
+  for(const m of telemetry) {
+    if((m.errors_total??0)>=3&&await queueSystemNotice(repo,env,s,g,{code:'TELEMETRY_ERRORS',deviceId:m.device_id,dedupe:`${m.device_id}:${day}`,
+      detail:`telemetry errors total=${m.errors_total}`}))queued++;
+    if(m.disk_free_mb!==null&&m.disk_free_mb<10240&&await queueSystemNotice(repo,env,s,g,{code:'TELEMETRY_DISK_LOW',deviceId:m.device_id,dedupe:`${m.device_id}:${day}`,
+      detail:`disk free ${m.disk_free_mb}MB`}))queued++;
+    const stalled=[
+      ['semantic',m.semantic_pending,m.semantic_oldest_age_seconds],
+      ['extract_qc',m.extract_qc_pending,m.extract_qc_oldest_age_seconds],
+      ['notification',m.notification_pending_cards,m.notification_oldest_pending_age_seconds],
+    ].filter(([,pending,age])=>(pending??0)>0&&(age??0)>=21600).map(([name])=>name);
+    if(stalled.length&&await queueSystemNotice(repo,env,s,g,{code:'TELEMETRY_JOBS_STALLED',deviceId:m.device_id,dedupe:`${m.device_id}:${day}`,
+      detail:`stalled queues ${stalled.join(',')}`}))queued++;
+    if(now-m.received_at>=93600000&&await queueSystemNotice(repo,env,s,g,{code:'TELEMETRY_MISSING',deviceId:m.device_id,dedupe:`${m.device_id}:${day}`,
+      detail:'telemetry missing >26h after prior reports'}))queued++;
+  }
   return {queued};
 }

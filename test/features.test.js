@@ -66,6 +66,21 @@ test('notifyLifecycleEvents: offline端末をDEVICE_OFFLINEとしてqueue・同�
   assert.equal((await notifyLifecycleEvents(x.env,x.s,x.repo,NOW)).queued,0,'同一dedupe bucketでは再queueしない');
 });
 
+test('notifyLifecycleEvents: telemetry固定カウンタの異常と欠損をqueue・同日dedupe',async()=>{
+  const x=setup();await policy(x);
+  sql(x.db,'UPDATE devices SET last_contact_at=? WHERE tenant_id=? AND device_id=?',NOW,x.s.tenant,x.device);
+  const at=NOW-27*3600000;
+  const reportId=crypto.randomUUID();
+  sql(x.db,`INSERT INTO device_telemetry_metrics(tenant_id,device_id,report_id,sequence,bucket_start,observed_at,received_at,errors_total,disk_free_mb,semantic_pending,semantic_oldest_age_seconds)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`,x.s.tenant,x.device,reportId,1,Math.floor(at/3600000)*3600000,at,at,4,5000,1,21600);
+  sql(x.db,'INSERT INTO device_telemetry_activity VALUES(?,?,?,?,?)',x.s.tenant,x.device,at,at,reportId);
+  const r=await notifyLifecycleEvents(x.env,x.s,x.repo,NOW);
+  assert.equal(r.queued,4);
+  const codes=x.db.sqlite.prepare("SELECT json_extract(payload,'$.code') code FROM notification_outbox WHERE tenant_id='tenant-a' ORDER BY code").all().map(r=>r.code);
+  assert.deepEqual(codes,['TELEMETRY_DISK_LOW','TELEMETRY_ERRORS','TELEMETRY_JOBS_STALLED','TELEMETRY_MISSING']);
+  assert.equal((await notifyLifecycleEvents(x.env,x.s,x.repo,NOW)).queued,0,'同一dedupe bucketでは再queueしない');
+});
+
 test('auditChainSweep: entry_hash連鎖・head固定・view',async()=>{
   const x=setup();
   sql(x.db,"INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,epoch,result,created_at) VALUES(?,?,'system','a','A1','r',NULL,'ok',?)",x.s.tenant,crypto.randomUUID(),NOW);

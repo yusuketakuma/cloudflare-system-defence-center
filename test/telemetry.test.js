@@ -49,6 +49,26 @@ test('accepts a bounded report and stores only allowlisted section fields',async
   assert.equal(stored.errors.total,2);assert.equal(stored.performance.disk_free_mb,8192);assert.equal(stored.jobs.semantic_pending,3);assert.equal(stored.release.installed_commit,'a1b2c3');
 });
 
+test('accepted report stores normalized fixed metrics without free text',async t=>{
+  const x=await setup(t),b=report();
+  assert.equal((await x.send(b)).status,200);
+  const m=x.db.sqlite.prepare('SELECT * FROM device_telemetry_metrics').get();
+  assert.equal(m.report_id,b.report_id);assert.equal(m.sequence,1);assert.equal(m.observed_at,NOW);
+  assert.equal(m.errors_total,2);assert.equal(m.disk_free_mb,8192);assert.equal(m.semantic_pending,3);
+  assert.equal(m.installed_commit,'a1b2c3');assert.equal(m.health_overall,'degraded');assert.equal(m.run_status,'partial');
+  assert.deepEqual(JSON.parse(m.error_sources),[{source:'extract_loop_error',count:2}]);
+  assert.ok(!('message' in m),'log free text is not copied into the analytics fact table');
+});
+
+test('duplicate replay does not replace the latest activity marker',async t=>{
+  const x=await setup(t),first=report(),second=report();
+  assert.equal((await x.send(first)).status,200);
+  assert.equal((await x.send(second)).status,200);
+  assert.equal((await x.send(first)).status,200);
+  const a=x.db.sqlite.prepare('SELECT * FROM device_telemetry_activity').get();
+  assert.equal(a.last_report_id,second.report_id,'保存済みreportの再送で新規reportの位置を巻き戻さない');
+});
+
 test('identical replay is a duplicate and a changed body under the same id conflicts',async t=>{
   const x=await setup(t),b=report();
   assert.equal((await x.send(b)).status,200);
@@ -142,6 +162,16 @@ test('retention deletes expired telemetry even after sending stops',async t=>{
   assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_reports WHERE report_id=?').get(recent).n,1);
 });
 
+test('normalized metrics survive raw report retention and expire after 90 days',async t=>{
+  const x=await setup(t),old=crypto.randomUUID(),recent=crypto.randomUUID();
+  const insert=(id,at)=>x.db.sqlite.prepare(`INSERT INTO device_telemetry_metrics(tenant_id,device_id,report_id,sequence,bucket_start,observed_at,received_at,errors_total)
+    VALUES('self',?,?,1,?,?,?,1)`).run(x.identity.device_id,id,Math.floor(at/3600000)*3600000,at,at);
+  insert(old,NOW-91*86400000);insert(recent,NOW-8*86400000);
+  await runRetention(x.env,scope(x.env),new FleetRepository(x.db,()=>NOW));
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_metrics WHERE report_id=?').get(old).n,0);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) n FROM device_telemetry_metrics WHERE report_id=?').get(recent).n,1,'raw telemetryは7日でも正規化factは90日まで残る');
+});
+
 test('telemetry requires device authentication',async t=>{
   const x=await setup(t);
   const r=await x.ingest.fetch(await fleetRequest('/v2/device/telemetry',report(),null),x.env);
@@ -185,6 +215,9 @@ test('overview aggregates only the latest telemetry report per device',async t=>
   assert.equal(page.status,200);
   const html=await page.text();
   assert.ok(html.includes('テレメトリ集計'));
+  assert.ok(html.includes('error/critical負荷指標'));
+  assert.ok(html.includes('配備版の分布'));
+  assert.ok(html.includes('telemetryで注意が必要な端末'));
   assert.ok(html.includes('Synthetic'));
   assert.ok(html.includes('a1b2c3'));
 });
