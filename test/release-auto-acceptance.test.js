@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fleetDatabase, NOW, fleetEnv } from './support.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { registerAcceptance, resolveStoredAcceptance } from '../fleet/releases/auto/acceptance.js';
+import { registerAcceptance, registerPublisherAcceptance, readPublisherAcceptance, resolveStoredAcceptance } from '../fleet/releases/auto/acceptance.js';
 import { hashAutoV3 } from '../fleet/releases/auto/contracts.js';
+import { createGithubAcceptanceVerifier } from '../fleet/releases/auto/github-verify.js';
 
 const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
 const H = 'a'.repeat(64);
@@ -142,4 +143,34 @@ test('acceptance: grant無し・realm quarantineでは403で保存しない', as
   // handler単体ではrealm quarantineを直接検査しないため、ここではgrant失効で確認する。
   x.db.sqlite.prepare("UPDATE admin_scope_grants SET expires_at=?").run(NOW);
   await assert.rejects(registerAcceptance(req(acceptance()), { repo: x.repo, s: x.s, admin: x.admin, now: NOW, env: x.env }), e => e.status === 403);
+});
+
+
+test('acceptance: publisher collectorはfull_runだけ登録できreadで同じ票と署名を返す', async t => {
+  const x = await setup(t);
+  const acc = acceptance();
+  const machine = { repo: x.repo, now: NOW, env: x.env, publisherIdentity: 'publisher-1', verifyAcceptance: async () => {} };
+  const registered = await registerPublisherAcceptance(req(acc), machine);
+  assert.equal(registered.replayed, false);
+  const read = await readPublisherAcceptance({ request_id: 'recovery-1', acceptance_id: acc.acceptance_id }, { repo: x.repo });
+  assert.equal(read.acceptance_sha256, registered.acceptance_sha256);
+  assert.deepEqual(read.acceptance, acc);
+  assert.equal(read.envelope.purpose, 'mcs-release-acceptance-v3');
+  await assert.rejects(registerPublisherAcceptance(req(acceptance({ mode: 'composed' })), machine), e => e.status === 403);
+});
+
+
+test('acceptance verifier: GitHub実行記録とjob_refの成功・commit・runを照合する', async () => {
+  const acc = acceptance();
+  const job = id => ({ id, name: LANES[id - 1], run_id: 2, run_attempt: 1, head_sha: 'd'.repeat(40), status: 'completed', conclusion: 'success' });
+  const respond = value => ({ status: 200, headers: { get: () => 'application/json' }, text: async () => JSON.stringify(value) });
+  const fetcher = async url => {
+    if (url.endsWith('/actions/runs/2/attempts/1')) return respond({ id: 2, status: 'completed', conclusion: 'success', event: 'push', head_sha: 'd'.repeat(40), workflow_id: 1, run_attempt: 1 });
+    if (url.includes('/actions/runs/2/attempts/1/jobs')) return respond({ total_count: 6, jobs: [1, 2, 3, 4, 5, 6].map(job) });
+    throw new Error(url);
+  };
+  const verify = createGithubAcceptanceVerifier({ token: 'synthetic-token', repository: 'owner/repo' }, { fetcher });
+  const lanes = acc.lanes.map((lane, i) => ({ ...lane, job_ref: { ...JOB, job_id: i + 1 } }));
+  await verify({ ...acc, lanes });
+  await assert.rejects(verify({ ...acc, lanes: lanes.map((lane, i) => i === 0 ? { ...lane, job_ref: { ...lane.job_ref, job_id: 99 } } : lane) }), e => e.status === 422);
 });

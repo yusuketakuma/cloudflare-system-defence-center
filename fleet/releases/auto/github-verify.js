@@ -97,3 +97,51 @@ export function createGithubVerifier({ token, repository }, { fetcher = fetch, n
   };
 }
 
+
+/** acceptance collector用: lane job_refをGitHub Actions APIの実実行記録と照合する。 */
+export function createGithubAcceptanceVerifier({ token, repository }, { fetcher = fetch } = {}) {
+  const apiGet = async path => {
+    let res;
+    try {
+      res = await fetcher(`https://api.github.com/repos/${repository}${path}`, {
+        method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(10000),
+        headers: {
+          authorization: `Bearer ${token}`, accept: 'application/vnd.github+json',
+          'x-github-api-version': '2022-11-28', 'user-agent': 'csdc-mcs-autoupdate-v3',
+        },
+      });
+    } catch { throw new HttpError(503, 'GITHUB_VERIFY_UNAVAILABLE'); }
+    check(res && res.status === 200, 503, 'GITHUB_VERIFY_UNAVAILABLE');
+    check(res.headers.get('content-type')?.includes('json') ?? false, 503, 'GITHUB_VERIFY_UNAVAILABLE');
+    const text = await res.text();
+    check(text.length <= MAX_BODY, 503, 'GITHUB_VERIFY_UNAVAILABLE');
+    try { return strictJSON(text, 32); } catch { throw new HttpError(503, 'GITHUB_VERIFY_UNAVAILABLE'); }
+  };
+  return async acceptance => {
+    const refs = acceptance.lanes.map(lane => lane.job_ref);
+    check(refs.every(ref => ref !== null), 422, 'ACCEPTANCE_JOB_MISMATCH');
+    const runId = refs[0].run_id, attempt = refs[0].run_attempt, workflowId = refs[0].workflow_id;
+    check(refs.every(ref => ref.run_id === runId && ref.run_attempt === attempt && ref.workflow_id === workflowId),
+      422, 'ACCEPTANCE_JOB_MISMATCH');
+    const run = await apiGet(`/actions/runs/${runId}/attempts/${attempt}`);
+    // run全体が対象commitで成功し、job_refのworkflow/attemptと一致することを確認する。
+    // lane名の意味内容は固定されたCI定義側の責務で、中央は成功した実行事実だけを検証する。
+    check(run && run.id === runId && run.status === 'completed' && run.conclusion === 'success'
+      && run.event === 'push' && run.head_sha === acceptance.source.commit
+      && run.workflow_id === workflowId && run.run_attempt === attempt,
+      422, 'ACCEPTANCE_RUN_MISMATCH');
+    const jobsDoc = await apiGet(`/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`);
+    const jobs = jobsDoc && Array.isArray(jobsDoc.jobs) ? jobsDoc.jobs : null;
+    check(jobs !== null && jobsDoc.total_count === jobs.length && jobs.length <= 100, 422, 'ACCEPTANCE_JOB_MISMATCH');
+    const byId = new Map(jobs.map(job => [job && job.id, job]));
+    check(byId.size === jobs.length, 422, 'ACCEPTANCE_JOB_MISMATCH');
+    for (const lane of acceptance.lanes) {
+      const ref = lane.job_ref, job = byId.get(ref.job_id);
+      check(job && job.id === ref.job_id && job.name === lane.lane && job.run_id === ref.run_id
+        && job.run_attempt === ref.run_attempt && job.head_sha === acceptance.source.commit
+        && job.status === 'completed' && job.conclusion === 'success',
+        422, 'ACCEPTANCE_JOB_MISMATCH');
+    }
+    return { run_id: runId, run_attempt: attempt, workflow_id: workflowId };
+  };
+}
