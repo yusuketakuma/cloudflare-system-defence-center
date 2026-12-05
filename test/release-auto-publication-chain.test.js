@@ -164,8 +164,15 @@ function seedV1Attestation(db) {
     .run('hermes-mcs', TD, ENV_NAME, STREAM, H3, NOW - 10000, NOW + 86400000,
       JSON.stringify({ product: 'hermes-mcs', trust_domain: TD, environment: ENV_NAME, stream_id: STREAM,
         root_version: 1, metadata_epoch: 1, not_before: NOW - 10000, expires_at: NOW + 86400000, previous_trust_digest: null }), NOW);
+  db.sqlite.prepare(`INSERT INTO release_trust_current(product,trust_domain,environment,stream_id,root_version,trust_digest,metadata_epoch,updated_at)
+    VALUES(?,?,?,?,1,?,1,?)`).run('hermes-mcs', TD, ENV_NAME, STREAM, H3, NOW);
   db.sqlite.prepare(`INSERT INTO release_bindings(product,trust_domain,environment,stream_id,code_seq,release_id,metadata_epoch,created_at)
     VALUES(?,?,?,?,?,?,1,?)`).run('hermes-mcs', TD, ENV_NAME, STREAM, CODE_SEQ, H2, NOW);
+  db.sqlite.prepare(`INSERT INTO release_attestations(manifest_digest,trust_digest,product,trust_domain,environment,stream_id,code_seq,release_id,metadata_epoch,signer_kid,issued_at,not_before,expires_at,signer_not_before,signer_expires_at,attestation,created_at)
+    VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?)`)
+    .run('9'.repeat(64), H3, 'hermes-mcs', TD, ENV_NAME, STREAM, CODE_SEQ, H2, '7'.repeat(64),
+      NOW, NOW - 1000, NOW - 1, NOW - 10000, NOW + 86400000,
+      JSON.stringify({ ...ATTESTATION, note: 'expired-newer' }), NOW);
   db.sqlite.prepare(`INSERT INTO release_attestations(manifest_digest,trust_digest,product,trust_domain,environment,stream_id,code_seq,release_id,metadata_epoch,signer_kid,issued_at,not_before,expires_at,signer_not_before,signer_expires_at,attestation,created_at)
     VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?)`)
     .run(H, H3, 'hermes-mcs', TD, ENV_NAME, STREAM, CODE_SEQ, H2, '7'.repeat(64),
