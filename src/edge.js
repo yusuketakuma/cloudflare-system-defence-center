@@ -408,7 +408,7 @@ export async function wafLeaseStatus(db, leaseId) {
   const lease = await statement(db, 'SELECT lease_id,asset_id,state,owned_observed,last_code FROM leases WHERE lease_id=?', leaseId).first();
   if (!lease) return null;
   const receipt = await statement(db, `SELECT state FROM mutation_receipts WHERE lease_id=? AND kind='ADD'
-    ORDER BY created_at DESC LIMIT 1`, leaseId).first();
+    ORDER BY created_at DESC,rowid DESC LIMIT 1`, leaseId).first();
   return {
     api_accepted: lease.state !== 'planned' && ['submitted', 'completed'].includes(receipt?.state),
     list_observed: lease.owned_observed === 1,
