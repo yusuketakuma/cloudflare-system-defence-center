@@ -361,7 +361,7 @@ export async function registerPublication(body, { repo, now, verifyRelease, veri
   // asset申告は必須の中央生成4metadata+bundleを含み、説明画像を含むplan公開集合の
   // exact申告である。各sha256/sizeはplan正本と一致必須(名称一致だけでは差し替えassetを排除できない)。
   const names = verification.assets.map(a => a.name);
-  check(new Set(names).size === names.length
+  check(new Set(names).size === names.length && names.length === plan.assets.length
     && REGISTER_ASSETS.every(n => names.includes(n)),
     422, 'ASSET_SET_MISMATCH');
   const planAsset = new Map(plan.assets.map(a => [a.name, a]));
