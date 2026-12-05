@@ -2,7 +2,7 @@ import { HttpError, readJSON, strictJSON, digest } from '../../../src/security.j
 import { boundary, scope } from '../../crypto.js';
 import { AutoRepository, autoAttemptId } from './repository.js';
 import { verifyPublisherOidc } from './github-oidc.js';
-import { reservePublication, finalizePublication, registerPublication } from './publication.js';
+import { reservePublication, finalizePublication, registerPublication, readPublicationAsset } from './publication.js';
 import { githubVerifierConfig, createGithubVerifier, createGithubAcceptanceVerifier } from './github-verify.js';
 import { resolveStoredAcceptance, registerPublisherAcceptance, readPublisherAcceptance } from './acceptance.js';
 import { registerObjectManifest, putObjectChunk, verifyObject, CHUNK_BYTES } from './artifact-store.js';
@@ -76,6 +76,7 @@ const OPERATIONS = {
   '/v3/mcs/publications/register': 'register_publication',
   '/v3/mcs/publications/acceptances/register': 'register_acceptance',
   '/v3/mcs/publications/acceptances/read': 'read_acceptance',
+  '/v3/mcs/publications/assets/read': 'read_assets',
 };
 
 // content-lengthの宣言がない・実際より小さい要求でも上限を超えて溜めない: 読みながら数え、超えた時点で打ち切る。
@@ -176,6 +177,8 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
           verifyAcceptance: createGithubAcceptanceVerifier(gh, { fetcher }) });
       } else if (path === '/v3/mcs/publications/acceptances/read') {
         data = await readPublisherAcceptance(body, { repo });
+      } else if (path === '/v3/mcs/publications/assets/read') {
+        data = await readPublicationAsset(body, { repo, now, publisherIdentity: oidc.publisherIdentity });
       } else {
         let signing;
         try {

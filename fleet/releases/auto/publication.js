@@ -257,6 +257,41 @@ function sameAutoScope(a, b) {
 
 const REGISTER_ASSETS = Object.freeze([...Object.values(RESERVED_ASSETS), BUNDLE_ASSET]);
 
+function base64Encode(bytes) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 32768)
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+  return btoa(binary);
+}
+
+/**
+ * POST /v3/mcs/publications/assets/read: publisher復旧/転送用に、finalizeで
+ * 中央生成したmetadata asset bytesをplanのsha256/sizeへ束縛して返す。
+ * candidate bytesはpublisher自身が既に持ち、ここでは公開計画済みassetだけを返す。
+ */
+export async function readPublicationAsset(body, { repo, now, publisherIdentity }) {
+  const request = parsePublisherInput(body, 'PublicationAssetReadRequest');
+  const pub = await publication(repo, request.publication_id);
+  check(pub, 404, 'PUBLICATION_NOT_FOUND');
+  check(publisherIdentity && pub.publisher_identity === publisherIdentity, 403, 'SCOPE_DENIED');
+  check(pub.revision === request.expected_revision && pub.fencing_token === request.fencing_token
+    && (pub.phase === 'packaged' || pub.phase === 'registered'), 409, 'PUBLICATION_CAS');
+  const row = await repo.db.prepare(`SELECT bytes,size,object_sha256 FROM mcs_auto_publication_assets
+    WHERE publication_id=? AND asset_name=?`).bind(pub.publication_id, request.asset_name).first();
+  check(row, 404, 'ASSET_NOT_FOUND');
+  const bytes = typeof row.bytes === 'string' ? encoder.encode(row.bytes)
+    : row.bytes instanceof Uint8Array ? row.bytes
+      : row.bytes instanceof ArrayBuffer ? new Uint8Array(row.bytes) : null;
+  check(bytes && bytes.length === row.size && row.size === request.size
+    && row.object_sha256 === request.sha256, 409, 'ASSET_MISMATCH');
+  check(await digest(bytes) === request.sha256, 409, 'ASSET_CORRUPT');
+  return validateAutoValue({
+    schema_version: 'mcs.publication-asset.v3', request_id: request.request_id,
+    publication_id: pub.publication_id, asset_name: request.asset_name,
+    sha256: request.sha256, size: request.size, content_base64: base64Encode(bytes), served_at: now,
+  }, { definition: 'PublicationAsset' });
+}
+
 /**
  * POST /v3/mcs/publications/register: 公開済みGitHub releaseを中央が再照合して
  * PublicationRecordを不変登録する。callerのverificationは契約検査+束縛照合に

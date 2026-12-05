@@ -315,6 +315,18 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
   const envelope = JSON.parse(pubRow.finalize_response_raw);
   const planBytes = Uint8Array.from(atob(envelope.payload.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
   const plan = JSON.parse(new TextDecoder().decode(planBytes));
+
+  // publisherは中央生成metadata bytesをplanのrevision/fencing/hashへ束縛して取得できる。
+  const coreAsset = plan.assets.find(a => a.name === 'release-core.json');
+  const assetRead = await f.pubHit('/v3/mcs/publications/assets/read', {
+    schema_version: 'mcs.publication-asset-read-request.v3', request_id: uuid(), publication_id: pubId,
+    expected_revision: pubRow.revision, fencing_token: pubRow.fencing_token,
+    asset_name: coreAsset.name, sha256: coreAsset.sha256, size: coreAsset.size });
+  assert.equal(assetRead.status, 200, JSON.stringify(await assetRead.clone().json().catch(() => null)));
+  const assetDoc = await assetRead.json();
+  assert.equal(assetDoc.schema_version, 'mcs.publication-asset.v3');
+  assert.equal(atob(assetDoc.content_base64), canonical(core));
+
   const verificationAssets = plan.assets.map((a, i) => ({ asset_id: i + 1, name: a.name, sha256: a.sha256, size: a.size, verified: true }));
   const verification = { schema_version: 'mcs.github-verification.v3', publication_id: pubId,
     github_release_id: GITHUB_RELEASE_ID, source: SOURCE,
