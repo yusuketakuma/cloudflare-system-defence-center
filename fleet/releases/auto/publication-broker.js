@@ -3,7 +3,7 @@ import { boundary, scope } from '../../crypto.js';
 import { AutoRepository, autoAttemptId } from './repository.js';
 import { verifyPublisherOidc } from './github-oidc.js';
 import { reservePublication, finalizePublication, registerPublication } from './publication.js';
-import { githubVerifierConfig, createGithubVerifier } from './github-verify.js';
+import { githubVerifierConfig, createGithubVerifier, createGithubAcceptanceVerifier } from './github-verify.js';
 import { resolveStoredAcceptance, registerPublisherAcceptance, readPublisherAcceptance } from './acceptance.js';
 import { registerObjectManifest, putObjectChunk, verifyObject, CHUNK_BYTES } from './artifact-store.js';
 import { hashAutoV3 } from './contracts.js';
@@ -164,7 +164,16 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
         const { replayed: _replayed, ...record } = data;
         data = record;
       } else if (path === '/v3/mcs/publications/acceptances/register') {
-        data = await registerPublisherAcceptance(body, { repo, now, env, publisherIdentity: oidc.publisherIdentity });
+        // 受入票の新規署名は固定collector workflowだけに許す。manual復旧などの
+        // 別publisher workflowはreadできてもregisterできない。
+        const collectorRef = typeof env.MCS_ACCEPTANCE_COLLECTOR_WORKFLOW_REF === 'string'
+          ? env.MCS_ACCEPTANCE_COLLECTOR_WORKFLOW_REF : null;
+        check(collectorRef !== null && collectorRef.length > 0, 503, 'PUBLISHER_CONFIG');
+        check(oidc.claims.workflow_ref === collectorRef, 403, 'PUBLISHER_OIDC_DENIED');
+        const gh = githubVerifierConfig(env);
+        check(gh, 503, 'GITHUB_VERIFY_UNAVAILABLE');
+        data = await registerPublisherAcceptance(body, { repo, now, env, publisherIdentity: oidc.publisherIdentity,
+          verifyAcceptance: createGithubAcceptanceVerifier(gh, { fetcher }) });
       } else if (path === '/v3/mcs/publications/acceptances/read') {
         data = await readPublisherAcceptance(body, { repo });
       } else {
