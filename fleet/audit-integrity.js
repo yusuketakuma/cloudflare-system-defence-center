@@ -82,6 +82,6 @@ export async function auditDigestSweep(repo,env,tenant,now,{signing=auditSigning
 export async function auditIntegrityView(repo,tenant) {
   const head=await repo.db.prepare('SELECT * FROM audit_chain_state WHERE tenant_id=?').bind(tenant).first();
   const pending=(await repo.db.prepare('SELECT COUNT(*) AS c FROM audit_events WHERE tenant_id=? AND entry_hash IS NULL').bind(tenant).first()).c;
-  const latest=await repo.db.prepare('SELECT digest_id,seq,head_hash,payload,signature,created_at FROM audit_digests WHERE tenant_id=? ORDER BY created_at DESC LIMIT 1').bind(tenant).first();
+  const latest=await repo.db.prepare('SELECT digest_id,seq,head_hash,payload,signature,created_at FROM audit_digests WHERE tenant_id=? ORDER BY seq DESC,digest_id DESC LIMIT 1').bind(tenant).first();
   return {chain:head?{seq:head.last_seq,head_hash:head.head_hash,updated_at:head.updated_at}:null,pending_unlinked:pending,latest_digest:latest};
 }

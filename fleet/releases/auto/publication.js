@@ -257,6 +257,41 @@ function sameAutoScope(a, b) {
 
 const REGISTER_ASSETS = Object.freeze([...Object.values(RESERVED_ASSETS), BUNDLE_ASSET]);
 
+function base64Encode(bytes) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 32768)
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+  return btoa(binary);
+}
+
+/**
+ * POST /v3/mcs/publications/assets/read: publisher復旧/転送用に、finalizeで
+ * 中央生成したmetadata asset bytesをplanのsha256/sizeへ束縛して返す。
+ * candidate bytesはpublisher自身が既に持ち、ここでは公開計画済みassetだけを返す。
+ */
+export async function readPublicationAsset(body, { repo, now, publisherIdentity }) {
+  const request = parsePublisherInput(body, 'PublicationAssetReadRequest');
+  const pub = await publication(repo, request.publication_id);
+  check(pub, 404, 'PUBLICATION_NOT_FOUND');
+  check(publisherIdentity && pub.publisher_identity === publisherIdentity, 403, 'SCOPE_DENIED');
+  check(pub.revision === request.expected_revision && pub.fencing_token === request.fencing_token
+    && (pub.phase === 'packaged' || pub.phase === 'registered'), 409, 'PUBLICATION_CAS');
+  const row = await repo.db.prepare(`SELECT bytes,size,object_sha256 FROM mcs_auto_publication_assets
+    WHERE publication_id=? AND asset_name=?`).bind(pub.publication_id, request.asset_name).first();
+  check(row, 404, 'ASSET_NOT_FOUND');
+  const bytes = typeof row.bytes === 'string' ? encoder.encode(row.bytes)
+    : row.bytes instanceof Uint8Array ? row.bytes
+      : row.bytes instanceof ArrayBuffer ? new Uint8Array(row.bytes) : null;
+  check(bytes && bytes.length === row.size && row.size === request.size
+    && row.object_sha256 === request.sha256, 409, 'ASSET_MISMATCH');
+  check(await digest(bytes) === request.sha256, 409, 'ASSET_CORRUPT');
+  return validateAutoValue({
+    schema_version: 'mcs.publication-asset.v3', request_id: request.request_id,
+    publication_id: pub.publication_id, asset_name: request.asset_name,
+    sha256: request.sha256, size: request.size, content_base64: base64Encode(bytes), served_at: now,
+  }, { definition: 'PublicationAsset' });
+}
+
 /**
  * POST /v3/mcs/publications/register: 公開済みGitHub releaseを中央が再照合して
  * PublicationRecordを不変登録する。callerのverificationは契約検査+束縛照合に
@@ -323,17 +358,26 @@ export async function registerPublication(body, { repo, now, verifyRelease, veri
     && plan.release.source_commit === pub.source_commit
     && plan.release.code_seq === pub.code_seq
     && Array.isArray(plan.assets), 500, 'PUBLICATION_INCONSISTENT');
-  // asset申告は中央生成4metadata+bundleのexact集合。各sha256/sizeはplan正本と一致必須
-  // (名称一致だけでは差し替えassetを排除できない)。
+  // asset申告は必須の中央生成4metadata+bundleを含み、説明画像を含むplan公開集合の
+  // exact申告である。各sha256/sizeはplan正本と一致必須(名称一致だけでは差し替えassetを排除できない)。
   const names = verification.assets.map(a => a.name);
-  check(new Set(names).size === names.length
-    && names.length === REGISTER_ASSETS.length && REGISTER_ASSETS.every(n => names.includes(n)),
+  check(new Set(names).size === names.length && names.length === plan.assets.length
+    && REGISTER_ASSETS.every(n => names.includes(n)),
     422, 'ASSET_SET_MISMATCH');
   const planAsset = new Map(plan.assets.map(a => [a.name, a]));
   for (const a of verification.assets) {
     const expected = planAsset.get(a.name);
     check(expected && expected.sha256 === a.sha256 && expected.size === a.size, 422, 'ASSET_MISMATCH');
   }
+  // GitHub原証拠hashもcaller申告値をそのまま採用しない。plan/observation検証を
+  // 通過した公開asset集合・release id/tag/commit/observed_atから決定的に再構成し、
+  // publisher側の証拠hash導出(json sorted keys+compact separators)と照合する。
+  const evidence = { github_release_id: verification.github_release_id,
+    tag: verification.source.tag, commit: verification.source.commit,
+    assets: verification.assets.map(({ asset_id, name, size, sha256 }) => ({ asset_id, name, size, sha256 })),
+    observed_at: verification.observed_at };
+  check(await digest(canonical(evidence)) === verification.release_attestation_evidence_sha256,
+    422, 'GITHUB_EVIDENCE_MISMATCH');
   check(typeof verifyRelease === 'function', 503, 'GITHUB_VERIFY_UNAVAILABLE');
   const observed = await verifyRelease({ pub, verification });
   check(observed && Number.isSafeInteger(observed.observed_at), 503, 'GITHUB_VERIFY_UNAVAILABLE');

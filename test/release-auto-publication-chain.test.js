@@ -135,6 +135,7 @@ async function setup(t) {
 
 // ---- publisher側材料 ----
 const BUNDLE = (() => { const b = new Uint8Array(3000); for (let i = 0; i < b.length; i++) b[i] = i % 251; return b; })();
+const IMAGE = new TextEncoder().encode('synthetic-release-notes-image');
 const CORE = { schema_version: 'sdc.release.core.v1', product: 'hermes-mcs', trust_domain: TD,
   environment: ENV_NAME, stream_id: STREAM, code_seq: CODE_SEQ, commit: COMMIT,
   artifact: { format: 'git-bundle-v2', object_format: 'sha1', sha256: null, size: BUNDLE.length },
@@ -163,8 +164,15 @@ function seedV1Attestation(db) {
     .run('hermes-mcs', TD, ENV_NAME, STREAM, H3, NOW - 10000, NOW + 86400000,
       JSON.stringify({ product: 'hermes-mcs', trust_domain: TD, environment: ENV_NAME, stream_id: STREAM,
         root_version: 1, metadata_epoch: 1, not_before: NOW - 10000, expires_at: NOW + 86400000, previous_trust_digest: null }), NOW);
+  db.sqlite.prepare(`INSERT INTO release_trust_current(product,trust_domain,environment,stream_id,root_version,trust_digest,metadata_epoch,updated_at)
+    VALUES(?,?,?,?,1,?,1,?)`).run('hermes-mcs', TD, ENV_NAME, STREAM, H3, NOW);
   db.sqlite.prepare(`INSERT INTO release_bindings(product,trust_domain,environment,stream_id,code_seq,release_id,metadata_epoch,created_at)
     VALUES(?,?,?,?,?,?,1,?)`).run('hermes-mcs', TD, ENV_NAME, STREAM, CODE_SEQ, H2, NOW);
+  db.sqlite.prepare(`INSERT INTO release_attestations(manifest_digest,trust_digest,product,trust_domain,environment,stream_id,code_seq,release_id,metadata_epoch,signer_kid,issued_at,not_before,expires_at,signer_not_before,signer_expires_at,attestation,created_at)
+    VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?)`)
+    .run('9'.repeat(64), H3, 'hermes-mcs', TD, ENV_NAME, STREAM, CODE_SEQ, H2, '7'.repeat(64),
+      NOW, NOW - 1000, NOW - 1, NOW - 10000, NOW + 86400000,
+      JSON.stringify({ ...ATTESTATION, note: 'expired-newer' }), NOW);
   db.sqlite.prepare(`INSERT INTO release_attestations(manifest_digest,trust_digest,product,trust_domain,environment,stream_id,code_seq,release_id,metadata_epoch,signer_kid,issued_at,not_before,expires_at,signer_not_before,signer_expires_at,attestation,created_at)
     VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?)`)
     .run(H, H3, 'hermes-mcs', TD, ENV_NAME, STREAM, CODE_SEQ, H2, '7'.repeat(64),
@@ -280,6 +288,19 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
   const vRes = await (await f.pubHit('/v3/mcs/publications/objects/verify', verify)).json();
   assert.equal(vRes.state, 'ready');
 
+  // 説明画像も公開asset集合に含める(5 metadata/bundleだけのsubset登録ではexact照合できない)。
+  const imageSha = await digest(IMAGE);
+  const imageManifest = { ...manifest, request_id: uuid(), sha256: imageSha, size: IMAGE.length,
+    content_type: 'image/png', chunks: [{ index: 0, sha256: imageSha, size: IMAGE.length }] };
+  const imageMRes = await (await f.pubHit('/v3/mcs/publications/object-manifests', imageManifest)).json();
+  const imagePut = await f.pubHit(`/v3/mcs/publications/objects/${imageSha}/chunks/0`, null, { method: 'PUT', raw: IMAGE, headers: {
+    'x-mcs-request-id': uuid(), 'x-mcs-publication-id': pubId, 'x-mcs-fencing-token': String(reservation.fencing_token),
+    'x-mcs-object-manifest-sha256': imageMRes.manifest_sha256 } });
+  assert.equal(imagePut.status, 200);
+  const imageVRes = await (await f.pubHit('/v3/mcs/publications/objects/verify',
+    { ...verify, request_id: uuid(), manifest_sha256: imageMRes.manifest_sha256 })).json();
+  assert.equal(imageVRes.state, 'ready');
+
   // 3) finalize: core/compatibility/candidate assets→署名PublishPlan、phase=packaged
   const compatPayload = { schema_version: 'mcs.compatibility.v3', scope: PRODUCT_SCOPE, target: release, profile: PROFILE,
     bases: [{ base_release_id: '6'.repeat(64), base_commit: '5'.repeat(40), base_schema: 2, base_profile_sha256: PROFILE.profile_sha256,
@@ -290,7 +311,8 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
   const finReq = { schema_version: 'mcs.publication-finalize-request.v3', publication_id: pubId,
     expected_revision: reservation.revision, fencing_token: reservation.fencing_token,
     release_core_json: JSON.stringify(core), compatibility_payloads: [compatPayload],
-    candidate_assets: [{ name: 'hermes-mcs.bundle', sha256: bundleSha, size: BUNDLE.length, media_type: 'application/octet-stream' }] };
+    candidate_assets: [{ name: 'hermes-mcs.bundle', sha256: bundleSha, size: BUNDLE.length, media_type: 'application/octet-stream' },
+      { name: 'notes.png', sha256: imageSha, size: IMAGE.length, media_type: 'image/png' }] };
   const finRes = await f.pubHit('/v3/mcs/publications/finalize', finReq);
   assert.equal(finRes.status, 200, JSON.stringify(await finRes.clone().json().catch(() => null)));
   const pubRow = f.db.sqlite.prepare('SELECT * FROM mcs_auto_publications WHERE publication_id=?').get(pubId);
@@ -300,6 +322,18 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
   const envelope = JSON.parse(pubRow.finalize_response_raw);
   const planBytes = Uint8Array.from(atob(envelope.payload.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
   const plan = JSON.parse(new TextDecoder().decode(planBytes));
+
+  // publisherは中央生成metadata bytesをplanのrevision/fencing/hashへ束縛して取得できる。
+  const coreAsset = plan.assets.find(a => a.name === 'release-core.json');
+  const assetRead = await f.pubHit('/v3/mcs/publications/assets/read', {
+    schema_version: 'mcs.publication-asset-read-request.v3', request_id: uuid(), publication_id: pubId,
+    expected_revision: pubRow.revision, fencing_token: pubRow.fencing_token,
+    asset_name: coreAsset.name, sha256: coreAsset.sha256, size: coreAsset.size });
+  assert.equal(assetRead.status, 200, JSON.stringify(await assetRead.clone().json().catch(() => null)));
+  const assetDoc = await assetRead.json();
+  assert.equal(assetDoc.schema_version, 'mcs.publication-asset.v3');
+  assert.equal(atob(assetDoc.content_base64), canonical(core));
+
   const verificationAssets = plan.assets.map((a, i) => ({ asset_id: i + 1, name: a.name, sha256: a.sha256, size: a.size, verified: true }));
   const verification = { schema_version: 'mcs.github-verification.v3', publication_id: pubId,
     github_release_id: GITHUB_RELEASE_ID, source: SOURCE,
@@ -307,7 +341,12 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
     verifier_closure_sha256: VCLS, toolchain_sha256: VTOOL,
     release_attestation_evidence_sha256: H, release_verified: true, immutable: true,
     assets: verificationAssets, observed_at: NOW };
-  f.setGhRelease({ id: GITHUB_RELEASE_ID, tag_name: SOURCE.tag, draft: false, target_commitish: COMMIT,
+  verification.release_attestation_evidence_sha256 = await digest(canonical({
+    github_release_id: verification.github_release_id, tag: verification.source.tag,
+    commit: verification.source.commit,
+    assets: verificationAssets.map(({ asset_id, name, size, sha256 }) => ({ asset_id, name, size, sha256 })),
+    observed_at: verification.observed_at }));
+  f.setGhRelease({ id: GITHUB_RELEASE_ID, tag_name: SOURCE.tag, draft: false, immutable: true, target_commitish: COMMIT,
     assets: verificationAssets.map(a => ({ id: 100 + a.asset_id, name: a.name, size: a.size, digest: 'sha256:' + a.sha256 })) });
   const regReq = { schema_version: 'mcs.publication-register-request.v3', publication_id: pubId,
     expected_revision: pubRow.revision, fencing_token: pubRow.fencing_token, verification };
@@ -316,6 +355,7 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
   const record = await regRes.json();
   assert.equal(record.schema_version, 'mcs.publication-record.v3');
   assert.equal(record.release.release_id, releaseId);
+  assert.ok(record.assets.some(a => a.name === 'notes.png'));
   assert.equal(f.db.sqlite.prepare('SELECT phase FROM mcs_auto_publications WHERE publication_id=?').get(pubId).phase, 'registered');
 
   // 5) device側seedをpublication成果へ束縛してselect/start

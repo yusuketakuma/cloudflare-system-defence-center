@@ -2,7 +2,7 @@ import { HttpError, readJSON, strictJSON, digest } from '../../../src/security.j
 import { boundary, scope } from '../../crypto.js';
 import { AutoRepository, autoAttemptId } from './repository.js';
 import { verifyPublisherOidc } from './github-oidc.js';
-import { reservePublication, finalizePublication, registerPublication } from './publication.js';
+import { reservePublication, finalizePublication, registerPublication, readPublicationAsset } from './publication.js';
 import { githubVerifierConfig, createGithubVerifier, createGithubAcceptanceVerifier } from './github-verify.js';
 import { resolveStoredAcceptance, registerPublisherAcceptance, readPublisherAcceptance } from './acceptance.js';
 import { registerObjectManifest, putObjectChunk, verifyObject, CHUNK_BYTES } from './artifact-store.js';
@@ -76,6 +76,7 @@ const OPERATIONS = {
   '/v3/mcs/publications/register': 'register_publication',
   '/v3/mcs/publications/acceptances/register': 'register_acceptance',
   '/v3/mcs/publications/acceptances/read': 'read_acceptance',
+  '/v3/mcs/publications/assets/read': 'read_assets',
 };
 
 // content-lengthの宣言がない・実際より小さい要求でも上限を超えて溜めない: 読みながら数え、超えた時点で打ち切る。
@@ -176,6 +177,8 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
           verifyAcceptance: createGithubAcceptanceVerifier(gh, { fetcher }) });
       } else if (path === '/v3/mcs/publications/acceptances/read') {
         data = await readPublisherAcceptance(body, { repo });
+      } else if (path === '/v3/mcs/publications/assets/read') {
+        data = await readPublicationAsset(body, { repo, now, publisherIdentity: oidc.publisherIdentity });
       } else {
         let signing;
         try {
@@ -186,11 +189,26 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
         // release-attestation.initial.jsonは同(stream,code_seq)の既存v1
         // attestationを正本として解決する。対象releaseが未登録ならnull→503。
         const resolveAttestation = async ({ pub }) => {
+          const head = await repo.db.prepare(
+            `SELECT c.trust_digest,v.not_before,v.expires_at,v.trust
+             FROM release_trust_current c JOIN release_trust_versions v
+             ON v.product=c.product AND v.trust_domain=c.trust_domain AND v.environment=c.environment
+              AND v.stream_id=c.stream_id AND v.root_version=c.root_version
+             WHERE c.product=? AND c.trust_domain=? AND c.environment=? AND c.stream_id=?`)
+            .bind(pub.product, pub.trust_domain, pub.environment, pub.stream_id).first();
+          if (!head) return null;
+          let trust;
+          try { trust = strictJSON(head.trust, 8); } catch { return null; }
+          const skew = trust && trust.policy && Number.isSafeInteger(trust.policy.max_clock_skew_ms)
+            && trust.policy.max_clock_skew_ms >= 0 ? trust.policy.max_clock_skew_ms : 0;
+          if (!(now + 1000 <= head.expires_at && head.not_before <= now + skew)) return null;
           const row = await repo.db.prepare(
             `SELECT attestation FROM release_attestations
-             WHERE product=? AND trust_domain=? AND environment=? AND stream_id=? AND code_seq=?
-             ORDER BY issued_at DESC, manifest_digest DESC LIMIT 1`)
-            .bind(pub.product, pub.trust_domain, pub.environment, pub.stream_id, pub.code_seq).first();
+             WHERE product=? AND trust_domain=? AND environment=? AND stream_id=? AND code_seq=? AND trust_digest=?
+              AND ?+1000<=expires_at AND ?+1000<=signer_expires_at AND not_before<=?+? AND signer_not_before<=?
+             ORDER BY issued_at DESC, manifest_digest ASC LIMIT 1`)
+            .bind(pub.product, pub.trust_domain, pub.environment, pub.stream_id, pub.code_seq, head.trust_digest,
+              now, now, now, skew, now).first();
           return row ? row.attestation : null;
         };
         data = await finalizePublication(body, { repo, now, signing, publisherIdentity: oidc.publisherIdentity,

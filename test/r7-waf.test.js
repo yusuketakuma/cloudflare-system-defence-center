@@ -286,3 +286,14 @@ test('R7 releaseSweep collects receipts of terminal leases', async () => {
   assert.equal(await planLease(db, scopedPlan('sweep'), NOW + 2), first);
   db.close();
 });
+
+test('0007 restores unique inflight ADD intent after asset-scope migration', async () => {
+  const db = database();
+  await pilotAsset(db, 'intent_unique');
+  const leaseId = await planLease(db, scopedPlan('intent_unique'), NOW);
+  const provider = new Provider();
+  assert.equal(await dispatchLease(db, leaseId, provider, ENV, () => NOW), 'SUBMITTED');
+  assert.throws(() => db.sqlite.prepare(`INSERT INTO mutation_receipts VALUES(?,?, 'ADD','dispatching',NULL,NULL,?,?)`)
+    .run(crypto.randomUUID(), leaseId, NOW + 1, NOW + 1), /UNIQUE/);
+  db.close();
+});

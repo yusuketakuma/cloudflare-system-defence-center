@@ -97,6 +97,17 @@ test('auditChainSweep: entry_hash連鎖・head固定・view',async()=>{
   assert.equal(view.chain.head_hash,r2.head);assert.equal(view.pending_unlinked,0);
 });
 
+test('auditIntegrityView: digest採用は時刻同位でも最大seqを返す',async()=>{
+  const x=setup();
+  sql(x.db,'INSERT INTO audit_digests(tenant_id,digest_id,seq,head_hash,payload,signature,created_at) VALUES(?,?,?,?,?,?,?)',
+    x.s.tenant,'digest-old',1,'1'.repeat(64),'{}',null,NOW);
+  sql(x.db,'INSERT INTO audit_digests(tenant_id,digest_id,seq,head_hash,payload,signature,created_at) VALUES(?,?,?,?,?,?,?)',
+    x.s.tenant,'digest-new',2,'2'.repeat(64),'{}',null,NOW);
+  const view=await auditIntegrityView(x.repo,x.s.tenant);
+  assert.equal(view.latest_digest.digest_id,'digest-new');
+  assert.equal(view.latest_digest.seq,2);
+});
+
 test('integritySweep: assets hash照合・不一致検出・未適用DBはskip',async()=>{
   const x=setup();
   let r=await integritySweep(x.repo,x.s.tenant,NOW);assert.equal(r.skipped,true);
