@@ -123,14 +123,14 @@ export function createGithubAcceptanceVerifier({ token, repository }, { fetcher 
     const runId = refs[0].run_id, attempt = refs[0].run_attempt, workflowId = refs[0].workflow_id;
     check(refs.every(ref => ref.run_id === runId && ref.run_attempt === attempt && ref.workflow_id === workflowId),
       422, 'ACCEPTANCE_JOB_MISMATCH');
-    const run = await apiGet(`/actions/runs/${runId}`);
+    const run = await apiGet(`/actions/runs/${runId}/attempts/${attempt}`);
     // run全体が対象commitで成功し、job_refのworkflow/attemptと一致することを確認する。
     // lane名の意味内容は固定されたCI定義側の責務で、中央は成功した実行事実だけを検証する。
     check(run && run.id === runId && run.status === 'completed' && run.conclusion === 'success'
       && run.event === 'push' && run.head_sha === acceptance.source.commit
       && run.workflow_id === workflowId && run.run_attempt === attempt,
       422, 'ACCEPTANCE_RUN_MISMATCH');
-    const jobsDoc = await apiGet(`/actions/runs/${runId}/jobs?per_page=100`);
+    const jobsDoc = await apiGet(`/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`);
     const jobs = jobsDoc && Array.isArray(jobsDoc.jobs) ? jobsDoc.jobs : null;
     check(jobs !== null && jobsDoc.total_count === jobs.length && jobs.length <= 100, 422, 'ACCEPTANCE_JOB_MISMATCH');
     const byId = new Map(jobs.map(job => [job && job.id, job]));

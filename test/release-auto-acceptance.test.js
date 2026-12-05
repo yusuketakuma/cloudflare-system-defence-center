@@ -165,8 +165,8 @@ test('acceptance verifier: GitHub実行記録とjob_refの成功・commit・run�
   const job = id => ({ id, run_id: 2, run_attempt: 1, head_sha: 'd'.repeat(40), status: 'completed', conclusion: 'success' });
   const respond = value => ({ status: 200, headers: { get: () => 'application/json' }, text: async () => JSON.stringify(value) });
   const fetcher = async url => {
-    if (url.endsWith('/actions/runs/2')) return respond({ id: 2, status: 'completed', conclusion: 'success', event: 'push', head_sha: 'd'.repeat(40), workflow_id: 1, run_attempt: 1 });
-    if (url.includes('/actions/runs/2/jobs')) return respond({ total_count: 6, jobs: [1, 2, 3, 4, 5, 6].map(job) });
+    if (url.endsWith('/actions/runs/2/attempts/1')) return respond({ id: 2, status: 'completed', conclusion: 'success', event: 'push', head_sha: 'd'.repeat(40), workflow_id: 1, run_attempt: 1 });
+    if (url.includes('/actions/runs/2/attempts/1/jobs')) return respond({ total_count: 6, jobs: [1, 2, 3, 4, 5, 6].map(job) });
     throw new Error(url);
   };
   const verify = createGithubAcceptanceVerifier({ token: 'synthetic-token', repository: 'owner/repo' }, { fetcher });
