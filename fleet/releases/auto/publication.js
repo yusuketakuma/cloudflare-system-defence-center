@@ -369,6 +369,15 @@ export async function registerPublication(body, { repo, now, verifyRelease, veri
     const expected = planAsset.get(a.name);
     check(expected && expected.sha256 === a.sha256 && expected.size === a.size, 422, 'ASSET_MISMATCH');
   }
+  // GitHub原証拠hashもcaller申告値をそのまま採用しない。plan/observation検証を
+  // 通過した公開asset集合・release id/tag/commit/observed_atから決定的に再構成し、
+  // publisher側の証拠hash導出(json sorted keys+compact separators)と照合する。
+  const evidence = { github_release_id: verification.github_release_id,
+    tag: verification.source.tag, commit: verification.source.commit,
+    assets: verification.assets.map(({ asset_id, name, size, sha256 }) => ({ asset_id, name, size, sha256 })),
+    observed_at: verification.observed_at };
+  check(await digest(canonical(evidence)) === verification.release_attestation_evidence_sha256,
+    422, 'GITHUB_EVIDENCE_MISMATCH');
   check(typeof verifyRelease === 'function', 503, 'GITHUB_VERIFY_UNAVAILABLE');
   const observed = await verifyRelease({ pub, verification });
   check(observed && Number.isSafeInteger(observed.observed_at), 503, 'GITHUB_VERIFY_UNAVAILABLE');

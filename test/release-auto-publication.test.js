@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fleetDatabase, NOW } from './support.js';
 import { digest } from '../src/security.js';
+import { canonical } from '../fleet/support/contracts.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
 import { finalizePublication, reservePublication, registerPublication, PUBLICATION_LEASE_MS, RESERVED_ASSETS, BUNDLE_ASSET } from '../fleet/releases/auto/publication.js';
 import { hashAutoV3 } from '../fleet/releases/auto/contracts.js';
@@ -293,6 +294,11 @@ async function registerFixture(t) {
     assets: plan.assets.map((a, i) => ({ asset_id: i + 1, name: a.name, sha256: a.sha256, size: a.size, verified: true })),
     observed_at: NOW,
   };
+  verification.release_attestation_evidence_sha256 = await digest(canonical({
+    github_release_id: verification.github_release_id, tag: verification.source.tag,
+    commit: verification.source.commit,
+    assets: verification.assets.map(({ asset_id, name, size, sha256 }) => ({ asset_id, name, size, sha256 })),
+    observed_at: verification.observed_at }));
   const request = { schema_version: 'mcs.publication-register-request.v3', publication_id: pub.publication_id,
     expected_revision: pub.revision, fencing_token: pub.fencing_token, verification };
   const opts = { repo: f.x.repo, now: NOW,
