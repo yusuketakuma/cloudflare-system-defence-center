@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fleetDatabase, NOW, fleetEnv } from './support.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
-import { registerAcceptance, resolveStoredAcceptance } from '../fleet/releases/auto/acceptance.js';
+import { registerAcceptance, registerPublisherAcceptance, readPublisherAcceptance, resolveStoredAcceptance } from '../fleet/releases/auto/acceptance.js';
 import { hashAutoV3 } from '../fleet/releases/auto/contracts.js';
 
 const sql = n => readFileSync(new URL('../fleet/migrations/' + n, import.meta.url), 'utf8');
@@ -142,4 +142,18 @@ test('acceptance: grant無し・realm quarantineでは403で保存しない', as
   // handler単体ではrealm quarantineを直接検査しないため、ここではgrant失効で確認する。
   x.db.sqlite.prepare("UPDATE admin_scope_grants SET expires_at=?").run(NOW);
   await assert.rejects(registerAcceptance(req(acceptance()), { repo: x.repo, s: x.s, admin: x.admin, now: NOW, env: x.env }), e => e.status === 403);
+});
+
+
+test('acceptance: publisher collectorはfull_runだけ登録できreadで同じ票と署名を返す', async t => {
+  const x = await setup(t);
+  const acc = acceptance();
+  const machine = { repo: x.repo, now: NOW, env: x.env, publisherIdentity: 'publisher-1' };
+  const registered = await registerPublisherAcceptance(req(acc), machine);
+  assert.equal(registered.replayed, false);
+  const read = await readPublisherAcceptance({ request_id: 'recovery-1', acceptance_id: acc.acceptance_id }, { repo: x.repo });
+  assert.equal(read.acceptance_sha256, registered.acceptance_sha256);
+  assert.deepEqual(read.acceptance, acc);
+  assert.equal(read.envelope.purpose, 'mcs-release-acceptance-v3');
+  await assert.rejects(registerPublisherAcceptance(req(acceptance({ mode: 'composed' })), machine), e => e.status === 403);
 });

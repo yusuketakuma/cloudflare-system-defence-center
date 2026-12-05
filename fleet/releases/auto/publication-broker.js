@@ -4,7 +4,7 @@ import { AutoRepository, autoAttemptId } from './repository.js';
 import { verifyPublisherOidc } from './github-oidc.js';
 import { reservePublication, finalizePublication, registerPublication } from './publication.js';
 import { githubVerifierConfig, createGithubVerifier } from './github-verify.js';
-import { resolveStoredAcceptance } from './acceptance.js';
+import { resolveStoredAcceptance, registerPublisherAcceptance, readPublisherAcceptance } from './acceptance.js';
 import { registerObjectManifest, putObjectChunk, verifyObject, CHUNK_BYTES } from './artifact-store.js';
 import { hashAutoV3 } from './contracts.js';
 import { createPlatformLogObserver, reportPlatformFailure } from '../../diagnostics/platform-logs.js';
@@ -74,6 +74,8 @@ const OPERATIONS = {
   '/v3/mcs/publications/objects/verify': 'freeze_assets',
   '/v3/mcs/publications/finalize': 'sign_release',
   '/v3/mcs/publications/register': 'register_publication',
+  '/v3/mcs/publications/acceptances/register': 'register_acceptance',
+  '/v3/mcs/publications/acceptances/read': 'read_acceptance',
 };
 
 // content-lengthの宣言がない・実際より小さい要求でも上限を超えて溜めない: 読みながら数え、超えた時点で打ち切る。
@@ -161,6 +163,10 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
         replayedHeader = data.replayed === true ? 'true' : 'false';
         const { replayed: _replayed, ...record } = data;
         data = record;
+      } else if (path === '/v3/mcs/publications/acceptances/register') {
+        data = await registerPublisherAcceptance(body, { repo, now, env, publisherIdentity: oidc.publisherIdentity });
+      } else if (path === '/v3/mcs/publications/acceptances/read') {
+        data = await readPublisherAcceptance(body, { repo });
       } else {
         let signing;
         try {

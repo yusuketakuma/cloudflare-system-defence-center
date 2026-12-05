@@ -41,14 +41,15 @@ function semantics(acceptance, now) {
   }
 }
 
-/** POST /admin/v3/mcs/acceptances/register: 受入票の意味検査→中央署名→不変保存。 */
-export async function registerAcceptance(body, { repo, s, admin, now, env }) {
+async function storeAcceptance(body, { repo, now, env, actor, guard, machine = false }) {
   check(body && typeof body === 'object' && !Array.isArray(body), 400, 'CONTRACT_INVALID');
   const requestId = typeof body.request_id === 'string' && body.request_id.length >= 1 && body.request_id.length <= 128
     ? body.request_id : null;
   check(requestId !== null, 400, 'CONTRACT_INVALID');
   const acceptance = validateAutoValue(body.acceptance, { definition: 'ReleaseAcceptance' });
   semantics(acceptance, now);
+  // GitHub OIDC collectorはfull_runだけを登録できる。composed受入は人の管理面に残す。
+  check(!machine || acceptance.mode === 'full_run', 403, 'ACCEPTANCE_MODE_DENIED');
   const acceptanceSha = await hashAutoV3('release-acceptance', acceptance);
   const prior = await acceptanceRow(repo, acceptance.acceptance_id);
   if (prior) {
@@ -57,24 +58,20 @@ export async function registerAcceptance(body, { repo, s, admin, now, env }) {
       acceptance_id: acceptance.acceptance_id, acceptance_sha256: acceptanceSha,
       envelope: validateAutoValue(JSON.parse(prior.envelope_raw), { definition: 'SignedEnvelope' }), replayed: true };
   }
-  // global release管理権限(self operator_owner+release.rollout.manage grant)を
-  // policy系と同じ3層で要求する。入口read検査→commit guard再検査。
-  check(await policyPermitted(repo, admin, env, now), 403, 'PERMISSION_DENIED');
-  const auth = policyAuth(s, admin, env, now);
   let signing;
   try {
     signing = { kid: env.MCS_AUTO_SIGNING_KID, privateJwk: strictJSON(env.MCS_AUTO_PRIVATE_KEY), pins: strictJSON(env.MCS_AUTO_PINNED_KEYS) };
     check(typeof signing.kid === 'string' && signing.privateJwk && Array.isArray(signing.pins), 503, 'MCS_AUTO_SIGNING_UNAVAILABLE');
   } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(503, 'MCS_AUTO_SIGNING_UNAVAILABLE'); }
   const envelope = await signAutoPayload(acceptance, { purpose: 'mcs-release-acceptance-v3', ...signing, now });
-  const actorRef = await hashAutoV3('actor', { issuer: admin.issuer, subject: admin.subject });
-  const guard = `NOT EXISTS(SELECT 1 FROM mcs_auto_acceptances WHERE acceptance_id=?) AND (${auth.guard.sql})`;
-  const guardArgs = [acceptance.acceptance_id, ...auth.guard.args];
+  const actorRef = await hashAutoV3('actor', actor);
   const acceptanceRaw = canonicalAuto(acceptance, { definition: 'ReleaseAcceptance' });
   const envelopeRaw = canonical(envelope);
   try {
-    await repo.commit(s.tenant, autoAttemptId(), now, 'acceptance_register', guard, guardArgs, [
-      [`INSERT INTO mcs_auto_acceptances(acceptance_id,acceptance_sha256,source_commit,tag,request_id,acceptance_raw,envelope_raw,actor_ref,created_at)
+    await repo.commit('self', autoAttemptId(), now, 'acceptance_register',
+      `NOT EXISTS(SELECT 1 FROM mcs_auto_acceptances WHERE acceptance_id=?) AND (${guard.sql})`,
+      [acceptance.acceptance_id, ...guard.args],
+      [[`INSERT INTO mcs_auto_acceptances(acceptance_id,acceptance_sha256,source_commit,tag,request_id,acceptance_raw,envelope_raw,actor_ref,created_at)
         SELECT ?,?,?,?,?,?,?,?,? WHERE $COMMIT`,
         [acceptance.acceptance_id, acceptanceSha, acceptance.source.commit, acceptance.source.tag,
           requestId, acceptanceRaw, envelopeRaw, actorRef, now]]],
@@ -89,6 +86,37 @@ export async function registerAcceptance(body, { repo, s, admin, now, env }) {
   }
   return { schema_version: 'mcs.acceptance-register-receipt.v3', request_id: requestId,
     acceptance_id: acceptance.acceptance_id, acceptance_sha256: acceptanceSha, envelope, replayed: false };
+}
+
+/** POST /admin/v3/mcs/acceptances/register: 受入票の意味検査→中央署名→不変保存。 */
+export async function registerAcceptance(body, { repo, s, admin, now, env }) {
+  // global release管理権限(self operator_owner+release.rollout.manage grant)を
+  // policy系と同じ3層で要求する。入口read検査→commit guard再検査。
+  check(await policyPermitted(repo, admin, env, now), 403, 'PERMISSION_DENIED');
+  const auth = policyAuth(s, admin, env, now);
+  return storeAcceptance(body, { repo, now, env,
+    actor: { issuer: admin.issuer, subject: admin.subject }, guard: auth.guard });
+}
+
+/** POST /v3/mcs/publications/acceptances/register: 固定GitHub collectorのfull_run受入票を登録する。 */
+export async function registerPublisherAcceptance(body, { repo, now, env, publisherIdentity }) {
+  return storeAcceptance(body, { repo, now, env, machine: true,
+    actor: { publisher_identity: publisherIdentity }, guard: { sql: '1=1', args: [] } });
+}
+
+/** POST /v3/mcs/publications/acceptances/read: publisher復旧用に登録済み受入票と署名envelopeを返す。 */
+export async function readPublisherAcceptance(body, { repo }) {
+  check(body && typeof body === 'object' && !Array.isArray(body), 400, 'CONTRACT_INVALID');
+  const requestId = typeof body.request_id === 'string' && body.request_id.length >= 1 && body.request_id.length <= 128
+    ? body.request_id : null;
+  const acceptanceId = typeof body.acceptance_id === 'string' ? body.acceptance_id : null;
+  check(requestId !== null && acceptanceId !== null, 400, 'CONTRACT_INVALID');
+  const row = await acceptanceRow(repo, acceptanceId);
+  check(row, 404, 'ACCEPTANCE_NOT_FOUND');
+  const acceptance = validateAutoValue(JSON.parse(row.acceptance_raw), { definition: 'ReleaseAcceptance' });
+  return { schema_version: 'mcs.acceptance-read-receipt.v3', request_id: requestId,
+    acceptance_id: acceptanceId, acceptance_sha256: row.acceptance_sha256, acceptance,
+    envelope: validateAutoValue(JSON.parse(row.envelope_raw), { definition: 'SignedEnvelope' }) };
 }
 
 /** finalize用resolver: acceptance_idの保存済み受入票を返す(無ければnull)。 */
