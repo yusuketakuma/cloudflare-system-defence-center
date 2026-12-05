@@ -44,6 +44,7 @@ export function createGithubVerifier({ token, repository }, { fetcher = fetch, n
     // 一致しない場合があるため照合しない(tag→commitは下のgit ref peelで別途照合)。
     check(release && release.id === verification.github_release_id
       && release.tag_name === pub.tag && release.draft === false
+      && release.immutable === true
       && typeof release.target_commitish === 'string', 422, 'GITHUB_RELEASE_MISMATCH');
     const observed = Array.isArray(release.assets) ? release.assets : null;
     check(observed !== null && observed.length <= 64, 422, 'GITHUB_RELEASE_MISMATCH');
@@ -92,7 +93,7 @@ export function createGithubVerifier({ token, repository }, { fetcher = fetch, n
     check(peeled === pub.source_commit, 422, 'GITHUB_TAG_MISMATCH');
     return { observed_at: now(),
       facts: { github_release_id: release.id, tag_name: release.tag_name,
-        target_commitish: release.target_commitish, tag_oid: pub.tag_oid,
+        target_commitish: release.target_commitish, immutable: release.immutable, tag_oid: pub.tag_oid,
         peeled_commit: peeled, assets: facts } };
   };
 }

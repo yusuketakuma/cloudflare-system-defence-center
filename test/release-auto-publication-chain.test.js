@@ -307,7 +307,7 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
     verifier_closure_sha256: VCLS, toolchain_sha256: VTOOL,
     release_attestation_evidence_sha256: H, release_verified: true, immutable: true,
     assets: verificationAssets, observed_at: NOW };
-  f.setGhRelease({ id: GITHUB_RELEASE_ID, tag_name: SOURCE.tag, draft: false, target_commitish: COMMIT,
+  f.setGhRelease({ id: GITHUB_RELEASE_ID, tag_name: SOURCE.tag, draft: false, immutable: true, target_commitish: COMMIT,
     assets: verificationAssets.map(a => ({ id: 100 + a.asset_id, name: a.name, size: a.size, digest: 'sha256:' + a.sha256 })) });
   const regReq = { schema_version: 'mcs.publication-register-request.v3', publication_id: pubId,
     expected_revision: pubRow.revision, fencing_token: pubRow.fencing_token, verification };

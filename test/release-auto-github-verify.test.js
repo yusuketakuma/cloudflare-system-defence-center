@@ -13,7 +13,7 @@ const assets = [
 const verification = { github_release_id: 777, assets };
 
 function ghRelease(over = {}) {
-  return { id: 777, tag_name: 'v3.1.0', draft: false, target_commitish: COMMIT,
+  return { id: 777, tag_name: 'v3.1.0', draft: false, immutable: true, target_commitish: COMMIT,
     assets: [
       { id: 11, name: 'release-core.json', size: 100, digest: 'sha256:' + '1'.repeat(64) },
       { id: 12, name: 'hermes-mcs.bundle', size: 5000, digest: 'sha256:' + '2'.repeat(64) },
@@ -51,6 +51,8 @@ test('github-verify: tag/draft/id/asset不一致・API障害を拒否', async ()
   for (const [name, opts, status] of [
     ['tag違い', { release: ghRelease({ tag_name: 'v9.9.9' }) }, 422],
     ['draft', { release: ghRelease({ draft: true }) }, 422],
+    ['immutable false', { release: ghRelease({ immutable: false }) }, 422],
+    ['immutable欠落', { release: (({ immutable: _immutable, ...release }) => release)(ghRelease()) }, 422],
     ['id違い', { release: ghRelease({ id: 778 }) }, 422],
     ['asset size違い', { release: ghRelease({ assets: [ghRelease().assets[0], { ...ghRelease().assets[1], size: 1 }] }) }, 422],
     ['asset digest欠落', { release: ghRelease({ assets: [ghRelease().assets[0], { id: 12, name: 'hermes-mcs.bundle', size: 5000 }] }) }, 422],
