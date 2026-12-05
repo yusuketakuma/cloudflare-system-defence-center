@@ -99,7 +99,10 @@ export async function registerAcceptance(body, { repo, s, admin, now, env }) {
 }
 
 /** POST /v3/mcs/publications/acceptances/register: 固定GitHub collectorのfull_run受入票を登録する。 */
-export async function registerPublisherAcceptance(body, { repo, now, env, publisherIdentity }) {
+export async function registerPublisherAcceptance(body, { repo, now, env, publisherIdentity, verifyAcceptance }) {
+  check(typeof verifyAcceptance === 'function', 503, 'GITHUB_VERIFY_UNAVAILABLE');
+  const candidate = validateAutoValue(body && body.acceptance, { definition: 'ReleaseAcceptance' });
+  await verifyAcceptance(candidate);
   return storeAcceptance(body, { repo, now, env, machine: true,
     actor: { publisher_identity: publisherIdentity }, guard: { sql: '1=1', args: [] } });
 }
