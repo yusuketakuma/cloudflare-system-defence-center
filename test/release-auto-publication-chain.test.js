@@ -135,6 +135,7 @@ async function setup(t) {
 
 // ---- publisher側材料 ----
 const BUNDLE = (() => { const b = new Uint8Array(3000); for (let i = 0; i < b.length; i++) b[i] = i % 251; return b; })();
+const IMAGE = new TextEncoder().encode('synthetic-release-notes-image');
 const CORE = { schema_version: 'sdc.release.core.v1', product: 'hermes-mcs', trust_domain: TD,
   environment: ENV_NAME, stream_id: STREAM, code_seq: CODE_SEQ, commit: COMMIT,
   artifact: { format: 'git-bundle-v2', object_format: 'sha1', sha256: null, size: BUNDLE.length },
@@ -280,6 +281,19 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
   const vRes = await (await f.pubHit('/v3/mcs/publications/objects/verify', verify)).json();
   assert.equal(vRes.state, 'ready');
 
+  // 説明画像も公開asset集合に含める(5 metadata/bundleだけのsubset登録ではexact照合できない)。
+  const imageSha = await digest(IMAGE);
+  const imageManifest = { ...manifest, request_id: uuid(), sha256: imageSha, size: IMAGE.length,
+    content_type: 'image/png', chunks: [{ index: 0, sha256: imageSha, size: IMAGE.length }] };
+  const imageMRes = await (await f.pubHit('/v3/mcs/publications/object-manifests', imageManifest)).json();
+  const imagePut = await f.pubHit(`/v3/mcs/publications/objects/${imageSha}/chunks/0`, null, { method: 'PUT', raw: IMAGE, headers: {
+    'x-mcs-request-id': uuid(), 'x-mcs-publication-id': pubId, 'x-mcs-fencing-token': String(reservation.fencing_token),
+    'x-mcs-object-manifest-sha256': imageMRes.manifest_sha256 } });
+  assert.equal(imagePut.status, 200);
+  const imageVRes = await (await f.pubHit('/v3/mcs/publications/objects/verify',
+    { ...verify, request_id: uuid(), manifest_sha256: imageMRes.manifest_sha256 })).json();
+  assert.equal(imageVRes.state, 'ready');
+
   // 3) finalize: core/compatibility/candidate assets→署名PublishPlan、phase=packaged
   const compatPayload = { schema_version: 'mcs.compatibility.v3', scope: PRODUCT_SCOPE, target: release, profile: PROFILE,
     bases: [{ base_release_id: '6'.repeat(64), base_commit: '5'.repeat(40), base_schema: 2, base_profile_sha256: PROFILE.profile_sha256,
@@ -290,7 +304,8 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
   const finReq = { schema_version: 'mcs.publication-finalize-request.v3', publication_id: pubId,
     expected_revision: reservation.revision, fencing_token: reservation.fencing_token,
     release_core_json: JSON.stringify(core), compatibility_payloads: [compatPayload],
-    candidate_assets: [{ name: 'hermes-mcs.bundle', sha256: bundleSha, size: BUNDLE.length, media_type: 'application/octet-stream' }] };
+    candidate_assets: [{ name: 'hermes-mcs.bundle', sha256: bundleSha, size: BUNDLE.length, media_type: 'application/octet-stream' },
+      { name: 'notes.png', sha256: imageSha, size: IMAGE.length, media_type: 'image/png' }] };
   const finRes = await f.pubHit('/v3/mcs/publications/finalize', finReq);
   assert.equal(finRes.status, 200, JSON.stringify(await finRes.clone().json().catch(() => null)));
   const pubRow = f.db.sqlite.prepare('SELECT * FROM mcs_auto_publications WHERE publication_id=?').get(pubId);
@@ -316,6 +331,7 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
   const record = await regRes.json();
   assert.equal(record.schema_version, 'mcs.publication-record.v3');
   assert.equal(record.release.release_id, releaseId);
+  assert.ok(record.assets.some(a => a.name === 'notes.png'));
   assert.equal(f.db.sqlite.prepare('SELECT phase FROM mcs_auto_publications WHERE publication_id=?').get(pubId).phase, 'registered');
 
   // 5) device側seedをpublication成果へ束縛してselect/start

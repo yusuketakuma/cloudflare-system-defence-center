@@ -323,11 +323,11 @@ export async function registerPublication(body, { repo, now, verifyRelease, veri
     && plan.release.source_commit === pub.source_commit
     && plan.release.code_seq === pub.code_seq
     && Array.isArray(plan.assets), 500, 'PUBLICATION_INCONSISTENT');
-  // asset申告は中央生成4metadata+bundleのexact集合。各sha256/sizeはplan正本と一致必須
-  // (名称一致だけでは差し替えassetを排除できない)。
+  // asset申告は必須の中央生成4metadata+bundleを含み、説明画像を含むplan公開集合の
+  // exact申告である。各sha256/sizeはplan正本と一致必須(名称一致だけでは差し替えassetを排除できない)。
   const names = verification.assets.map(a => a.name);
   check(new Set(names).size === names.length
-    && names.length === REGISTER_ASSETS.length && REGISTER_ASSETS.every(n => names.includes(n)),
+    && REGISTER_ASSETS.every(n => names.includes(n)),
     422, 'ASSET_SET_MISMATCH');
   const planAsset = new Map(plan.assets.map(a => [a.name, a]));
   for (const a of verification.assets) {
