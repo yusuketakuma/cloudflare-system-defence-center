@@ -137,7 +137,7 @@ export function createGithubAcceptanceVerifier({ token, repository }, { fetcher 
     check(byId.size === jobs.length, 422, 'ACCEPTANCE_JOB_MISMATCH');
     for (const lane of acceptance.lanes) {
       const ref = lane.job_ref, job = byId.get(ref.job_id);
-      check(job && job.id === ref.job_id && job.run_id === ref.run_id
+      check(job && job.id === ref.job_id && job.name === lane.lane && job.run_id === ref.run_id
         && job.run_attempt === ref.run_attempt && job.head_sha === acceptance.source.commit
         && job.status === 'completed' && job.conclusion === 'success',
         422, 'ACCEPTANCE_JOB_MISMATCH');

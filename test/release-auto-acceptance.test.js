@@ -162,7 +162,7 @@ test('acceptance: publisher collectorはfull_runだけ登録できreadで同じ�
 
 test('acceptance verifier: GitHub実行記録とjob_refの成功・commit・runを照合する', async () => {
   const acc = acceptance();
-  const job = id => ({ id, run_id: 2, run_attempt: 1, head_sha: 'd'.repeat(40), status: 'completed', conclusion: 'success' });
+  const job = id => ({ id, name: LANES[id - 1], run_id: 2, run_attempt: 1, head_sha: 'd'.repeat(40), status: 'completed', conclusion: 'success' });
   const respond = value => ({ status: 200, headers: { get: () => 'application/json' }, text: async () => JSON.stringify(value) });
   const fetcher = async url => {
     if (url.endsWith('/actions/runs/2/attempts/1')) return respond({ id: 2, status: 'completed', conclusion: 'success', event: 'push', head_sha: 'd'.repeat(40), workflow_id: 1, run_attempt: 1 });
