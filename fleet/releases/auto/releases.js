@@ -849,7 +849,7 @@ export async function healthRelease(body, { repo, s, auth, now, signing }) {
     && now - head.received_at <= GAP_MS;
   const healthySince = obs.status === 'healthy' && verified && fresh
     ? (continuing ? head.healthy_since : now) : null;
-  const guard = `EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=?)
+  const guard = `EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=? AND phase IN ('grant_issued','started','reported','unknown','verified'))
     AND NOT EXISTS(SELECT 1 FROM mcs_auto_health_heads WHERE tenant_id=? AND device_id=? AND operation_id=? AND latest_sequence>=?)`;
   const guardArgs = [s.tenant, auth.device, obs.operation_id, s.tenant, auth.device, obs.operation_id, obs.health_sequence];
   const writes = [
