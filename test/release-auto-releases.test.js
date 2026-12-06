@@ -793,6 +793,24 @@ test('AT131: health観測のscope/op/target/rollout binding違反は拒否する
   assert.equal(headOf().latest_sequence, before);
 });
 
+test('health: commit時点でoperationが終端化した遅延観測を拒否', async t => {
+  const { f, req, grant } = await startedOp(t);
+  const originalCommit = f.x.repo.commit.bind(f.x.repo);
+  let injected = false;
+  f.x.repo.commit = async (...args) => {
+    if (!injected) {
+      injected = true;
+      // precheck後・commit前に別requestのcancelled_no_effect outcomeが確定した競合を再現する。
+      f.x.db.sqlite.prepare("UPDATE mcs_auto_operations SET phase='cancelled',slot_held=0 WHERE operation_id=?")
+        .run(req.operation_id);
+    }
+    return originalCommit(...args);
+  };
+  await assert.rejects(() => healthRelease(healthObs(req.operation_id, grant, 1), { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }),
+    e => e.status === 409);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_health_heads WHERE operation_id=?').get(req.operation_id).c, 0);
+});
+
 // ---- C6 artifact ----
 import { artifactRelease } from '../fleet/releases/auto/releases.js';
 
