@@ -263,7 +263,7 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
   // 1) reserve
   const buildReq = { schema_version: 'mcs.build-request.v3', request_id: H,
     source: SOURCE, acceptance_id: acceptance.acceptance_id, acceptance_sha256: acceptanceSha,
-    upstream_run_id: null, upstream_run_attempt: null,
+    upstream_run_id: 47524280364, upstream_run_attempt: 1,
     publisher_source_commit: 'f'.repeat(40), publisher_policy_sha256: H, created_at: NOW };
   const res = await f.pubHit('/v3/mcs/publications/reserve', buildReq);
   assert.equal(res.status, 200);
