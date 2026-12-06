@@ -566,6 +566,28 @@ test('pause/resume: epoch増分・pre_pause_status復帰・cancel終端', async 
   assert.equal(c.status, 'cancelled');
 });
 
+test('cancel: commit時点で未解決operationができたら即cancelledを拒否する', async t => {
+  const x = await sealedRollout(t);
+  const r0 = rolloutRowOf(x);
+  const pv0 = await previewRollout(previewReq(ROLLOUT_ID, 'activate_self'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  await rolloutAction(actionReq('activate_self', r0, { preview_sha256: pv0.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const r1 = rolloutRowOf(x);
+  const pvC = await previewRollout(previewReq(ROLLOUT_ID, 'cancel'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const originalCommit = x.repo.commit.bind(x.repo);
+  let injected = false;
+  x.repo.commit = async (...args) => {
+    if (!injected && args[3] === 'rollout_action') {
+      injected = true;
+      // precheck後・commit前に別requestのstartが確定した競合を再現する。
+      seedAutoOp(x, { phase: 'started' });
+    }
+    return originalCommit(...args);
+  };
+  await assert.rejects(rolloutAction(actionReq('cancel', r1, { preview_sha256: pvC.evaluation_sha256, reason_code: 'ROLLOUT_CANCELLED' }),
+    { repo: x.repo, s: S, admin, now: NOW, env: ENV }), e => e.status === 409);
+  assert.equal(rolloutRowOf(x).status, 'active');
+});
+
 test('exclude_unstarted: assignedのみdeferred_no_grant化、in_progressは拒否', async t => {
   const x = await sealedRollout(t);
   const r0 = rolloutRowOf(x);
