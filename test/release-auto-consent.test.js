@@ -420,6 +420,16 @@ test('consent R32: 本文realm_epochを現在realm正本と登録credential real
   assert.equal(receipt.enrollment_revision, 2);
 });
 
+test('consent proposal: policy有効期限のcommit時再検査で期限切れ提案を拒否', async t => {
+  const x = setup(t); await seedCredential(x);
+  const { policy, sha } = await seedPolicy(x); seedEnrollment(x);
+  x.db.sqlite.prepare('UPDATE mcs_auto_policy_versions SET valid_until=?').run(NOW + 100);
+  x.db.beforeBatch = async () => { x.db.clock = () => NOW + 2000; };
+  await assert.rejects(propose(x, { policy, sha }), e => e.status === 409);
+  assert.equal(x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_enrollment_proposals').get().c, 0);
+  assert.equal(x.db.sqlite.prepare('SELECT enrollment_revision FROM mcs_auto_enrollments').get().enrollment_revision, 1);
+});
+
 // R33(SEM10/CSDC_BACKEND): consent.expires_atはrequest時刻の検査だけでなく
 // commit guardでも$NOWへ束縛する。短い期限が署名→batch間に越えた場合、
 // enrollmentをactive化せずconfirm receiptも残さない。
