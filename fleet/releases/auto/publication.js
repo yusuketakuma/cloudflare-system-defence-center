@@ -42,6 +42,7 @@ export async function reservePublication(body, { repo, now, stream: streamCfg, p
   const prior = await publication(repo, publicationId);
   if (prior) {
     check(prior.request_hash === requestHash, 409, 'PUBLICATION_CONFLICT');
+    check(prior.publisher_identity === publisherIdentity, 403, 'SCOPE_DENIED');
     return reservation(request, prior, now);
   }
   const existing = await repo.db.prepare('SELECT publication_id FROM mcs_auto_publications WHERE repo_id=? AND tag=?')
@@ -89,7 +90,10 @@ export async function reservePublication(body, { repo, now, stream: streamCfg, p
     await repo.commit('self', autoAttemptId(), now, 'publication_reserve', guard, guardArgs, writes, {});
   } catch (error) {
     const done = await publication(repo, publicationId);
-    if (done && done.request_hash === requestHash) return reservation(request, done, now);
+    if (done && done.request_hash === requestHash) {
+      check(done.publisher_identity === publisherIdentity, 403, 'SCOPE_DENIED');
+      return reservation(request, done, now);
+    }
     throw error;
   }
   return reservation(request, { ...await publication(repo, publicationId) }, now);

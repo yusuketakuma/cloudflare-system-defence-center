@@ -42,6 +42,8 @@ test('reserve: stream未作成→code_seq=1/fencing=1で予約、同一request�
   assert.equal(r1.issued_at, NOW); assert.equal(r1.expires_at, NOW + PUBLICATION_LEASE_MS);
   const r2 = await reservePublication(req, { repo: x.repo, ...OPTS });
   assert.deepEqual(r2, r1);
+  await assert.rejects(reservePublication(req, { repo: x.repo, ...OPTS, publisherIdentity: 'other-publisher' }),
+    e => e.status === 403);
   const pub = x.db.sqlite.prepare('SELECT * FROM mcs_auto_publications').get();
   assert.equal(pub.phase, 'reserved'); assert.equal(pub.request_hash.length, 64);
   assert.equal(x.db.sqlite.prepare('SELECT next_code_seq,highest_reserved FROM mcs_auto_streams').get().next_code_seq, 2);
