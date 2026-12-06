@@ -663,6 +663,27 @@ test('result: verified Outcomeを記録し署名OutcomeAckを返す', async t =>
     e => e.status === 409 && e.code === 'RESULT_CONFLICT');
 });
 
+test('result: commit時点で高位sequenceが先に確定した遅延reportを拒否', async t => {
+  const { f, req, grant } = await startedOp(t);
+  const outcome = outcomeReq(req.operation_id, grant);
+  const originalCommit = f.x.repo.commit.bind(f.x.repo);
+  let injected = false;
+  f.x.repo.commit = async (...args) => {
+    if (!injected) {
+      injected = true;
+      // precheck後・commit前に別requestの高位reportが確定した競合を再現する。
+      f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_outcomes(tenant_id,device_id,report_id,operation_id,report_sequence,report_raw,report_sha256,grant_id,issued_grant_sha256,received_at,adopted_state)
+        VALUES(?,?,?,?,2,'{}',?,?,?,?,'verified')`)
+        .run(TENANT, DEVICE, uuid(), req.operation_id, H2, grant.grant_id, H3, NOW);
+    }
+    return originalCommit(...args);
+  };
+  await assert.rejects(() => resultRelease(outcome, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }),
+    e => e.status === 409);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_outcomes WHERE operation_id=? AND report_sequence=1')
+    .get(req.operation_id).c, 0);
+});
+
 test('result: SEM24-26の不整合・binding違反を拒否', async t => {
   const { f, req, grant } = await startedOp(t);
   const a = f.x.repo, s = S, au = auth(uuid()), n = NOW, sg = f.sign;

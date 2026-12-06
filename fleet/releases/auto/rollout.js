@@ -818,8 +818,12 @@ export async function rolloutAction(body, { repo, s, admin, now, env }) {
         inputSha, null, request.preview_sha256, rollout.authorization_epoch, newEpoch, request.reason_code,
         canonical(receipt), now]],
   ];
-  const guard = `EXISTS(SELECT 1 FROM mcs_rollouts WHERE rollout_id=? AND revision=? AND health_revision=? AND authorization_epoch=? AND status=?)`;
+  let guard = `EXISTS(SELECT 1 FROM mcs_rollouts WHERE rollout_id=? AND revision=? AND health_revision=? AND authorization_epoch=? AND status=?)`;
   const guardArgs = [rollout.rollout_id, rollout.revision, rollout.health_revision, rollout.authorization_epoch, rollout.status];
+  if (request.action === 'cancel' && nextStatus === 'cancelled') {
+    guard += ` AND NOT EXISTS(SELECT 1 FROM mcs_auto_operations WHERE rollout_id=? AND phase IN ('signing_reserved','grant_issued','started','reported','unknown'))`;
+    guardArgs.push(rollout.rollout_id);
+  }
   try {
     await repo.commit('self', autoAttemptId(), now, 'rollout_action', guard, guardArgs, writes,
       { admin: policyAuth(s, admin, env, now), audit: { action: auditAction, resource: rollout.rollout_id } });

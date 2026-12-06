@@ -42,11 +42,23 @@ function chunkSpec(request) {
 }
 
 /** POST /v3/mcs/publications/object-manifests: 全体hash/size/順序付きchunkを一度だけ固定する。 */
-export async function registerObjectManifest(body, { repo, now }) {
+export async function registerObjectManifest(body, { repo, now, publisherIdentity }) {
   const request = parseAutoInput(body, { definition: 'ObjectManifestRequest' });
   const chunks = chunkSpec(request);
   const manifestSha = await hashAutoV3('object-manifest', request);
   const pub = await publication(repo, request.publication_id);
+  check(pub && pub.publisher_identity === publisherIdentity, 403, 'PUBLISHER_OIDC_DENIED');
+  check(pub.fencing_token === request.fencing_token, 409, 'FENCING_CONFLICT');
+  // objectはcontent-addressedなので、request_idが変わったretryでも既存の同じ
+  // object_sha256を再利用する。finalize後のphase遷移済みpublicationでも、
+  // 新規writeを伴わない同bytesの再照合は冪等に成功させる。
+  const existingObject = await objectRow(repo, request.publication_id, request.sha256);
+  if (existingObject) {
+    check(existingObject.size === request.size, 409, 'OBJECT_CONFLICT');
+    return receipt(request, request.publication_id, existingObject.manifest_sha256,
+      existingObject.object_sha256, existingObject.size,
+      existingObject.status === 'ready' ? 'ready' : 'chunks_incomplete', now);
+  }
   check(pub && pub.phase === 'reserved' && pub.fencing_token === request.fencing_token
     && pub.revision === request.expected_revision && pub.lease_expires_at > now, 409, 'FENCING_CONFLICT');
   const prior = await repo.db.prepare('SELECT * FROM mcs_auto_objects WHERE publication_id=? AND manifest_sha256=?')
@@ -56,7 +68,6 @@ export async function registerObjectManifest(body, { repo, now }) {
     return receipt(request, request.publication_id, manifestSha, prior.object_sha256, prior.size,
       prior.status === 'ready' ? 'ready' : 'chunks_incomplete', now);
   }
-  check(!(await objectRow(repo, request.publication_id, request.sha256)), 409, 'OBJECT_CONFLICT');
   const writes = [
     [`INSERT INTO mcs_auto_objects(publication_id,object_sha256,manifest_raw,manifest_sha256,size,status,revision,evidence_sha256,retention_class)
        SELECT ?,?,?,?,?, 'incomplete',1,NULL,'release' WHERE $COMMIT`,
@@ -83,14 +94,15 @@ export async function registerObjectManifest(body, { repo, now }) {
 
 /** PUT /v3/mcs/publications/objects/{sha256}/chunks/{index}: 期待chunkだけを固定keyへ置く。 */
 export async function putObjectChunk({ publicationId, objectSha256, index, manifestSha256, fencingToken, requestId }, bytes,
-  { repo, store, now }) {
+  { repo, store, now, publisherIdentity }) {
   check(Number.isSafeInteger(index) && index >= 0 && index <= 15, 400, 'CHUNK_INDEX');
   check(typeof requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId), 400, 'REQUEST_ID');
   check(bytes instanceof Uint8Array && bytes.length >= 1 && bytes.length <= CHUNK_BYTES, 413, 'CHUNK_SIZE');
   const obj = await objectRow(repo, publicationId, objectSha256);
   check(obj && obj.manifest_sha256 === manifestSha256, 404, 'OBJECT_NOT_FOUND');
   const pub = await publication(repo, publicationId);
-  check(pub && pub.fencing_token === fencingToken && pub.phase === 'reserved' && pub.lease_expires_at > now, 409, 'FENCING_CONFLICT');
+  check(pub && pub.publisher_identity === publisherIdentity, 403, 'PUBLISHER_OIDC_DENIED');
+  check(pub.fencing_token === fencingToken && pub.phase === 'reserved' && pub.lease_expires_at > now, 409, 'FENCING_CONFLICT');
   const manifest = JSON.parse(obj.manifest_raw);
   const spec = manifest.chunks.find(c => c.index === index);
   check(spec, 404, 'CHUNK_NOT_FOUND');
@@ -170,17 +182,18 @@ export class Sha256 {
 }
 
 /** POST /v3/mcs/publications/objects/verify: 保存chunkをindex順に読み全体hash/sizeを再計算してREADYへCAS。 */
-export async function verifyObject(body, { repo, store, now }) {
+export async function verifyObject(body, { repo, store, now, publisherIdentity }) {
   const request = parseAutoInput(body, { definition: 'ObjectVerifyRequest' });
   const obj = await repo.db.prepare('SELECT * FROM mcs_auto_objects WHERE publication_id=? AND manifest_sha256=?')
     .bind(request.publication_id, request.manifest_sha256).first();
   check(obj, 404, 'OBJECT_NOT_FOUND');
+  const pub = await publication(repo, request.publication_id);
+  check(pub && pub.publisher_identity === publisherIdentity, 403, 'PUBLISHER_OIDC_DENIED');
   if (obj.status === 'ready') {
     check(obj.evidence_sha256, 409, 'VERIFY_CONFLICT');
     return receipt(request, request.publication_id, request.manifest_sha256, obj.object_sha256, obj.size, 'ready', now);
   }
-  const pub = await publication(repo, request.publication_id);
-  check(pub && pub.fencing_token === request.fencing_token && pub.revision === request.expected_revision
+  check(pub.fencing_token === request.fencing_token && pub.revision === request.expected_revision
     && pub.phase === 'reserved' && pub.lease_expires_at > now, 409, 'FENCING_CONFLICT');
   const rows = await chunkRows(repo, request.publication_id, obj.object_sha256);
   const manifest = JSON.parse(obj.manifest_raw);

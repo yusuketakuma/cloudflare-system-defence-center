@@ -315,8 +315,19 @@ test('I5: OIDC publish(reserve→finalize→register)→device select→start→
       { name: 'notes.png', sha256: imageSha, size: IMAGE.length, media_type: 'image/png' }] };
   const finRes = await f.pubHit('/v3/mcs/publications/finalize', finReq);
   assert.equal(finRes.status, 200, JSON.stringify(await finRes.clone().json().catch(() => null)));
+  const initialEnvelope = await finRes.json();
   const pubRow = f.db.sqlite.prepare('SELECT * FROM mcs_auto_publications WHERE publication_id=?').get(pubId);
   assert.equal(pubRow.phase, 'packaged'); assert.equal(pubRow.revision, 2);
+
+  // finalize後のauthorize retryでは、request_idが変わっても同じobject bytesを
+  // content-addressedに再利用し、保存済みfinalize envelopeへ到達できる。
+  const retryMRes = await (await f.pubHit('/v3/mcs/publications/object-manifests',
+    { ...manifest, request_id: uuid() })).json();
+  assert.equal(retryMRes.state, 'ready');
+  assert.equal(retryMRes.manifest_sha256, mRes.manifest_sha256);
+  const retryFin = await f.pubHit('/v3/mcs/publications/finalize', finReq);
+  assert.equal(retryFin.status, 200);
+  assert.equal((await retryFin.json()).payload, initialEnvelope.payload);
 
   // 4) register: plan.assetsからGithubVerificationを構成しGitHub API合成応答を供給
   const envelope = JSON.parse(pubRow.finalize_response_raw);

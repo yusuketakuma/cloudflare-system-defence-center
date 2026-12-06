@@ -755,8 +755,10 @@ export async function resultRelease(body, { repo, s, auth, now, signing }) {
   const attemptState = outcome.state === 'verified' ? 'consumed' : outcome.state === 'unknown' ? 'unknown' : 'terminal';
   const releaseSlot = outcome.state !== 'unknown';
   const guard = `EXISTS(SELECT 1 FROM mcs_auto_operations WHERE tenant_id=? AND device_id=? AND operation_id=? AND phase IN ('grant_issued','started','reported','unknown'))
-    AND NOT EXISTS(SELECT 1 FROM mcs_auto_outcomes WHERE tenant_id=? AND device_id=? AND report_id=?)`;
-  const guardArgs = [s.tenant, auth.device, outcome.operation_id, s.tenant, auth.device, outcome.report_id];
+    AND NOT EXISTS(SELECT 1 FROM mcs_auto_outcomes WHERE tenant_id=? AND device_id=? AND report_id=?)
+    AND NOT EXISTS(SELECT 1 FROM mcs_auto_outcomes WHERE tenant_id=? AND device_id=? AND operation_id=? AND report_sequence>=?)`;
+  const guardArgs = [s.tenant, auth.device, outcome.operation_id, s.tenant, auth.device, outcome.report_id,
+    s.tenant, auth.device, outcome.operation_id, outcome.report_sequence];
   const writes = [
     [`INSERT INTO mcs_auto_outcomes(tenant_id,device_id,report_id,operation_id,report_sequence,report_raw,report_sha256,grant_id,issued_grant_sha256,received_at,adopted_state)
       SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE $COMMIT`,

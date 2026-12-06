@@ -57,20 +57,20 @@ test('artifact flow: manifest→chunk PUT→verify でobjectがreadyになる', 
   const x = setup(t);
   const payload = crypto.getRandomValues(new Uint8Array(4096));
   const { request, chunkBytes, objSha } = await manifestFor(payload);
-  const m = await registerObjectManifest(request, { repo: x.repo, now: NOW });
+  const m = await registerObjectManifest(request, { repo: x.repo, now: NOW, publisherIdentity: 'publisher-test' });
   assert.equal(m.state, 'manifest_fixed'); assert.equal(m.manifest_sha256.length, 64);
   // 同一manifest再送はdedupe replay
-  const m2 = await registerObjectManifest(request, { repo: x.repo, now: NOW });
+  const m2 = await registerObjectManifest(request, { repo: x.repo, now: NOW, publisherIdentity: 'publisher-test' });
   assert.equal(m2.manifest_sha256, m.manifest_sha256);
   const put = await putObjectChunk(
     { publicationId: PUB, objectSha256: objSha, index: 0, manifestSha256: m.manifest_sha256, fencingToken: 7, requestId: uuid() },
-    chunkBytes, { repo: x.repo, store: x.store, now: NOW });
+    chunkBytes, { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' });
   assert.equal(put.state, 'chunks_incomplete');
   assert.equal(x.store.data.size, 1);
   const v = await verifyObject(
     { schema_version: 'mcs.object-verify-request.v3', request_id: uuid(), publication_id: PUB,
       expected_revision: 3, fencing_token: 7, manifest_sha256: m.manifest_sha256 },
-    { repo: x.repo, store: x.store, now: NOW });
+    { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' });
   assert.equal(v.state, 'ready');
   const pub = x.db.sqlite.prepare('SELECT phase,revision FROM mcs_auto_publications').get();
   assert.equal(pub.phase, 'reserved'); assert.equal(pub.revision, 3);
@@ -79,26 +79,41 @@ test('artifact flow: manifest→chunk PUT→verify でobjectがreadyになる', 
   const v2 = await verifyObject(
     { schema_version: 'mcs.object-verify-request.v3', request_id: uuid(), publication_id: PUB,
       expected_revision: 3, fencing_token: 7, manifest_sha256: m.manifest_sha256 },
-    { repo: x.repo, store: x.store, now: NOW });
+    { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' });
   assert.equal(v2.state, 'ready');
+});
+
+test('artifact APIsは予約したpublisher identity以外を拒否する', async t => {
+  const x = setup(t);
+  const payload = crypto.getRandomValues(new Uint8Array(128));
+  const { request, chunkBytes, objSha } = await manifestFor(payload);
+  await assert.rejects(registerObjectManifest(request, { repo: x.repo, now: NOW, publisherIdentity: 'other-publisher' }),
+    e => e.status === 403);
+  const m = await registerObjectManifest(request, { repo: x.repo, now: NOW, publisherIdentity: 'publisher-test' });
+  const chunkArgs = { publicationId: PUB, objectSha256: objSha, index: 0, manifestSha256: m.manifest_sha256, fencingToken: 7, requestId: uuid() };
+  await assert.rejects(putObjectChunk(chunkArgs, chunkBytes,
+    { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'other-publisher' }), e => e.status === 403);
+  await assert.rejects(verifyObject({ schema_version: 'mcs.object-verify-request.v3', request_id: uuid(), publication_id: PUB,
+    expected_revision: 3, fencing_token: 7, manifest_sha256: m.manifest_sha256 },
+    { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'other-publisher' }), e => e.status === 403);
 });
 
 test('artifact flow: raw R2形状のstore.get(R2ObjectBody相当)でもverifyが通る', async t => {
   const x = setup(t);
   const payload = crypto.getRandomValues(new Uint8Array(4096));
   const { request, chunkBytes, objSha } = await manifestFor(payload);
-  const m = await registerObjectManifest(request, { repo: x.repo, now: NOW });
+  const m = await registerObjectManifest(request, { repo: x.repo, now: NOW, publisherIdentity: 'publisher-test' });
   // wrangler例が想定するraw R2 binding: getは{size,arrayBuffer}を返しbytesを直接返さない
   const r2 = { data: x.store.data,
     async get(k) { const b = x.store.data.get(k); return b == null ? null : { size: b.length, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; },
     async put(k, b) { x.store.data.set(k, b); } };
   await putObjectChunk(
     { publicationId: PUB, objectSha256: objSha, index: 0, manifestSha256: m.manifest_sha256, fencingToken: 7, requestId: uuid() },
-    chunkBytes, { repo: x.repo, store: r2, now: NOW });
+    chunkBytes, { repo: x.repo, store: r2, now: NOW, publisherIdentity: 'publisher-test' });
   const v = await verifyObject(
     { schema_version: 'mcs.object-verify-request.v3', request_id: uuid(), publication_id: PUB,
       expected_revision: 3, fencing_token: 7, manifest_sha256: m.manifest_sha256 },
-    { repo: x.repo, store: r2, now: NOW });
+    { repo: x.repo, store: r2, now: NOW, publisherIdentity: 'publisher-test' });
   assert.equal(v.state, 'ready');
 });
 
@@ -106,33 +121,33 @@ test('artifact negatives: fencing不一致・chunk hash/size不一致・未uploa
   const x = setup(t);
   const payload = crypto.getRandomValues(new Uint8Array(2048));
   const { request, chunkBytes, objSha } = await manifestFor(payload);
-  const m = await registerObjectManifest(request, { repo: x.repo, now: NOW });
+  const m = await registerObjectManifest(request, { repo: x.repo, now: NOW, publisherIdentity: 'publisher-test' });
   // fencing token違い
-  await assert.rejects(registerObjectManifest({ ...request, request_id: uuid(), fencing_token: 8 }, { repo: x.repo, now: NOW }), e => e.status === 409);
+  await assert.rejects(registerObjectManifest({ ...request, request_id: uuid(), fencing_token: 8 }, { repo: x.repo, now: NOW, publisherIdentity: 'publisher-test' }), e => e.status === 409);
   // chunk hash不一致のbytes
   await assert.rejects(putObjectChunk(
     { publicationId: PUB, objectSha256: objSha, index: 0, manifestSha256: m.manifest_sha256, fencingToken: 7, requestId: uuid() },
-    crypto.getRandomValues(new Uint8Array(2048)), { repo: x.repo, store: x.store, now: NOW }), e => e.status === 409);
+    crypto.getRandomValues(new Uint8Array(2048)), { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' }), e => e.status === 409);
   // size不一致
   await assert.rejects(putObjectChunk(
     { publicationId: PUB, objectSha256: objSha, index: 0, manifestSha256: m.manifest_sha256, fencingToken: 7, requestId: uuid() },
-    payload.slice(0, 1024), { repo: x.repo, store: x.store, now: NOW }), e => e.status === 409);
+    payload.slice(0, 1024), { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' }), e => e.status === 409);
   // chunk未uploadでverify
   await assert.rejects(verifyObject(
     { schema_version: 'mcs.object-verify-request.v3', request_id: uuid(), publication_id: PUB,
       expected_revision: 3, fencing_token: 7, manifest_sha256: m.manifest_sha256 },
-    { repo: x.repo, store: x.store, now: NOW }), e => e.status === 409);
+    { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' }), e => e.status === 409);
   // layout違反: chunk合計!=size
   const bad = { ...request, request_id: uuid(), size: request.size + 1 };
-  await assert.rejects(registerObjectManifest(bad, { repo: x.repo, now: NOW }), e => e.status === 400);
+  await assert.rejects(registerObjectManifest(bad, { repo: x.repo, now: NOW, publisherIdentity: 'publisher-test' }), e => e.status === 400);
   // 正常PUT→verify
   await putObjectChunk(
     { publicationId: PUB, objectSha256: objSha, index: 0, manifestSha256: m.manifest_sha256, fencingToken: 7, requestId: uuid() },
-    chunkBytes, { repo: x.repo, store: x.store, now: NOW });
+    chunkBytes, { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' });
   const v = await verifyObject(
     { schema_version: 'mcs.object-verify-request.v3', request_id: uuid(), publication_id: PUB,
       expected_revision: 3, fencing_token: 7, manifest_sha256: m.manifest_sha256 },
-    { repo: x.repo, store: x.store, now: NOW });
+    { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' });
   assert.equal(v.state, 'ready');
 });
 
@@ -144,11 +159,11 @@ test('AT141: chunk PUT後のD1 commit失敗はorphanを残すが採用せずretr
   const x = setup(t);
   const payload = crypto.getRandomValues(new Uint8Array(4096));
   const { request, chunkBytes, objSha } = await manifestFor(payload);
-  const m = await registerObjectManifest(request, { repo: x.repo, now: NOW });
+  const m = await registerObjectManifest(request, { repo: x.repo, now: NOW, publisherIdentity: 'publisher-test' });
   const args = { publicationId: PUB, objectSha256: objSha, index: 0, manifestSha256: m.manifest_sha256, fencingToken: 7, requestId: uuid() };
   // object store書込み後のD1 CASを失敗させる
   x.db.failSQL = /UPDATE mcs_auto_chunks SET uploaded=1/;
-  await assert.rejects(() => putObjectChunk(args, chunkBytes, { repo: x.repo, store: x.store, now: NOW }), /SYNTHETIC_DB_FAILURE/);
+  await assert.rejects(() => putObjectChunk(args, chunkBytes, { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' }), /SYNTHETIC_DB_FAILURE/);
   // orphan: storeにはbytesがあるがD1側はuploaded=0
   assert.equal(x.store.data.size, 1);
   assert.equal(x.db.sqlite.prepare('SELECT uploaded FROM mcs_auto_chunks').get().uploaded, 0);
@@ -156,15 +171,15 @@ test('AT141: chunk PUT後のD1 commit失敗はorphanを残すが採用せずretr
   await assert.rejects(() => verifyObject(
     { schema_version: 'mcs.object-verify-request.v3', request_id: uuid(), publication_id: PUB,
       expected_revision: 3, fencing_token: 7, manifest_sha256: m.manifest_sha256 },
-    { repo: x.repo, store: x.store, now: NOW }), /CHUNKS_INCOMPLETE/);
+    { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' }), /CHUNKS_INCOMPLETE/);
   // retry: 同一keyへ同一bytesを再putしD1 CASが成功する
-  const put2 = await putObjectChunk(args, chunkBytes, { repo: x.repo, store: x.store, now: NOW });
+  const put2 = await putObjectChunk(args, chunkBytes, { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' });
   assert.equal(put2.state, 'chunks_incomplete');
   assert.equal(x.store.data.size, 1);
   assert.equal(x.db.sqlite.prepare('SELECT uploaded FROM mcs_auto_chunks').get().uploaded, 1);
   const v = await verifyObject(
     { schema_version: 'mcs.object-verify-request.v3', request_id: uuid(), publication_id: PUB,
       expected_revision: 3, fencing_token: 7, manifest_sha256: m.manifest_sha256 },
-    { repo: x.repo, store: x.store, now: NOW });
+    { repo: x.repo, store: x.store, now: NOW, publisherIdentity: 'publisher-test' });
   assert.equal(v.state, 'ready');
 });

@@ -130,7 +130,7 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
           sha256: await digest(bytes), publication_id: pubId, index: Number(chunk[2]) });
         await recordJti(repo, now, { jti: oidc.jti, publisherIdentity: oidc.publisherIdentity, operation, requestHash, expiresAt: oidc.claims.exp * 1000 });
         const data = await putObjectChunk({ publicationId: pubId, objectSha256: chunk[1], index: Number(chunk[2]),
-          manifestSha256: manifestSha, fencingToken: Number(fencing), requestId: reqId }, bytes, { repo, store, now });
+          manifestSha256: manifestSha, fencingToken: Number(fencing), requestId: reqId }, bytes, { repo, store, now, publisherIdentity: oidc.publisherIdentity });
         return Response.json(data, { status: 200, headers: { 'cache-control': 'no-store' } });
       }
       const { raw, body } = await readJSON(request);
@@ -142,10 +142,10 @@ export function createPublicationBroker(clock = () => Date.now(), { observer = c
         data = await reservePublication(body, { repo, now, stream: streamConfig(env), publisherIdentity: oidc.publisherIdentity,
           publisherRepo: { repository_id: oidc.claims.repository_id, owner_id: oidc.claims.repository_owner_id } });
       else if (path === '/v3/mcs/publications/object-manifests')
-        data = await registerObjectManifest(body, { repo, now });
+        data = await registerObjectManifest(body, { repo, now, publisherIdentity: oidc.publisherIdentity });
       else if (path === '/v3/mcs/publications/objects/verify') {
         check(store, 503, 'PUBLICATION_STORE_UNAVAILABLE');
-        data = await verifyObject(body, { repo, store, now });
+        data = await verifyObject(body, { repo, store, now, publisherIdentity: oidc.publisherIdentity });
       } else if (path === '/v3/mcs/publications/register') {
         // register_publication: GitHub API再照合はenv token/repository設定時のみ。
         // 未設定はverifyRelease未構成→handler内503 fail-closed。
