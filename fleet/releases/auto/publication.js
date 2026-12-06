@@ -334,10 +334,8 @@ export async function registerPublication(body, { repo, now, verifyRelease, veri
   check(typeof oidcRun === 'number' && oidcRun === verification.publisher_run_id
     && typeof oidcAttempt === 'number' && oidcAttempt === verification.publisher_run_attempt,
     403, 'PUBLISHER_RUN_MISMATCH');
-  // BuildRequestがupstream runを宣言している場合、registerのOIDC runと一致必須。
-  const build = JSON.parse(pub.request_raw);
-  check(build.upstream_run_id === null || build.upstream_run_id === undefined ||
-    (build.upstream_run_id === oidcRun && build.upstream_run_attempt === oidcAttempt), 403, 'PUBLISHER_RUN_MISMATCH');
+  // BuildRequestのupstream runはtag CIのrunで、publisher OIDC runとは別のrunを指せる。
+  // 上流側の正当性はacceptanceのjob証拠とsource照合が担い、ここでは現在のpublisher runだけを束縛する。
   check(verification.observed_at <= now + 60000 && verification.observed_at >= now - PUBLICATION_LEASE_MS,
     422, 'VERIFICATION_STALE');
   // sourceは署名済みacceptanceのSourceRefと完全一致を要求(所有者/snapshot含む)。
