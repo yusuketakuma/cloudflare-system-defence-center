@@ -110,7 +110,7 @@ export async function proposeEnrollment(body, { repo, s, admin, now, env }) {
   const actorRef = await hashAutoV3('actor', { issuer: admin.issuer, subject: admin.subject });
   const receipt = proposalReceipt(request, proposalSha, enrollment.enrollment_revision + 1, now, expiresAt);
   const guard = `EXISTS(SELECT 1 FROM mcs_auto_enrollments WHERE tenant_id=? AND installation_id=? AND device_id=? AND realm_epoch=? AND enrollment_revision=?)
-    AND EXISTS(SELECT 1 FROM mcs_auto_policy_versions WHERE policy_id=? AND policy_sha256=? AND active=1)
+    AND EXISTS(SELECT 1 FROM mcs_auto_policy_versions WHERE policy_id=? AND policy_sha256=? AND active=1 AND valid_from<=$NOW AND (valid_until IS NULL OR valid_until>$NOW))
     AND NOT EXISTS(SELECT 1 FROM mcs_auto_enrollment_proposals WHERE tenant_id=? AND proposal_id=?)`;
   const guardArgs = [s.tenant, scope.installation, scope.device_id, scope.realm_epoch, enrollment.enrollment_revision,
     request.rollout_policy_id, request.rollout_policy_sha256, s.tenant, request.proposal_id];
