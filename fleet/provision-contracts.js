@@ -6,7 +6,8 @@ export { canonical };
 export const PROVISION_CHANNEL='authenticated-console-manual-v1';
 export const PROVISION_VALIDATOR='sdc.provision.validator.v1';
 export const PROVISION_MAX=2147483647;
-const purposes={monitor:[],support:['operation','execution-grant','consent-preview'],restart:['restart-operation','restart-execution-grant','restart-consent-preview']};
+const purposes={monitor:[],support:['operation','execution-grant','consent-preview'],restart:['restart-operation','restart-execution-grant','restart-consent-preview'],
+  auto:['mcs-auto-offer-v3','mcs-auto-compatibility-v3','mcs-auto-grant-v3','mcs-auto-ack-v3','mcs-auto-status-v3','mcs-auto-health-ack-v3','mcs-auto-consent-preview-v3','mcs-auto-consent-receipt-v3']};
 const check=(ok,code='INVALID_PROVISION')=>{if(!ok)throw new HttpError(400,code);};
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 export const provisionHash=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
@@ -22,7 +23,7 @@ export function provisionOrigin(value) {
 function pinShape(key,profile) {
   exactFields(key,['kid','purposes','spki','not_before','expires_at']);
   check(typeof key.kid==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(key.kid));
-  check(Array.isArray(key.purposes)&&key.purposes.length>=1&&key.purposes.length<=3&&new Set(key.purposes).size===key.purposes.length&&key.purposes.every(p=>purposes[profile].includes(p)));
+  check(Array.isArray(key.purposes)&&key.purposes.length>=1&&key.purposes.length<=purposes[profile].length&&new Set(key.purposes).size===key.purposes.length&&key.purposes.every(p=>purposes[profile].includes(p)));
   check(typeof key.spki==='string'&&key.spki.length<=2731&&/^[A-Za-z0-9_-]+$/.test(key.spki)&&provisionTime(key.not_before)&&provisionTime(key.expires_at)&&key.expires_at>key.not_before);
 }
 export async function provisionPolicy(env) {
@@ -32,7 +33,7 @@ export async function provisionPolicy(env) {
     const value=strictJSON(env.PROVISION_POLICY);
     exactFields(value,['schema_version','issuer_ref','policy_revision','channel_ref','profiles']);
     check(value.schema_version==='sdc.provision.policy.v1'&&typeof value.issuer_ref==='string'&&/^[a-z0-9][a-z0-9_-]{0,63}$/.test(value.issuer_ref)&&uuid(value.policy_revision)&&value.channel_ref===PROVISION_CHANNEL);
-    check(Array.isArray(value.profiles)&&value.profiles.length>=1&&value.profiles.length<=3&&new Set(value.profiles.map(p=>p?.profile_id)).size===value.profiles.length);
+    check(Array.isArray(value.profiles)&&value.profiles.length>=1&&value.profiles.length<=4&&new Set(value.profiles.map(p=>p?.profile_id)).size===value.profiles.length);
     provisionOrigin('https://'+env.CONSOLE_HOST);
     for(const profile of value.profiles) {
       exactFields(profile,['profile_id','origin','audience','pins']);

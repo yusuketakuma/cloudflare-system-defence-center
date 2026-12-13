@@ -275,7 +275,7 @@ async function provisioningPage(env,s,repo,identity,now,prefix='') {
   for(const profile of view.profiles) {
     const enrollments=view.enrollments.filter(e=>profile.profile_id==='monitor'?e.state==='issued':e.state==='active');
     if(!enrollments.length)continue;
-    content+=`<h2>${escapeHTML({monitor:'初回監視',support:'固定診断',restart:'個別再起動'}[profile.profile_id])}の公開設定</h2><p class="meta">接続先 <code>${escapeHTML(profile.origin)}</code></p>`;
+    content+=`<h2>${escapeHTML({monitor:'初回監視',support:'固定診断',restart:'個別再起動',auto:'自動更新'}[profile.profile_id]??profile.profile_id)}の公開設定</h2><p class="meta">接続先 <code>${escapeHTML(profile.origin)}</code></p>`;
     content+=make('issue',hidden('schema_version','sdc.provision.issue.v1')+hidden('issue_id',crypto.randomUUID())+hidden('profile_id',profile.profile_id)+hidden('expected_generation',0)+hidden('expected_provision_id','')+hidden('device_id','')+`<label>対象の登録 <select name="enrollment_id" data-provision-enrollment required>${enrollments.map(e=>`<option value="${escapeHTML(e.enrollment_id)}" data-device="${escapeHTML(e.device_id??'')}">${escapeHTML(e.enrollment_id)}${e.device_id?' / '+escapeHTML(e.device_id):' / 端末登録前'}</option>`).join('')}</select></label><label>Mac側で保存済みのroot ID <input name="root_id" required autocomplete="off" pattern="[0-9a-f-]{36}"></label>`,'初回設定を発行する');
   }
   content+='<h2>発行済み設定（最新100件まで）</h2>'+(view.heads.length?'':'<p class="empty">発行済みの設定はありません。</p>');
