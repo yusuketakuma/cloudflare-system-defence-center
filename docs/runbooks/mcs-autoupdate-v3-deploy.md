@@ -11,7 +11,7 @@
 
 ## migration適用順
 
-`fleet/migrations/` を番号順に適用する。auto v3の基盤は0020〜0021、面別拡張は0022〜0033、device/telemetry側の付随変更は0034〜0035。適用順は次のとおりで、全flag OFFの状態で先に適用する（schema先行）。
+`fleet/migrations/` を番号順に適用する。auto v3の基盤は0020〜0021、面別拡張は0022〜0033と0036、device/telemetry側の付随変更は0034〜0035、provision auto profileのCHECK拡張は0043。適用順は次のとおりで、全flag OFFの状態で先に適用する（schema先行）。
 
 ```
 0020_mcs_auto_foundation.sql
@@ -30,6 +30,8 @@
 0033_mcs_auto_publication_register.sql
 0034_devices_active_per_installation.sql
 0035_device_telemetry.sql
+0036_mcs_auto_rollout_scope.sql
+0043_provision_auto_profile.sql
 ```
 
 前提として、既存系列（少なくとも `0018_releases.sql`・`0019_release_apply.sql` とsupport各migration）が適用済みであること。auto表が無いDBでは対応するguard項が空になり、旧familyの動作は変わらない。down-migrationは用意しない。schemaは残したままflagで閉じるのがrollback経路である。
