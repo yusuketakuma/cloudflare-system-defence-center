@@ -121,7 +121,10 @@ function telemetryContent(hub,v,now){
     if(s.release)panels.push(panel('版・実行環境',facts(pick(s.release,[['runtime_mode','実行モード'],['installed_commit','配備版（commit）'],['loaded_commit','実行中の版（commit）'],['python_version','Python'],['macos_version','macOS']],{installed_commit:codeCell,loaded_commit:codeCell})),{id:'release',icon:'tag'}));
     content+=`${kpis.length?kpiRow(kpis):''}<div class="flow">${panels.join('')}</div>`;
     if(s.logs){const l=s.logs,tones={critical:'critical',error:'critical',warning:'warning',info:'info'};
-      content+=panel(`ログ（直近${l.window_seconds}秒の窓 / 欠落${l.dropped??0}件）`,`${filterBox({target:'telemetry-logs',label:'ログを絞り込み',placeholder:'重大度・送信元・内容'})}${table({caption:'ログ',id:'telemetry-logs',sortable:true,columns:[{label:'時刻'},{label:'重大度'},{label:'送信元'},{label:'内容'}],rows:l.entries.map(e=>[{text:jst(e.at),sort:e.at},{html:pill(tones[e.level]??'neutral',e.level),sort:e.level},e.source,e.message??'—']),empty:'この窓のログ項目はありません。'})}`,{id:'logs'});}
+      // messageは契約上任意だが現行senderは送らない。1件でもあれば列を出し、無ければ列ごと省略する
+      // (常に「—」だけの列は観測価値がなく、 sender が要約を送る将来の契約能力も損なわない)。
+      const hasMsg=l.entries.some(e=>e.message!==undefined);
+      content+=panel(`ログ（直近${l.window_seconds}秒の窓 / 欠落${l.dropped??0}件）`,`${filterBox({target:'telemetry-logs',label:'ログを絞り込み',placeholder:hasMsg?'重大度・送信元・内容':'重大度・送信元'})}${table({caption:'ログ',id:'telemetry-logs',sortable:true,columns:[{label:'時刻'},{label:'重大度'},{label:'送信元'},...(hasMsg?[{label:'内容'}]:[])],rows:l.entries.map(e=>[{text:jst(e.at),sort:e.at},{html:pill(tones[e.level]??'neutral',e.level),sort:e.level},e.source,...(hasMsg?[e.message??'—']:[])]),empty:'この窓のログ項目はありません。'})}`,{id:'logs'});}
   }
   content+=panel('受信履歴（最新20件）',table({caption:'受信履歴',sortable:true,columns:[{label:'レポートID'},{label:'sequence',num:true},{label:'観測'},{label:'受信'},{label:'項目'}],rows:v.reports.map(r=>[codeCell(r.report_id.slice(0,8)),r.sequence,{text:jst(r.observed_at),sort:r.observed_at},{text:jst(r.received_at),sort:r.received_at},Object.keys(r.sections).join(', ')||'なし']),empty:'履歴はありません。'}),{id:'reports'});
   return content;
