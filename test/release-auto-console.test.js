@@ -6,7 +6,7 @@ import { NOW, fleetDatabase, fleetEnv, accessFixture } from './support.js';
 import { digest } from '../src/security.js';
 import { createConsole } from '../fleet/console.js';
 import { csrfToken } from '../fleet/access.js';
-import { canonicalAuto, hashAutoV3 } from '../fleet/releases/auto/contracts.js';
+import { canonicalAuto, hashAutoV3, validateAutoValue } from '../fleet/releases/auto/contracts.js';
 import { canonical } from '../fleet/support/contracts.js';
 
 // R18: /admin/v3/mcs/policies/* がroot self Console入口から到達し、
@@ -420,4 +420,259 @@ test('console: 新規対象が残るstageにはskipを出さず、未達のま�
   assert.deepEqual(sent.map(r => [r.route, r.status, r.code]),
     [['/admin/v3/mcs/rollouts/preview', 200, undefined], ['/admin/v3/mcs/rollouts/advance', 409, 'STAGE_NOT_READY']]);
   assert.deepEqual({ ...rolloutState(x, rolloutId) }, { current_stage: 'pct10', status: 'active' });
+});
+
+// ---- /auto 運用画面と data-auto フォーム ----
+// 画面が配るscriptをそのままvmで動かし、enrollment提案・policy承認/失効・
+// publication停止/再開・rollout作成の多段呼出しを実HTTP経路で確かめる。
+const unesc = v => v.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+const autoHTML = async x =>
+  (await x.worker.fetch(new Request('https://console.invalid/auto', { headers: consoleHeaders(x) }), x.env)).text();
+// form tagのdata-*と、selectの最初のoptionが持つdata-*を実HTMLから取り出す。
+// browserが属性をdecodeして渡すのと同じく、HTML escapeはここで戻す。
+function formDataset(html, kind) {
+  const tag = new RegExp('<form[^>]*data-auto="' + kind + '"[^>]*>').exec(html)?.[0];
+  assert.ok(tag, kind + ' form is rendered');
+  return Object.fromEntries([...tag.matchAll(/data-([a-z-]+)="([^"]*)"/g)].map(m => [m[1].replace(/-(.)/g, (_, c) => c.toUpperCase()), unesc(m[2])]));
+}
+function firstOptionDataset(html, selectAttr) {
+  const selRe = new RegExp('<select[^>]*' + selectAttr + '[^>]*>([\\s\\S]*?)</select>');
+  const sel = selRe.exec(html)?.[1];
+  assert.ok(sel, selectAttr + ' select is rendered');
+  const opt = /<option[^>]*>/.exec(sel)?.[0];
+  assert.ok(opt, selectAttr + ' has options');
+  return Object.fromEntries([...opt.matchAll(/(?:value|data-([a-z-]+))="([^"]*)"/g)].map(m => [m[1] ? m[1].replace(/-(.)/g, (_, c) => c.toUpperCase()) : 'value', unesc(m[2])]));
+}
+
+async function submitAutoForm(x, html, kind, { fields = {}, selectData = {} } = {}) {
+  const dataset = formDataset(html, kind);
+  const button = { disabled: false }, listeners = {}, sent = [];
+  let shown = '', settle; const settled = new Promise(resolve => { settle = resolve; });
+  const output = { get textContent() { return shown; }, set textContent(value) { shown = value; if (sent.length) settle(); }, scrollIntoView() {} };
+  const form = {
+    dataset, querySelector: sel => selectData[sel] ? { selectedOptions: [{ value: selectData[sel].value, dataset: selectData[sel] }] } : button,
+    querySelectorAll: () => [],
+  };
+  for (const [name, value] of Object.entries(fields))
+    form[name] = typeof value === 'boolean' ? { checked: value } : { value, checked: false };
+  const document = {
+    addEventListener: (type, fn) => (listeners[type] ??= []).push(fn),
+    getElementById: id => id === 'result' ? output : null,
+    querySelector: selector => selector === 'meta[name="csrf"]' ? { content: /<meta name="csrf" content="([^"]*)"/.exec(html)[1] } : null,
+    querySelectorAll: () => [],
+  };
+  const fetch = async (route, init) => {
+    const response = await x.worker.fetch(new Request(new URL(route, 'https://console.invalid/'), { ...init, headers: { ...init.headers, ...consoleHeaders(x) } }), x.env);
+    sent.push({ route, status: response.status, code: (await response.clone().json()).code, body: JSON.parse(init.body) });
+    return response;
+  };
+  const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(html)[1];
+  vm.runInNewContext(script, { document, fetch, crypto, FormData, URL, Blob, WeakMap, Date, JSON, Number, Object, Array, Uint8Array, Error, TextEncoder,
+    setTimeout: () => 0, location: { reload() {}, href: '' }, window: {}, console });
+  for (const fn of listeners.submit) await fn({ target: form, preventDefault() {} });
+  await settled;
+  return { sent, shown, dataset };
+}
+
+test('console: /autoはflagに応じてenrollment・policy・publication・受入票の操作面を描画する', async t => {
+  const x = await setup(t);
+  x.env.MCS_PUBLICATION_ENABLED = 'true';
+  seedAutoEnrollment(x.db, { device: uuid() });
+  await seedAutoPolicy(x.db);
+  const res = await x.worker.fetch(new Request('https://console.invalid/auto', { headers: consoleHeaders(x) }), x.env);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  for (const text of ['id="auto-enrollments"', 'id="auto-policies"', 'id="auto-publications"', 'id="auto-acceptances"', 'enrollmentを提案する', 'previewして承認する', 'href="/auto"']) assert.ok(html.includes(text), text);
+});
+
+test('console: /autoはflag OFFでは操作面を出さない', async t => {
+  const x = await setup(t, { flags: false });
+  const res = await x.worker.fetch(new Request('https://console.invalid/auto', { headers: consoleHeaders(x) }), x.env);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.ok(!html.includes('enrollmentを提案する'));
+  assert.ok(!html.includes('id="auto-policies"'));
+});
+
+test('console: enrollment提案は画面のscriptからscope/profile/revisionを束縛して受理される', { timeout: 20000 }, async t => {
+  const x = await setup(t);
+  const device = uuid();
+  x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'self','synthetic','X','active',?)").run(device, NOW);
+  seedAutoEnrollment(x.db, { device });
+  const { policy, sha } = await seedAutoPolicy(x.db);
+  const html = await autoHTML(x);
+  const devOpt = firstOptionDataset(html, 'data-auto-device');
+  const polOpt = firstOptionDataset(html, 'data-auto-policy');
+  assert.equal(devOpt.value, device, 'picker carries the enrollment device');
+  assert.equal(polOpt.value, policy.policy_id);
+  assert.equal(polOpt.sha, sha);
+  const { sent, shown } = await submitAutoForm(x, html, 'enroll-propose', {
+    selectData: { '[data-auto-device]': devOpt, '[data-auto-policy]': polOpt },
+    fields: {
+      consent_expires: new Date(NOW + 86400000).toISOString().slice(0, 16),
+      win_start: '02:00', win_end: '04:00', timezone: 'Asia/Tokyo',
+      wd0: false, wd1: false, wd2: true, wd3: false, wd4: false, wd5: false, wd6: false,
+      max_prepare_seconds: '60', max_prepare_attempts_24h: '2', max_prepare_seconds_24h: '120',
+      early_adopter: false,
+    },
+  });
+  assert.equal(sent.length, 1, shown);
+  assert.equal(sent[0].route, '/admin/v3/mcs/enrollments/propose');
+  assert.equal(sent[0].status, 200, shown + ' / ' + sent[0].code);
+  const body = sent[0].body;
+  assert.equal(body.schema_version, 'mcs.enrollment-proposal-request.v3');
+  assert.equal(body.scope.device_id, device);
+  assert.equal(body.scope.realm_epoch, REALM);
+  assert.equal(body.profile_sha256, PROFILE.profile_sha256);
+  assert.equal(body.expected_enrollment_revision, 1);
+  assert.deepEqual(body.windows, [{ weekday: 2, start_minute: 120, end_minute: 240 }]);
+  assert.equal(typeof body.consent_expires_at, 'number');
+  const row = x.db.sqlite.prepare('SELECT * FROM mcs_auto_enrollment_proposals WHERE proposal_id=?').get(body.proposal_id);
+  assert.ok(row, 'proposal is persisted');
+  assert.equal(x.db.sqlite.prepare('SELECT enrollment_revision FROM mcs_auto_enrollments WHERE device_id=?').get(device).enrollment_revision, 2, 'proposal CAS advances revision');
+});
+
+test('console: policy承認は画面のscriptからpreview→approveの2段でactiveになる', { timeout: 20000 }, async t => {
+  const x = await setup(t);
+  const html = await autoHTML(x);
+  const policy = rolloutPolicy(1);
+  const { sent, shown } = await submitAutoForm(x, html, 'policy-approve', { fields: { policy_json: JSON.stringify(policy) } });
+  assert.deepEqual(sent.map(r => [r.route, r.status]), [['/admin/v3/mcs/policies/preview', 200], ['/admin/v3/mcs/policies/approve', 200]], shown + ' / ' + sent.map(r => r.code).join(','));
+  const row = x.db.sqlite.prepare('SELECT active FROM mcs_auto_policy_versions WHERE policy_id=? AND policy_revision=1').get(policy.policy_id);
+  assert.equal(row?.active, 1, 'policy is active after the chain');
+});
+
+test('console: policy失効は画面のscriptからpreview→revokeでactiveを落とす', { timeout: 20000 }, async t => {
+  const x = await setup(t);
+  const { policy } = await seedAutoPolicy(x.db);
+  const html = await autoHTML(x);
+  const dataset = formDataset(html, 'policy-revoke');
+  assert.equal(JSON.parse(dataset.policy).policy_id, policy.policy_id, 'revoke form embeds the exact stored policy');
+  const { sent, shown } = await submitAutoForm(x, html, 'policy-revoke');
+  assert.deepEqual(sent.map(r => [r.route, r.status]), [['/admin/v3/mcs/policies/preview', 200], ['/admin/v3/mcs/policies/revoke', 200]], shown + ' / ' + sent.map(r => r.code).join(','));
+  assert.equal(sent[0].body.action, 'revoke');
+  assert.equal(x.db.sqlite.prepare('SELECT active FROM mcs_auto_policy_versions WHERE policy_id=?').get(policy.policy_id).active, 0);
+});
+
+function seedPublicationRecord(x, publicationId, { suspended = false } = {}) {
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,
+    repo_id,tag,tag_oid,source_commit,request_id,request_hash,publisher_policy_sha256,publisher_identity,
+    acceptance_sha256,phase,revision,fencing_token,code_seq,core_digest,target_digest,asset_set_sha256,
+    github_release_id,lease_expires_at,created_at,updated_at)
+    VALUES(?, 'hermes-mcs','td','synthetic','st', 1,'v1.0.0', ?, ?, ?, ?, ?, 'publisher', ?, 'registered',1,1,2, ?,?,?, NULL,?,?,?)`)
+    .run(publicationId, 'b'.repeat(40), 'b'.repeat(40), uuid(), H, H, H, 'c'.repeat(64), 'c'.repeat(64), 'c'.repeat(64), NOW, NOW, NOW);
+  const record = validateAutoValue({
+    schema_version: 'mcs.publication-record.v3', publication_id: publicationId,
+    source: { repository_id: 1, repository_owner_id: 1, tag: 'v1.0.0', tag_oid: 'b'.repeat(40), commit: 'b'.repeat(40), main_snapshot_sha: 'b'.repeat(40) },
+    release: { release_id: H, code_seq: 2, source_commit: 'b'.repeat(40), artifact_sha256: H, artifact_size: 10 },
+    github_release_id: 1,
+    assets: [1, 2, 3, 4, 5].map(i => ({ asset_id: i, name: 'asset-' + i + '.bin', size: 10 + i, sha256: i.toString(16).padStart(64, '0') })),
+    github_release_proof_sha256: H, acceptance_sha256: H, asset_set_sha256: H,
+    immutable: true, registered_at: NOW, last_github_observed_at: NOW, suspended,
+  }, { definition: 'PublicationRecord' });
+  x.db.sqlite.prepare('INSERT INTO mcs_auto_publication_records(publication_id,repo_id,github_release_id,record_raw,record_sha256,registered_at,suspend_epoch) VALUES(?,1,1,?,?,?,0)')
+    .run(publicationId, canonical(record), H, NOW);
+}
+
+test('console: publication停止・再開は画面のscriptからaction_idだけで確定する', { timeout: 20000 }, async t => {
+  const x = await setup(t);
+  x.env.MCS_PUBLICATION_ENABLED = 'true';
+  const publicationId = uuid();
+  seedPublicationRecord(x, publicationId);
+  const html = await autoHTML(x);
+  assert.ok(html.includes('/admin/v3/mcs/publications/' + publicationId + '/suspend'), 'suspend route is embedded');
+  const { sent, shown } = await submitAutoForm(x, html, 'publication');
+  assert.equal(sent.length, 1, shown);
+  assert.equal(sent[0].route, '/admin/v3/mcs/publications/' + publicationId + '/suspend');
+  assert.equal(sent[0].status, 200, shown + ' / ' + sent[0].code);
+  assert.deepEqual(Object.keys(sent[0].body).sort(), ['action_id', 'csrf'], 'wire body is action_id only');
+  const suspended = JSON.parse(x.db.sqlite.prepare('SELECT record_raw FROM mcs_auto_publication_records WHERE publication_id=?').get(publicationId).record_raw);
+  assert.equal(suspended.suspended, true, 'record is suspended');
+  // 停止後の再描画では再開formに変わる。
+  const html2 = await autoHTML(x);
+  assert.ok(html2.includes('/admin/v3/mcs/publications/' + publicationId + '/resume'), 'resume route replaces suspend');
+});
+
+test('console: rollout作成は画面のscriptからpublication/policyを束縛してdraftを作る', { timeout: 20000 }, async t => {
+  const x = await setup(t, { rollout: true });
+  const publicationId = uuid();
+  seedPublicationRecord(x, publicationId);
+  const { policy, sha } = await seedAutoPolicy(x.db);
+  const res = await x.worker.fetch(new Request('https://console.invalid/rollouts', { headers: consoleHeaders(x) }), x.env);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  const pubOpt = firstOptionDataset(html, 'data-create-publication');
+  const polOpt = firstOptionDataset(html, 'data-create-policy');
+  assert.equal(pubOpt.value, publicationId);
+  assert.deepEqual(JSON.parse(pubOpt.scope), { product: 'hermes-mcs', environment: 'synthetic', trust_domain: 'td', stream_id: 'st' });
+  const { sent, shown } = await submitAutoForm(x, html, 'rollout-create', {
+    selectData: { '[data-create-publication]': pubOpt, '[data-create-policy]': polOpt },
+    fields: { pilot_tenants: '' },
+  });
+  assert.equal(sent.length, 1, shown);
+  assert.equal(sent[0].route, '/admin/v3/mcs/rollouts/create');
+  assert.equal(sent[0].status, 200, shown + ' / ' + sent[0].code);
+  const body = sent[0].body;
+  assert.equal(body.schema_version, 'mcs.rollout-create-request.v3');
+  assert.equal(body.policy_sha256, sha);
+  assert.equal(body.expected_policy_revision, 1);
+  const row = x.db.sqlite.prepare('SELECT status,current_stage FROM mcs_rollouts WHERE rollout_id=?').get(body.rollout_id);
+  assert.deepEqual({ status: row?.status, current_stage: row?.current_stage }, { status: 'draft', current_stage: 'self' });
+});
+
+test('console: 端末詳細はv3 enrollment状態を読取り専用で表示する', async t => {
+  const x = await setup(t);
+  const device = uuid();
+  x.db.sqlite.prepare(`INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'self','synthetic','auto端末','active',?)`).run(device, NOW);
+  seedAutoEnrollment(x.db, { device });
+  const res = await x.worker.fetch(new Request('https://console.invalid/devices/' + device, { headers: consoleHeaders(x) }), x.env);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.ok(html.includes('自動更新（v3）'), 'auto panel is rendered');
+  assert.ok(html.includes('rev 1'), 'enrollment revision is shown');
+  // flag OFFでは出さない。
+  const x2 = await setup(t, { flags: false });
+  x2.db.sqlite.prepare(`INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'self','synthetic','auto端末','active',?)`).run(device, NOW);
+  seedAutoEnrollment(x2.db, { device });
+  const res2 = await x2.worker.fetch(new Request('https://console.invalid/devices/' + device, { headers: consoleHeaders(x2) }), x2.env);
+  const html2 = await res2.text();
+  assert.ok(!html2.includes('自動更新（v3）'), 'panel is hidden when the flag is off');
+});
+
+// acceptance登録: 受入票JSONの貼付けから署名envelope発行までを実経路で確かめる。
+// lanesはfull_runのsemantics(全lane executed/success・job証拠)を満たす合成値。
+const ACC_LANES = ['lint-test', 'hygiene', 'standalone-sdk', 'incident-gates', 'macos', 'hermes-integration'];
+const ACC_JOB = { workflow_id: 1, run_id: 2, run_attempt: 1, job_id: 3, artifact_id: null };
+const accLane = name => ({ lane: name, source_commit: 'd'.repeat(40), environment_digest: H, suite_digest: H,
+  evidence_sha256: H, measured_result: 'success', coverage: 'executed', reused_from_commit: null,
+  impact_review_sha256: null, resolution_evidence_sha256: null, job_ref: ACC_JOB, unexecuted_reason: null });
+const b64uKeys = b => btoa(String.fromCharCode(...b)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+
+test('console: 受入票の登録は画面のscriptからrequest_id付きで受理されenvelopeが発行される', { timeout: 20000 }, async t => {
+  const x = await setup(t);
+  x.env.MCS_PUBLICATION_ENABLED = 'true';
+  x.db.sqlite.exec(sql('0032_mcs_auto_acceptances.sql'));
+  const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const spki = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey));
+  const kid = await crypto.subtle.digest('SHA-256', spki).then(b => [...new Uint8Array(b)].map(v => v.toString(16).padStart(2, '0')).join(''));
+  x.env.MCS_AUTO_SIGNING_KID = kid;
+  x.env.MCS_AUTO_PRIVATE_KEY = JSON.stringify(await crypto.subtle.exportKey('jwk', pair.privateKey));
+  x.env.MCS_AUTO_PINNED_KEYS = JSON.stringify([{ kid, purposes: ['mcs-release-acceptance-v3'], spki: b64uKeys(spki), not_before: 0, expires_at: 4102444800000 }]);
+  const acceptance = {
+    schema_version: 'mcs.release-acceptance.v3', acceptance_id: uuid(),
+    source: { repository_id: 1429562320, repository_owner_id: 7, tag: 'v3.1.0', tag_oid: 'c'.repeat(40), commit: 'd'.repeat(40), main_snapshot_sha: 'e'.repeat(40) },
+    mode: 'full_run', policy_sha256: H,
+    lanes: ACC_LANES.map(accLane), release_checks_digest: H,
+    unresolved_product_failures: [], accepted: true, accepted_at: NOW, approved_actor: 'acceptance-actor',
+  };
+  const html = await autoHTML(x);
+  const { sent, shown } = await submitAutoForm(x, html, 'acceptance', { fields: { acceptance_json: JSON.stringify(acceptance) } });
+  assert.equal(sent.length, 1, shown);
+  assert.equal(sent[0].route, '/admin/v3/mcs/acceptances/register');
+  assert.equal(sent[0].status, 200, shown + ' / ' + sent[0].code);
+  assert.equal(typeof sent[0].body.request_id, 'string');
+  assert.ok(sent[0].body.acceptance.acceptance_id === acceptance.acceptance_id, 'pasted document is carried verbatim');
+  const row = x.db.sqlite.prepare('SELECT acceptance_sha256 FROM mcs_auto_acceptances WHERE acceptance_id=?').get(acceptance.acceptance_id);
+  assert.ok(row, 'acceptance is persisted');
+  assert.ok(x.db.sqlite.prepare('SELECT envelope_raw FROM mcs_auto_acceptances WHERE acceptance_id=?').get(acceptance.acceptance_id).envelope_raw.length > 0, 'signed envelope is stored');
 });
