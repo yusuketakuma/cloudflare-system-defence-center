@@ -368,3 +368,16 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 通知: `TELEMETRY_ERRORS`（直近reportでerror/critical 3件以上）、`TELEMETRY_DISK_LOW`（空き10GiB未満）、`TELEMETRY_JOBS_STALLED`（滞留queue最長待機6時間以上）、`TELEMETRY_MISSING`（一度送信開始したactive端末で26時間以上欠損）を既存policy/consent/outbox経路で日次dedupe。一度も送信していない端末はopt-in状態を中央で区別できないため欠損通知の対象外。
 - Console: telemetry集計に直近24時間のerror負荷指標（端末×時間で最大値を取り重複優先reportで膨らまない指標）、配備版分布、error/容量/job滞留の注意端末を追加。
 - 配備: migration 0042をcodeより先に適用する。未適用のままcodeだけ配備するとtelemetry受理が失敗する。
+
+## 2026-12-14 v3自動更新の運用統合（provision auto・hardening・運用UI・telemetry拡張）
+
+- worktree: `/Users/yusuke/workspace/csdc-v3impl` @ `feat/v3-ops-integration`。MCS側は `/Users/yusuke/.mcs-wt/telemetry-v3` @ `feat/telemetry-v3-sections`。両方ともローカルcommitのみでpush/PR/mergeは未実施。
+- 目的: hermes-mcsの現行機能に対するcsdc側の欠落（調査報告2026-12-13の推奨1〜6）を全件実装する。
+- item1 provision auto profile（`5233594`）: MCS mirror由来のauto入りschemaを正本採用し、欠けていた`Bundle.oneOf`のauto変体を正本側で修正。`fleet/provision-contracts.js`のpurposes/maxItemsをauto対応へ拡張。migration 0043でDB CHECK制約にautoを追加（配備はmigrationをcodeより先に適用）。 vectorsは`Three`→`Four known public profiles`へ更新、positive 31/negative 104。
+- item2 v3 hardening統合: `feat/v3-ops-gaps`/`feat/v3-publication-reconcile`の9件をcherry-pick（telemetry差分はmain先行のため破棄）。admitOperationのauto slot制限、旧4family guardのauto未解決slot拒否、publication suspend/resume・GitHub再照合・署名鍵用途分離を統合。runbookのmigration一覧を0043まで更新。
+- item3 v3運用UI（`cf9526d`）: `/auto`運用画面を追加。enrollment提案・policy作成（JSON貼付→preview→sha256→確定）・publication suspend/resume・acceptance登録・rollout作成フォーム・端末詳細のv3 enrollment状態表示。`MCS_AUTO_ENROLLMENT_ENABLED`/`MCS_ROLLOUT_ENABLED`/`MCS_PUBLICATION_ENABLED`で面別表示。
+- item4 telemetry拡張（csdc `ccffa9e`+`cedc52f` / MCS `d55f2866f`）: 契約に`host`/`llm`/`extraction`の3セクションを追加しsections上限8→11。中央は独立validatorでfail-closed維持、raw JSON保存のみで`device_telemetry_metrics`正規化はしない（長期fact化する場合は固定列・保持・削除の同時設計が必要）。Console端末詳細に3パネル追加。MCS側は`collect_host`/`collect_llm`/`collect_extraction`とloopback probe配線を実装し、MCS生成reportが中央validatorを通る相互検証済み。**配備順序: 新MCSが3セクションを送る前に中央csdc側を先に更新する**（逆方向は8セクションsubsetとして受理される）。
+- item5 mirror整合修復（MCS `3a7dcf9ec`）: provision/diagnostics/restart-registration/telemetryの写しを正本とbyte一致へ再同期。`artifact-manifest.schema.json`は製品側コードが参照しないため非収録のまま（OpenAPIと同じ出典記録扱い）。`telemetry/README.md`を`sources.json`台帳へ追加。packet_sha256等のcentral配布provenanceは過去の受領記録なので変更しない（前例305e66809の手順）。mcs-auto/v3 treeは全件byte一致済みを確認。
+- item6 ログmessage列（`edf3527`）: telemetryログの「内容」列を1件でも`message`がある場合だけ表示する実データ駆動へ変更。MCS senderがmessageを送らない現状では列自体が出ず、契約能力と実態の両方に正直な表示。
+- 試験: `npm run check` pass、Node 1391/1391 pass、`test_sandbox_sources.py` OK、`run_sandbox.py`（colima起動・pinned image pull済み）1391/1391 pass。MCS側はruff固定版・`ci/gates.py` 13/13・provision positive 31/negative 104・restart-registration 17/17 reject・frozen assertion全件を直接実行で確認（pytestは稼働MacのI/O競合規約により未実施）。
+- 残（設計空隙・次の判断）: ①`mcs_auto_enrollments.profile_raw`をINSERTする正規経路が未実装で、enrollment行自体もテストではSQL直接seed。migration 0022はprovision統合側の所有と書くが実経路がない。②未マージだったhardeningの統合は完了したがrunbook AT148の「証跡が揃う」判定は実機受入時の確認。③両repoともpush/PR/mergeは未実施で、ユーザー承認が必要。
