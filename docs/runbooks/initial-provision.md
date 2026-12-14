@@ -45,7 +45,7 @@ node fleet/provision-operator-cli.js --approval /path/to/public-approval.json --
 ## 個別に導入する
 
 1. 現地担当者がMCSの私有state rootへ永続保存したroot UUIDを確認する。不明な既存rootを自動で新規化しない。
-2. 独立に確認した管理画面へAccessでログインし、「初回設定の配布」を開く。monitorは未使用enrollmentを選び、device未発行のまま発行できる。support/restartは同じ登録からactiveになった端末に限定する。
+2. 独立に確認した管理画面へAccessでログインし、「初回設定の配布」を開く。monitorは未使用enrollmentを選び、device未発行のまま発行できる。support/restart/autoは同じ登録からactiveになった端末に限定する。autoはv3自動更新の専用profileで、policyへautoを登録した場合だけ画面に現れる。
 3. 対象・環境・用途・root・有効期間を確認し公開JSONを発行する。画面のSHA-256と**exact取得bytes**を現地validatorで照合する。JSONの自己申告、HTTPS形式やREAD成功だけでは真正性の確認にならない。
 4. 製品所有者のvalidator・耐久保存・receiptへ渡す。monitorは従来の登録/二重承認を行い、そのenrollmentの端末が `/v2/provisioning/ack` を送る。ACKを従来R1登録/heartbeatの新条件へ追加しない。
 5. ACK不明は同じID/bytesの再送かmetadata-only statusで照合する。receiptは保存の申告であり、実機の稼働・支援・再起動成功の証明ではない。

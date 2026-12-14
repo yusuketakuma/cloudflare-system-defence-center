@@ -14,6 +14,7 @@ import { configureProvisionAuthority, provisionDeviceGuard } from '../fleet/prov
 // Public synthetic SPKIs only. No private signing keys, real devices or external requests.
 const supportPins=JSON.parse(readFileSync(new URL('../contracts/support/signature-vectors.json',import.meta.url),'utf8')).pinned_keys;
 const restartPins=JSON.parse(readFileSync(new URL('../contracts/support/restart-signature-vectors.json',import.meta.url),'utf8')).pinned_keys;
+const autoPin=JSON.parse(readFileSync(new URL('../contracts/provision/provision-vectors.json',import.meta.url),'utf8')).positive.find(e=>e.name==='auto bundle').value.pins[0];
 const clone=structuredClone,DAY=86400000,ISSUER='https://synthetic.cloudflareaccess.com';
 let access;
 const jwtFixture=()=>access??=accessFixture(fleetEnv(null),NOW);
@@ -35,6 +36,8 @@ const policy=()=>({schema_version:'sdc.provision.policy.v1',issuer_ref:'syntheti
   // The public fixture SPKI is reused in a synthetic policy granting all three required diagnostic purposes.
   {profile_id:'support',origin:'https://support.invalid',audience:'sdc:synthetic',pins:supportPins.map(p=>({...clone(p),purposes:['operation','execution-grant','consent-preview']}))},
   {profile_id:'restart',origin:'https://support.invalid',audience:'sdc:synthetic',pins:clone(restartPins)},
+  // The synthetic auto pin reuses the public fixture SPKI with the vector sha256hex kid and all eight v3 purposes.
+  {profile_id:'auto',origin:'https://auto.invalid',audience:'sdc:auto',pins:[clone(autoPin)]},
 ]});
 
 async function setup(t,{customer=false,configured=true,policyValue=policy()}={}) {
@@ -121,7 +124,7 @@ test('PROVISION monitor ACK belongs to the actual registered enrollment and null
   assert.equal(after.status.current_generation,1);assert.equal(after.status.current_provision_id,o.bundle.provision_id);
 });
 
-for(const profile of ['support','restart'])test(`PROVISION ${profile} uses an existing active device claim and only that profile's public pins`,async t=>{
+for(const profile of ['support','restart','auto'])test(`PROVISION ${profile} uses an existing active device claim and only that profile's public pins`,async t=>{
   const x=await setup(t);await x.activate();const o=await x.issue(profile),b=o.bundle;
   assert.equal(b.device_id,x.identity.device_id);assert.equal(b.claim_id,x.claim_id);
   assert.equal(b.device_epoch,x.db.sqlite.prepare('SELECT policy_epoch FROM devices WHERE tenant_id=? AND device_id=?').get(x.s.tenant,x.identity.device_id).policy_epoch);

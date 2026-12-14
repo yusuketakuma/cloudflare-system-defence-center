@@ -16,7 +16,10 @@ const errors={schema_version:'sdc.telemetry.errors.v1',window_seconds:3600,total
 const performance={schema_version:'sdc.telemetry.performance.v1',disk_free_mb:8192,ledger_bytes:1048576,ledger_wal_bytes:2048};
 const jobs={schema_version:'sdc.telemetry.jobs.v1',semantic_pending:3,semantic_oldest_age_seconds:90,notification_unsettled_attempts:2};
 const release={schema_version:'sdc.telemetry.release.v1',runtime_mode:'standalone',installed_commit:'a1b2c3',python_version:'3.13.7',macos_version:'15.3'};
-const report=(extra={})=>({schema_version:'sdc.device-telemetry.v1',report_id:crypto.randomUUID(),sequence:1,observed_at:NOW,sections:{hardware:hw,operations:ops,logs:logs(),mcs:mcs(),errors,performance,jobs,release},...extra});
+const host={schema_version:'sdc.telemetry.host.v1',cpu_count:10,load1:1.5,load5:2.25,load15:3,mem_total_bytes:17179869184,mem_free_pct:42,swap_used_mb:128.5,swap_total_mb:2048};
+const llm={schema_version:'sdc.telemetry.llm.v1',health:'ok',slots_total:2,slots_busy:1};
+const extraction={schema_version:'sdc.telemetry.extraction.v1',current:850,eligible:1000,poison_gated:12};
+const report=(extra={})=>({schema_version:'sdc.device-telemetry.v1',report_id:crypto.randomUUID(),sequence:1,observed_at:NOW,sections:{hardware:hw,operations:ops,host,logs:logs(),mcs:mcs(),llm,errors,performance,jobs,extraction,release},...extra});
 
 async function setup(t,envExtra={}) {
   const db=fleetDatabase();t.after(()=>db.close());const env={...fleetEnv(db),...envExtra};
@@ -39,7 +42,7 @@ test('telemetry endpoint is enabled by default and explicit false disables it',a
 test('accepts a bounded report and stores only allowlisted section fields',async t=>{
   const x=await setup(t),b=report();
   const r=await x.send(b);assert.equal(r.status,200,JSON.stringify(await r.clone().json()));
-  const j=await r.json();assert.equal(j.code,'accepted');assert.deepEqual(j.sections.sort(),['errors','hardware','jobs','logs','mcs','operations','performance','release']);
+  const j=await r.json();assert.equal(j.code,'accepted');assert.deepEqual(j.sections.sort(),['errors','extraction','hardware','host','jobs','llm','logs','mcs','operations','performance','release']);
   const row=x.db.sqlite.prepare('SELECT * FROM device_telemetry_reports').get();
   assert.equal(row.report_id,b.report_id);assert.equal(row.sequence,1);assert.equal(row.observed_at,NOW);
   const stored=JSON.parse(row.sections);
@@ -47,6 +50,7 @@ test('accepts a bounded report and stores only allowlisted section fields',async
   assert.equal(stored.logs.entries.length,1);
   assert.equal(stored.mcs.health_overall,'degraded');assert.deepEqual(stored.mcs.state_reasons,['extract_backlog','notify_unknown']);
   assert.equal(stored.errors.total,2);assert.equal(stored.performance.disk_free_mb,8192);assert.equal(stored.jobs.semantic_pending,3);assert.equal(stored.release.installed_commit,'a1b2c3');
+  assert.equal(stored.host.mem_free_pct,42);assert.equal(stored.llm.health,'ok');assert.equal(stored.extraction.current,850);
 });
 
 test('accepted report stores normalized fixed metrics without free text',async t=>{
@@ -98,6 +102,20 @@ test('rejects unknown fields, unknown sections, PII messages and out-of-range va
     {...b,sections:{performance:{schema_version:'sdc.telemetry.performance.v1'}}},
     {...b,sections:{jobs:{...jobs,semantic_pending:-1}}},
     {...b,sections:{release:{...release,runtime_mode:'linux'}}},
+    {...b,sections:{host:{...host,load1:-1}}},
+    {...b,sections:{host:{...host,load1:NaN}}},
+    {...b,sections:{host:{...host,swap_used_mb:Infinity}}},
+    {...b,sections:{host:{...host,mem_free_pct:101}}},
+    {...b,sections:{host:{...host,cpu_count:0}}},
+    {...b,sections:{host:{...host,mystery:1}}},
+    {...b,sections:{host:{schema_version:'sdc.telemetry.host.v1'}}},
+    {...b,sections:{llm:{...llm,slots_busy:3}}},
+    {...b,sections:{llm:{...llm,health:'Loading Model'}}},
+    {...b,sections:{llm:{...llm,down_for_seconds:-5}}},
+    {...b,sections:{llm:{schema_version:'sdc.telemetry.llm.v1'}}},
+    {...b,sections:{extraction:{...extraction,current:-1}}},
+    {...b,sections:{extraction:{...extraction,note:'synthetic free text'}}},
+    {...b,sections:{extraction:{schema_version:'sdc.telemetry.extraction.v1'}}},
     {...b,sections:{logs:logs({entries:[{at:NOW,level:'info',source:'/etc/passwd'}]})}},
     {...b,observed_at:NOW+600000},
     {...b,sequence:0},
@@ -220,4 +238,35 @@ test('overview aggregates only the latest telemetry report per device',async t=>
   assert.ok(html.includes('telemetryで注意が必要な端末'));
   assert.ok(html.includes('Synthetic'));
   assert.ok(html.includes('a1b2c3'));
+});
+
+test('console renders host, llm and extraction panels from the latest report',async t=>{
+  const x=await setup(t);
+  assert.equal((await x.send(report({sections:{host,llm,extraction}}))).status,200);
+  const page=await x.console.fetch(new Request('https://console.invalid/devices/'+x.identity.device_id+'/telemetry',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.ok(html.includes('ホスト資源'));
+  assert.ok(html.includes('load平均（1分）'));
+  assert.ok(html.includes('42%'),'mem_free_pct must render as a percentage');
+  assert.ok(html.includes('ローカルLLM'));
+  assert.ok(html.includes('slot使用中'));
+  assert.ok(html.includes('抽出世代カバレッジ'));
+  assert.ok(html.includes('85%'),'derived coverage ratio must render');
+  assert.ok(html.includes('poison gateで保留'));
+});
+
+test('host, llm and extraction sections are stored raw but not normalized into metrics',async t=>{
+  const x=await setup(t);
+  assert.equal((await x.send(report({sections:{host,llm,extraction}}))).status,200);
+  const raw=x.db.sqlite.prepare('SELECT sections FROM device_telemetry_reports').get();
+  const stored=JSON.parse(raw.sections);
+  assert.equal(stored.host.mem_free_pct,42);
+  assert.equal(stored.llm.slots_busy,1);
+  assert.equal(stored.extraction.poison_gated,12);
+  const metrics=x.db.sqlite.prepare('SELECT * FROM device_telemetry_metrics').all();
+  assert.equal(metrics.length,1,'metric row exists for the fixed counters');
+  const columns=Object.keys(metrics[0]);
+  const newFields=['cpu_count','load1','load5','load15','mem_total_bytes','mem_free_pct','swap_used_mb','swap_total_mb','slots_total','slots_busy','down_for_seconds','current','eligible','poison_gated','health'];
+  for(const c of columns)assert.ok(!newFields.includes(c),'no new-section column in metrics: '+c);
 });

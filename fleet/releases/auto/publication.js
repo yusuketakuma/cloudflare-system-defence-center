@@ -1,8 +1,10 @@
-import { HttpError, digest, strictJSON } from '../../../src/security.js';
+import { HttpError, digest, strictJSON, exactFields } from '../../../src/security.js';
 import { canonical } from '../../support/contracts.js';
 import { AUTO_LIMITS, hashAutoV3, parseAutoInput, canonicalAuto, validateAutoValue } from './contracts.js';
 import { derivedUuid } from './consent.js';
-import { autoAttemptId } from './repository.js';
+import { AutoRepository, autoAttemptId } from './repository.js';
+import { policyPermitted, policyAuth } from './admin.js';
+import { githubVerifierConfig, createGithubVerifier } from './github-verify.js';
 import { signAutoPayload } from './signatures.js';
 import { validateReleaseCore, hashReleaseCore } from '../contracts.js';
 
@@ -424,4 +426,135 @@ export async function registerPublication(body, { repo, now, verifyRelease, veri
     throw error;
   }
   return { ...record, replayed: false };
+}
+
+// ---- SEM08/AT019: PublicationRecord.suspendedのCAS遷移と登録後GitHub再照合 ----
+// suspendedはrecord_rawのflag反転+suspend_epoch更新(suspend毎+1、resume据置で
+// 何回目の停止かを識別)をrecord_sha256再計算と同一commitで行うCAS。
+// 既に目的状態ならreplayとして現recordを返し、commit負け時も同じ判定で収束する。
+const pubRecordRow = (repo, publicationId) => repo.db.prepare(
+  'SELECT * FROM mcs_auto_publication_records WHERE publication_id=?').bind(publicationId).first();
+
+async function transitionSuspended(repo, { publicationId, suspend, now, code, audit, admin: adminAuth = null, requestId = null }) {
+  const row = await pubRecordRow(repo, publicationId);
+  check(row, 404, 'PUBLICATION_NOT_FOUND');
+  const record = JSON.parse(row.record_raw);
+  if (record.suspended === suspend) return { record, suspend_epoch: row.suspend_epoch, replayed: true };
+  const next = { ...record, suspended: suspend };
+  validateAutoValue(next, { definition: 'PublicationRecord' });
+  const nextSha = await hashAutoV3('publication-record', next);
+  const nextEpoch = suspend ? row.suspend_epoch + 1 : row.suspend_epoch;
+  const guard = `EXISTS(SELECT 1 FROM mcs_auto_publication_records WHERE publication_id=?
+    AND suspend_epoch=? AND json_extract(record_raw,'$.suspended')=?)`;
+  const guardArgs = [publicationId, row.suspend_epoch, suspend ? 0 : 1];
+  const writes = [[`UPDATE mcs_auto_publication_records SET record_raw=?,record_sha256=?,suspend_epoch=?
+    WHERE publication_id=? AND suspend_epoch=? AND json_extract(record_raw,'$.suspended')=? AND $COMMIT`,
+    [canonical(next), nextSha, nextEpoch, publicationId, row.suspend_epoch, suspend ? 0 : 1]]];
+  try {
+    await repo.commit('self', requestId ?? autoAttemptId(), now, code, guard, guardArgs, writes,
+      { ...(adminAuth ? { admin: adminAuth } : {}), audit: { action: audit, resource: publicationId } });
+  } catch (error) {
+    // requestId指定時はrequest_commitsがaction_id冪等の正本。同一idの再送は
+    // 保存済みresultと照合してreplay、別actionへの流用は409で拒否する。
+    if (requestId) {
+      const done = await repo.db.prepare(
+        'SELECT result FROM request_commits WHERE tenant_id=? AND request_id=?').bind('self', requestId).first();
+      if (done) {
+        check(done.result === code, 409, 'ACTION_CONFLICT');
+        const again = await pubRecordRow(repo, publicationId);
+        return { record: JSON.parse(again.record_raw), suspend_epoch: again.suspend_epoch, replayed: true };
+      }
+    }
+    const again = await pubRecordRow(repo, publicationId);
+    if (again && JSON.parse(again.record_raw).suspended === suspend)
+      return { record: JSON.parse(again.record_raw), suspend_epoch: again.suspend_epoch, replayed: true };
+    throw error;
+  }
+  return { record: next, suspend_epoch: nextEpoch, replayed: false };
+}
+
+/**
+ * POST /admin/v3/mcs/publications/<id>/suspend|resume: operator_owner+
+ * release.rollout.manage grant(policyPermitted系)でsuspendedを遷移する。
+ * action_idは監査相関子。状態遷移自体がCAS冪等で、同一遷移のretryは
+ * 現状態をreplayedで返す。wire契約は未定義のためbodyは{action_id}のみ受理する。
+ */
+export async function publicationAdminAction(body, { repo, s, admin, now, env, publicationId, action }) {
+  check(s.tenant === 'self', 403, 'SCOPE_DENIED');
+  check(await policyPermitted(repo, admin, env, now), 403, 'SCOPE_DENIED');
+  check(action === 'suspend' || action === 'resume', 400, 'CONTRACT_INVALID');
+  check(publicationId && typeof publicationId === 'string', 400, 'CONTRACT_INVALID');
+  exactFields(body, ['action_id']);
+  check(typeof body.action_id === 'string' && body.action_id.length >= 1 && body.action_id.length <= 64,
+    400, 'CONTRACT_INVALID');
+  // action_idはpublication単位のrequest_idへ写像し、request_commitsで冪等化する。
+  // 同一action_idの別action(suspend↔resume)流用は保存済みresult不一致で409になる。
+  const requestId = await derivedUuid('publication-admin-action', { action_id: body.action_id, publication_id: publicationId });
+  const result = await transitionSuspended(repo, { publicationId, suspend: action === 'suspend', now,
+    code: action === 'suspend' ? 'publication_suspended' : 'publication_resumed',
+    audit: action === 'suspend' ? 'MCS_AUTO_PUBLICATION_SUSPEND' : 'MCS_AUTO_PUBLICATION_RESUME',
+    admin: policyAuth(s, admin, env, now), requestId });
+  return { publication_id: publicationId, action, suspended: result.record.suspended,
+    suspend_epoch: result.suspend_epoch, accepted_at: now, replayed: result.replayed };
+}
+
+const RECONCILE_BATCH = 25;
+
+/**
+ * AT019/SEM08: 登録後のGitHub再照合。suspended=falseのregistered publicationを
+ * last_github_observed_at昇順(最古観測から)でbounded batch処理する。
+ * 成功時は観測時刻とproof hashを最新へ更新して巡回順を進める。
+ * 404/422(消失・draft化・immutable解除・prerelease化・asset差異)はfail-closedで
+ * auto-suspendし、503系の一時障害はsuspendせず次回走査へ送る。
+ * MCS_PUBLICATION_ENABLED OFFまたはGitHub client未設定ではno-op。
+ */
+export async function reconcilePublications(env, { fetcher = fetch, now = Date.now(), limit = RECONCILE_BATCH } = {}) {
+  if (env.MCS_PUBLICATION_ENABLED !== 'true' || env.SUPPORT_ENABLED !== 'true' || env.RELEASE_ENABLED !== 'true')
+    return { code: 'disabled' };
+  const gh = githubVerifierConfig(env);
+  if (!gh) return { code: 'unconfigured' };
+  const repo = new AutoRepository(env.FLEET_DB, () => now, { tenant: 'self', globalLimits: true });
+  const verifyRelease = createGithubVerifier(gh, { fetcher, now: () => now });
+  const rows = (await repo.db.prepare(
+    `SELECT r.publication_id,r.record_raw,r.record_sha256,r.suspend_epoch,p.tag,p.tag_oid,p.source_commit
+     FROM mcs_auto_publication_records r JOIN mcs_auto_publications p ON p.publication_id=r.publication_id
+     WHERE p.phase='registered' AND json_extract(r.record_raw,'$.suspended')=0
+     ORDER BY json_extract(r.record_raw,'$.last_github_observed_at') ASC, r.publication_id ASC LIMIT ?`)
+    .bind(limit).all()).results;
+  const summary = { checked: 0, refreshed: 0, suspended: 0, unavailable: 0, errors: 0 };
+  for (const row of rows) {
+    summary.checked++;
+    const record = JSON.parse(row.record_raw);
+    const pub = { tag: row.tag, tag_oid: row.tag_oid, source_commit: row.source_commit };
+    const verification = { github_release_id: record.github_release_id, assets: record.assets };
+    let observed;
+    try {
+      observed = await verifyRelease({ pub, verification });
+    } catch (error) {
+      if (error instanceof HttpError && (error.status === 404 || error.status === 422)) {
+        try {
+          await transitionSuspended(repo, { publicationId: row.publication_id, suspend: true, now,
+            code: 'auto_suspend_' + String(error.code ?? 'unknown').toLowerCase(),
+            audit: 'MCS_AUTO_PUBLICATION_AUTO_SUSPEND' });
+          summary.suspended++;
+        } catch { summary.errors++; }
+      } else summary.unavailable++;
+      continue;
+    }
+    try {
+      const next = { ...record, last_github_observed_at: observed.observed_at,
+        github_release_proof_sha256: await hashAutoV3('github-release-proof', { verification, observed: observed.facts }) };
+      validateAutoValue(next, { definition: 'PublicationRecord' });
+      const nextSha = await hashAutoV3('publication-record', next);
+      await repo.commit('self', autoAttemptId(), now, 'publication_reverify',
+        `EXISTS(SELECT 1 FROM mcs_auto_publication_records WHERE publication_id=? AND record_sha256=?
+          AND suspend_epoch=? AND json_extract(record_raw,'$.suspended')=0)`,
+        [row.publication_id, row.record_sha256, row.suspend_epoch],
+        [[`UPDATE mcs_auto_publication_records SET record_raw=?,record_sha256=? WHERE publication_id=? AND $COMMIT`,
+          [canonical(next), nextSha, row.publication_id]]],
+        { audit: { action: 'MCS_AUTO_PUBLICATION_REVERIFY', resource: row.publication_id } });
+      summary.refreshed++;
+    } catch { summary.errors++; }
+  }
+  return summary;
 }

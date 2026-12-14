@@ -360,7 +360,7 @@ async function admit(body,env,s,repo,auth,now) {
   conflict(r.payload_hash===body.payload_hash);if(prior)return deviceSave(repo,s,auth,body.admission_id,'admit',r,json(prior.response),g,[],{prior});
   conflict(r.state==='queued'&&r.admission_id===null);
   const t=await clock(repo),n={schema_version:V.admission,...pick(body,['admission_id','operation_id','payload_hash','receipt_id','owner_generation']),admitted_at:t};validateApplyAdmission(n,{now:t});const data=result('admit',{admission:n});
-  return deviceSave(repo,s,auth,body.admission_id,'admit',r,data,all(g,snapshot(s,r),newQuota(s,auth.device,r.case_id),where(NOW+'=?',t)),[
+  return deviceSave(repo,s,auth,body.admission_id,'admit',r,data,all(g,snapshot(s,r),newQuota(s,auth.device,r.case_id),where(NOW+'=?',t),await autoUnresolvedSlot(repo,s,auth.device)),[
     insert('release_apply_admissions',{tenant_id:s.tenant,device_id:auth.device,...pick(body,['admission_id','receipt_id','owner_generation','payload_hash']),operation_id:r.operation_id,case_id:r.case_id,key_id:auth.key,claim_id:r.claim_id,body_hash:auth.bodyHash,admission:canonical(n),response:canonical(data),created_at:TIME}),
     ["UPDATE release_apply_operations SET state='locally_admitted',receipt_id=?,admission_id=?,owner_generation=?,updated_at=$TIME WHERE tenant_id=? AND operation_id=? AND $COMMIT",[body.receipt_id,body.admission_id,body.owner_generation,s.tenant,r.operation_id]],
   ],{replayGuard:g});
@@ -384,7 +384,7 @@ async function grant(body,env,s,repo,auth,now) {
   const fresh=where(`?<=${NOW} AND ${NOW}+1000<=? AND ?<=${NOW}+? AND ${NOW}+1000<=?+?`,r.window_starts_at,r.window_ends_at,c.observed_at,skew,c.observed_at,trust.policy.preflight_ttl_ms);
   const envelope=await signApplyPayload(v,{purpose:'release-apply-execution-grant',kid:sg.kid,privateKey:sg.privateKey,keys:sg.keys,now:t}),data=result('grant',{admission:n,grant:envelope});
   const expiry=all(where('?<=('+w.sql+')',v.expires_at,...w.args),where('EXISTS(SELECT 1 FROM device_credentials WHERE tenant_id=? AND device_id=? AND key_id=? AND (expires_at IS NULL OR expires_at>=?))',s.tenant,auth.device,auth.key,v.expires_at));
-  return deviceSave(repo,s,auth,body.grant_request_id,'grant',r,data,all(g,snapshot(s,r),fresh,expiry,newQuota(s,auth.device,r.case_id),where(NOW+'=? AND ?>'+NOW,t,v.expires_at)),
+  return deviceSave(repo,s,auth,body.grant_request_id,'grant',r,data,all(g,snapshot(s,r),fresh,expiry,newQuota(s,auth.device,r.case_id),where(NOW+'=? AND ?>'+NOW,t,v.expires_at),await autoUnresolvedSlot(repo,s,auth.device)),
     [["UPDATE release_apply_operations SET state='grant_consumed',grant_request_id=?,grant_id=?,grant_payload=?,grant_hash=?,grant_envelope=?,grant_expires_at=?,updated_at=$TIME WHERE tenant_id=? AND operation_id=? AND $COMMIT",
       [v.grant_request_id,v.grant_id,canonical(v),await digest(canonical(v)),canonical(envelope),v.expires_at,s.tenant,r.operation_id]]],{replayGuard:all(g,expiry,where('?>'+NOW,v.expires_at))});
 }

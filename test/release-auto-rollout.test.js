@@ -890,3 +890,157 @@ test('AT145: action commit途中のSQL失敗はbatch全体をrollbackする', as
   await rolloutAction(actionReq('advance', r2, { preview_sha256: pv1.evaluation_sha256 }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
   assert.equal(rolloutRowOf(x).status, 'awaiting_approval');
 });
+
+// AT092: self/pilotで成功未観測のofflineを「未START(assignedのまま)」と
+// 「開始後不明(phase=unknownのoperation)」に区別する。前者はauto-pauseも
+// OUTCOME_UNKNOWN blockerも発生せずexclude_unstartedで明示除外できる。
+// 後者はROL07でpause(epoch増分)し、stageEvaluationのOUTCOME_UNKNOWN
+// blockerでadvance=次stageへのbatch拡大を拒否する。self stageは顧客cohortを
+// 持たずoperator受入のため、本区別はpilot cohortのassignmentで検証する。
+test('AT092: pilot成功未観測 — 未START offlineと開始後unknownを区別し後者で拡大停止', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  const devB = uuid();
+  seedEnrollment(x, { pilot: 1 });
+  seedEnrollment(x, { tenant: 'tenant-b', device: devB, pilot: 1 });
+  await createRollout(createReq({ pilot_tenants: [TENANT_A, 'tenant-b'], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const act = async (action, { preview = {}, ...aOver } = {}) => {
+    const pv = await previewRollout(previewReq(ROLLOUT_ID, action, preview), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+    return rolloutAction(actionReq(action, rolloutRowOf(x), { preview_sha256: pv.evaluation_sha256, ...aOver }),
+      { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  };
+  await act('activate_self');
+  await act('advance');
+  await act('advance', { target_stage: 'pilot' });
+  assert.equal(rolloutRowOf(x).current_stage, 'pilot');
+  const asgs = x.db.sqlite.prepare(`SELECT * FROM mcs_rollout_assignments WHERE rollout_id=? AND assigned_stage='pilot' ORDER BY tenant_id`).all(ROLLOUT_ID);
+  assert.equal(asgs.length, 2);
+  const asgNever = asgs.find(a => a.tenant_id === TENANT_A);
+  const asgUnknown = asgs.find(a => a.tenant_id === 'tenant-b');
+  // 未START offline: operation行なし・status='assigned'のまま → pauseもblockerも無し
+  assert.equal(await detectRolloutAutoPause(x.repo, TENANT, NOW), 0);
+  assert.equal(rolloutRowOf(x).status, 'active');
+  const { policy } = await activePolicy(x.repo, rolloutRowOf(x), NOW);
+  const evIdle = await stageEvaluation(x.repo, rolloutRowOf(x), policy, NOW);
+  assert.ok(!evIdle.blockers.includes('OUTCOME_UNKNOWN'), JSON.stringify(evIdle.blockers));
+  assert.ok(!evIdle.blockers.includes('ACTIVE_GRANTS'), JSON.stringify(evIdle.blockers));
+  // 未STARTはexclude_unstartedでoffline-before-grantとして明示除外できる
+  await act('exclude_unstarted', { preview: { assignment_ids: [asgNever.assignment_id] },
+    assignment_ids: [asgNever.assignment_id], reason_code: 'OFFLINE_BEFORE_GRANT' });
+  assert.equal(x.db.sqlite.prepare('SELECT status FROM mcs_rollout_assignments WHERE assignment_id=?').get(asgNever.assignment_id).status, 'deferred_no_grant');
+  // 開始後unknown: grant発行済みdeviceがoffline→outcome不明のoperation
+  const opId = uuid();
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_operations(tenant_id,device_id,operation_id,product,trust_domain,environment,stream_id,
+    installation_id,realm_epoch,assignment_id,rollout_id,assigned_stage,target_release_id,request_hash,phase,slot_held,execution_revision,revision,created_at,updated_at)
+    VALUES(?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,?,?,'unknown',0,1,1,?,?)`)
+    .run('tenant-b', devB, opId, TD, ENV_NAME, STREAM, INSTALL, REALM,
+      asgUnknown.assignment_id, ROLLOUT_ID, 'pilot', 'd'.repeat(64), 'b'.repeat(64), NOW, NOW);
+  x.db.sqlite.prepare(`UPDATE mcs_rollout_assignments SET status='in_progress',current_operation_id=? WHERE assignment_id=?`).run(opId, asgUnknown.assignment_id);
+  // activeのままadvance評価 → OUTCOME_UNKNOWNでSTAGE_NOT_READY(batch拡大停止)
+  const r1 = rolloutRowOf(x);
+  const pv1 = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.ok(pv1.blockers.includes('OUTCOME_UNKNOWN'), JSON.stringify(pv1.blockers));
+  await assert.rejects(() => rolloutAction(actionReq('advance', r1, { preview_sha256: pv1.evaluation_sha256, target_stage: 'pct10' }),
+    { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /STAGE_NOT_READY/);
+  // ROL07 auto-pause: epoch増分・ROL07_OUTCOME_UNKNOWNでpausedへ
+  assert.equal(await detectRolloutAutoPause(x.repo, TENANT, NOW), 1);
+  const paused = rolloutRowOf(x);
+  assert.equal(paused.status, 'paused');
+  assert.equal(paused.pause_reason, 'ROL07_OUTCOME_UNKNOWN');
+  assert.equal(paused.authorization_epoch, r1.authorization_epoch + 1);
+  // paused後のadvanceも拒否・再検出で二重pauseしない
+  const r2 = rolloutRowOf(x);
+  const pv2 = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.ok(pv2.blockers.includes('OUTCOME_UNKNOWN'));
+  await assert.rejects(() => rolloutAction(actionReq('advance', r2, { preview_sha256: pv2.evaluation_sha256, target_stage: 'pct10' }),
+    { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /INVALID_TRANSITION/);
+  assert.equal(await detectRolloutAutoPause(x.repo, TENANT, NOW), 0);
+});
+
+// AT093: freeze後のcohort増減(失効・新規登録)は凍結行・stage plan・発行済
+// assignment/targetを変えない。stage進行で新規memberへassignmentを発行せず、
+// 失効memberの既存assignmentもtargetを維持する。assignment_idは
+// (rollout,tenant,installation,device,profile)から決定的導出で二重発行しない。
+test('AT093: freeze後のcohort増減は凍結assignment/targetを維持し新規memberを割当てない', async t => {
+  const x = setup(t);
+  const { sha } = await seedPolicy(x);
+  seedPublication(x); seedArtifact(x);
+  const devB = uuid(), devC = uuid();
+  seedEnrollment(x, { pilot: 1 });
+  seedEnrollment(x, { tenant: 'tenant-b', device: devB, pilot: 0 });
+  seedEnrollment(x, { tenant: 'tenant-c', device: devC, pilot: 0 });
+  await createRollout(createReq({ pilot_tenants: [TENANT_A], sha }), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  const frozenTenants = () => x.db.sqlite.prepare('SELECT tenant_id,pilot,rank FROM mcs_rollout_tenants WHERE rollout_id=? ORDER BY rank').all(ROLLOUT_ID);
+  const frozenDevices = () => x.db.sqlite.prepare('SELECT tenant_id,installation_id,device_id,profile_sha256,device_rank FROM mcs_rollout_devices WHERE rollout_id=? ORDER BY tenant_id,device_id').all(ROLLOUT_ID);
+  const planKeys = p => ({ tenants: p.tenants.map(t => t.tenant_id).sort(),
+    devices: p.devices.map(d => `${d.tenant_id}/${d.device_id}/${d.profile_sha256}`).sort() });
+  const tenantsBefore = frozenTenants(), devicesBefore = frozenDevices();
+  const planBefore = planKeys(await planStageTargets(x.repo, ROLLOUT_ID, 'general'));
+  assert.equal(tenantsBefore.length, 3);
+  assert.equal(devicesBefore.length, 3);
+  // freeze後のcohort増加: 新tenant・既存tenantの追加device(凍結対象外)
+  seedEnrollment(x, { tenant: 'tenant-d', device: uuid(), pilot: 0 });
+  seedEnrollment(x, { tenant: 'tenant-e', device: uuid(), pilot: 0 });
+  seedEnrollment(x, { tenant: TENANT_A, device: uuid(), pilot: 0 });
+  // 凍結行とplanは登録増加の影響を受けない
+  assert.deepEqual(frozenTenants(), tenantsBefore);
+  assert.deepEqual(frozenDevices(), devicesBefore);
+  assert.deepEqual(planKeys(await planStageTargets(x.repo, ROLLOUT_ID, 'general')), planBefore);
+  const act = async (action, { preview = {}, ...aOver } = {}) => {
+    const pv = await previewRollout(previewReq(ROLLOUT_ID, action, preview), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+    return rolloutAction(actionReq(action, rolloutRowOf(x), { preview_sha256: pv.evaluation_sha256, ...aOver }),
+      { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  };
+  const STAGE_ORDER = ['self', 'pilot', 'pct10', 'pct50', 'general'];
+  const advanceTo = async target => {
+    while (rolloutRowOf(x).current_stage !== target) {
+      const r = rolloutRowOf(x);
+      const awaiting = r.status === 'awaiting_approval';
+      const next = STAGE_ORDER[STAGE_ORDER.indexOf(r.current_stage) + 1];
+      await act('advance', { target_stage: awaiting ? next : null,
+        reason_code: awaiting && next === 'pct10' ? 'NO_NEW_TARGETS' : 'STAGE_ACCEPTED' });
+    }
+  };
+  await act('activate_self');
+  await advanceTo('pilot');
+  await advanceTo('pct10');
+  await advanceTo('pct50');
+  await advanceTo('general');
+  assert.equal(rolloutRowOf(x).current_stage, 'general');
+  const checkAssignments = rows => {
+    assert.equal(rows.length, 3);
+    const rollout = rolloutRowOf(x);
+    const frozenKeys = new Set(devicesBefore.map(d => `${d.tenant_id}/${d.installation_id}/${d.device_id}`));
+    for (const a of rows) {
+      assert.ok(frozenKeys.has(`${a.tenant_id}/${a.installation_id}/${a.device_id}`), `${a.tenant_id}/${a.device_id}`);
+      assert.equal(a.target_release_id, rollout.target_release_id);
+      assert.equal(a.cohort_sha256, rollout.cohort_sha256);
+      assert.equal(a.rollout_policy_sha256, rollout.rollout_policy_sha256);
+      assert.equal(a.status, 'assigned');
+    }
+    assert.equal(new Set(rows.map(a => a.assignment_id)).size, 3);
+    const outsiders = x.db.sqlite.prepare(`SELECT COUNT(*) c FROM mcs_rollout_assignments a
+      JOIN mcs_auto_enrollments e ON e.tenant_id=a.tenant_id AND e.device_id=a.device_id
+      WHERE a.rollout_id=? AND e.tenant_id IN ('tenant-d','tenant-e','tenant-f')`).get(ROLLOUT_ID).c;
+    assert.equal(outsiders, 0);
+  };
+  checkAssignments(x.db.sqlite.prepare('SELECT * FROM mcs_rollout_assignments WHERE rollout_id=?').all(ROLLOUT_ID));
+  // 途中のcohort減少: tenant-bのenrollment失効+さらに新規登録
+  x.db.sqlite.prepare("UPDATE mcs_auto_enrollments SET state='revoked' WHERE tenant_id='tenant-b'").run();
+  seedEnrollment(x, { tenant: 'tenant-f', device: uuid(), pilot: 0 });
+  // 凍結行・plan・発行済assignmentは不変(失効memberもtarget維持)
+  assert.deepEqual(frozenTenants(), tenantsBefore);
+  assert.deepEqual(frozenDevices(), devicesBefore);
+  assert.deepEqual(planKeys(await planStageTargets(x.repo, ROLLOUT_ID, 'general')), planBefore);
+  checkAssignments(x.db.sqlite.prepare('SELECT * FROM mcs_rollout_assignments WHERE rollout_id=?').all(ROLLOUT_ID));
+  // 失効memberを含むcohortでは拡大しない: CONSENT_HOLDでadvance拒否
+  const { policy } = await activePolicy(x.repo, rolloutRowOf(x), NOW);
+  const ev = await stageEvaluation(x.repo, rolloutRowOf(x), policy, NOW);
+  assert.ok(ev.blockers.includes('CONSENT_HOLD'), JSON.stringify(ev.blockers));
+  const r1 = rolloutRowOf(x);
+  const pv1 = await previewRollout(previewReq(ROLLOUT_ID, 'advance'), { repo: x.repo, s: S, admin, now: NOW, env: ENV });
+  assert.ok(pv1.blockers.includes('CONSENT_HOLD'));
+  await assert.rejects(() => rolloutAction(actionReq('advance', r1, { preview_sha256: pv1.evaluation_sha256 }),
+    { repo: x.repo, s: S, admin, now: NOW, env: ENV }), /STAGE_NOT_READY/);
+});

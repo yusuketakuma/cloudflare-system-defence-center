@@ -21,7 +21,7 @@ Mac側MCSが収集を許可した固定項目を、既存のdevice認証済み�
 
 - `sequence`: 端末ごとの単調増加を推奨するが中央は順序を強制しない(再送・順不同を許容)。
 - `observed_at`: 端末側の観測時刻(epoch ms)。受信時刻(`received_at`)はサーバーが記録し、表示でも区別する。
-- `sections`: 1〜8個。各値は下記セクション契約の自己完結object。
+- `sections`: 1〜11個。各値は下記セクション契約の自己完結object。上限はhost/llm/extractionの追加で8から拡大した(後方互換の緩和で、envelopeの版は据置き)。
 
 ## セクション(各々が独立したschema_versionを持つ)
 
@@ -29,12 +29,15 @@ Mac側MCSが収集を許可した固定項目を、既存のdevice認証済み�
 |---|---|---|
 | `hardware` | `sdc.telemetry.hardware.v1` | `chip` `model` `memory_bytes` `os_name` `os_version` `disk_total_bytes` `disk_free_bytes`(全て任意・1項目以上必須) |
 | `operations` | `sdc.telemetry.operations.v1` | `uptime_seconds` `boot_id` `services[]`(name/state、最大16) |
-| `logs` | `sdc.telemetry.logs.v1` | `window_seconds`(必須,≤86400) `entries[]`(at/level/source/message、最大50) `dropped` |
+| `logs` | `sdc.telemetry.logs.v1` | `window_seconds`(必須,≤86400) `entries[]`(at/level/source は必須、message は optional、最大50) `dropped` |
 | `mcs` | `sdc.telemetry.mcs.v1` | `health_overall` `run_status` `state_reasons[]`(最大16) `backup_state` `last_ok_age_seconds`(全て任意・1項目以上必須。health.jsonの固定値だけを写す) |
 | `errors` | `sdc.telemetry.errors.v1` | `window_seconds` `total` `by_source[]`(source/count、最大16) `truncated`。error/criticalの固定event名と回数だけで、本文・患者情報を含めない |
 | `performance` | `sdc.telemetry.performance.v1` | `disk_free_mb` `ledger_bytes` `ledger_free_bytes` `ledger_wal_bytes` `snapshot_age_s` `manual_backup_bytes`(全て任意・1項目以上必須。health.jsonの容量カウンタだけを写す) |
 | `jobs` | `sdc.telemetry.jobs.v1` | semantic/extract_qc/notification queueのpending数・最長待機秒数(全て任意・1項目以上必須。job ID・payload・患者情報を含めない) |
 | `release` | `sdc.telemetry.release.v1` | `installed_commit` `loaded_commit` `python_version` `macos_version` `runtime_mode`(全て任意・1項目以上必須。固定の版・実行モードだけ) |
+| `host` | `sdc.telemetry.host.v1` | `cpu_count` `load1` `load5` `load15` `mem_total_bytes` `mem_free_pct`(0〜100) `swap_used_mb` `swap_total_mb`(全て任意・1項目以上必須。ホスト資源の数値だけで自由文を含まない) |
+| `llm` | `sdc.telemetry.llm.v1` | `health` `slots_total` `slots_busy` `down_for_seconds`(全て任意・1項目以上必須。ローカルLLMの固定codeと数値だけ) |
+| `extraction` | `sdc.telemetry.extraction.v1` | `current` `eligible` `poison_gated`(全て任意・1項目以上必須。抽出世代カバレッジの件数カウンタだけで、患者情報・本文・job IDを含まない) |
 
 ## 拡張規則(送信対象が変化しても対応できる構造)
 
@@ -53,6 +56,6 @@ Mac側MCSが収集を許可した固定項目を、既存のdevice認証済み�
 - 送信側はreportを送信前に端末内のbounded durable outboxへ保存し、受理されるまで同一`report_id`/`sequence`/bodyを再送する。outboxは最大8件・7日で、上限超過・期限切れ・同意取り下げ分は欠損として破棄する。
 - 同一`report_id`+同一bodyの再送は`duplicate`、同一`report_id`+異なるbodyは`409 TELEMETRY_CONFLICT`。
 - 新規reportは端末ごと1日288件まで。保存済みreportの再送はこの枠を使わないが、再送を含む全要求を端末ごと1日1152件までに制限する。どちらの超過も`409 STATE_CONFLICT`。本文は受信から7日または端末ごと最新200件の早い方で削除。
-- 中央は受理時に`errors`/`performance`/`jobs`/`release`/`mcs`の固定カウンタと固定tokenだけを`device_telemetry_metrics`へ正規化し、90日保持する。自由文・path・患者情報・job payloadはfact表へ写さない。
+- 中央は受理時に`errors`/`performance`/`jobs`/`release`/`mcs`の固定カウンタと固定tokenだけを`device_telemetry_metrics`へ正規化し、90日保持する。自由文・path・患者情報・job payloadはfact表へ写さない。`host`/`llm`/`extraction`はraw本文の保存と最新reportの表示に留め、fact正規化しない(長期推移が必要になった時点で固定列追加と保持・削除を定める)。
 - 表示はConsole(管理 `/devices/<id>/telemetry`、テナント `/tenants/<t>/<i>/devices/<id>/telemetry`)で最新1件の内容と受信履歴20件。概要は最新reportの端末別集計、直近24時間のerror負荷指標、配備版分布、閾値超過端末を表示する。全値をescapeして表示する。
 - telemetry通知は`TELEMETRY_ERRORS`(直近reportでerror/critical 3件以上)、`TELEMETRY_DISK_LOW`(空き10GiB未満)、`TELEMETRY_JOBS_STALLED`(滞留queueの最長待機6時間以上)、`TELEMETRY_MISSING`(一度送信開始したactive端末で26時間以上欠損)の固定code。いずれも患者情報・自由文を含まず、既存の通知policy/consent/outbox経路で日次dedupeする。

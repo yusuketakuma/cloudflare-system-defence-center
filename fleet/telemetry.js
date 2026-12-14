@@ -105,6 +105,38 @@ const validateRelease=s=>{
   check([...RELEASE,'runtime_mode'].some(k=>s[k]!==undefined));
   return pick(s,['schema_version',...RELEASE,'runtime_mode']);
 };
+// 負荷・swapは整数とは限らないので、有限の非負numberを別helperで受ける
+const num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
+const HOST_INT=['cpu_count','mem_total_bytes','mem_free_pct'];
+const HOST_NUM=['load1','load5','load15','swap_used_mb','swap_total_mb'];
+const validateHost=s=>{
+  subset(s,['schema_version',...HOST_INT,...HOST_NUM],['schema_version']);
+  check(s.schema_version==='sdc.telemetry.host.v1');
+  for(const k of HOST_INT)check(s[k]===undefined||int(s[k]));
+  check(s.cpu_count===undefined||s.cpu_count>=1);
+  check(s.mem_free_pct===undefined||s.mem_free_pct<=100);
+  for(const k of HOST_NUM)check(s[k]===undefined||num(s[k]));
+  check([...HOST_INT,...HOST_NUM].some(k=>s[k]!==undefined));
+  return pick(s,['schema_version',...HOST_INT,...HOST_NUM]);
+};
+const LLM=['health','slots_total','slots_busy','down_for_seconds'];
+const validateLlm=s=>{
+  subset(s,['schema_version',...LLM],['schema_version']);
+  check(s.schema_version==='sdc.telemetry.llm.v1');
+  check(s.health===undefined||token(s.health));
+  for(const k of ['slots_total','slots_busy','down_for_seconds'])check(s[k]===undefined||int(s[k]));
+  if(s.slots_total!==undefined&&s.slots_busy!==undefined)check(s.slots_busy<=s.slots_total);
+  check(LLM.some(k=>s[k]!==undefined));
+  return pick(s,['schema_version',...LLM]);
+};
+const EXTRACTION=['current','eligible','poison_gated'];
+const validateExtraction=s=>{
+  subset(s,['schema_version',...EXTRACTION],['schema_version']);
+  check(s.schema_version==='sdc.telemetry.extraction.v1');
+  for(const k of EXTRACTION)check(s[k]===undefined||int(s[k]));
+  check(EXTRACTION.some(k=>s[k]!==undefined));
+  return pick(s,['schema_version',...EXTRACTION]);
+};
 
 // 新しい情報種別は、このregistryに独立validatorを1つ追加する。未知セクションを
 // 黙って保存せず、中央更新で契約・validator・表示を同時にそろえる。名前は送信側の値なので、
@@ -146,7 +178,7 @@ export function telemetryMetricValues(b) {
 const METRIC_COLUMNS=['sequence','bucket_start','observed_at','received_at',...METRIC_FIELDS.map(([name])=>name)];
 const insertMetrics=`INSERT INTO device_telemetry_metrics(tenant_id,device_id,report_id,${METRIC_COLUMNS.join(',')})
   SELECT ?,?,?,?,?,?,$TIME${',?'.repeat(METRIC_FIELDS.length)} WHERE $COMMIT ON CONFLICT DO NOTHING`;
-const SECTIONS={hardware:validateHardware,operations:validateOperations,logs:validateLogs,mcs:validateMcs,errors:validateErrors,performance:validatePerformance,jobs:validateJobs,release:validateRelease};
+const SECTIONS={hardware:validateHardware,operations:validateOperations,host:validateHost,logs:validateLogs,mcs:validateMcs,llm:validateLlm,errors:validateErrors,performance:validatePerformance,jobs:validateJobs,extraction:validateExtraction,release:validateRelease};
 
 export function validateTelemetryReport(b,now){
   exactFields(b,['schema_version','report_id','sequence','observed_at','sections']);
@@ -154,7 +186,7 @@ export function validateTelemetryReport(b,now){
   check(int(b.observed_at)&&b.observed_at<=now+300000&&b.observed_at>=now-8*86400000);
   check(b.sections!==null&&typeof b.sections==='object'&&!Array.isArray(b.sections));
   const names=Object.keys(b.sections);
-  check(names.length>=1&&names.length<=8&&names.every(n=>Object.hasOwn(SECTIONS,n)));
+  check(names.length>=1&&names.length<=11&&names.every(n=>Object.hasOwn(SECTIONS,n)));
   const clean={};
   for(const n of names)clean[n]=SECTIONS[n](b.sections[n],now);
   check(new TextEncoder().encode(JSON.stringify(clean)).length<=16384,'TELEMETRY_TOO_LARGE');

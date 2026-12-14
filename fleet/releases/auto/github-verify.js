@@ -32,7 +32,11 @@ export function createGithubVerifier({ token, repository }, { fetcher = fetch, n
         },
       });
     } catch { throw new HttpError(503, 'GITHUB_VERIFY_UNAVAILABLE'); }
-    check(res && res.status === 200, 503, 'GITHUB_VERIFY_UNAVAILABLE');
+    // 404は対象resourceの消失を意味する確定的証拠(AT019再照合のauto-suspend判定に使う)。
+    // それ以外の非200・redirect・壊れた応答は一時障害として503へ畳む。
+    if (!res || res.status !== 200)
+      throw new HttpError(res && res.status === 404 ? 404 : 503,
+        res && res.status === 404 ? 'GITHUB_NOT_FOUND' : 'GITHUB_VERIFY_UNAVAILABLE');
     check(res.headers.get('content-type')?.includes('json') ?? false, 503, 'GITHUB_VERIFY_UNAVAILABLE');
     const text = await res.text();
     check(text.length <= MAX_BODY, 503, 'GITHUB_VERIFY_UNAVAILABLE');
@@ -40,11 +44,12 @@ export function createGithubVerifier({ token, repository }, { fetcher = fetch, n
   };
   return async ({ pub, verification }) => {
     const release = await apiGet(`/releases/${verification.github_release_id}`);
-    // Release同一性: id/tag/draft状態を照合。target_commitishはtag解決済みcommitと
+    // Release同一性: id/tag/draft/immutable/prerelease状態を照合。target_commitishはtag解決済みcommitと
     // 一致しない場合があるため照合しない(tag→commitは下のgit ref peelで別途照合)。
+    // immutableは契約必須属性(不在・falseはfail-closed拒否)、prerelease=trueは配布対象外(AT002)。
     check(release && release.id === verification.github_release_id
       && release.tag_name === pub.tag && release.draft === false
-      && release.immutable === true
+      && release.immutable === true && release.prerelease !== true
       && typeof release.target_commitish === 'string', 422, 'GITHUB_RELEASE_MISMATCH');
     const observed = Array.isArray(release.assets) ? release.assets : null;
     check(observed !== null && observed.length <= 64, 422, 'GITHUB_RELEASE_MISMATCH');

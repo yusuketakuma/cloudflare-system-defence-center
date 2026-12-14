@@ -91,18 +91,19 @@ test('Provision issue pairs initial zero/null and later explicit generation/ID w
 });
 
 test('Provision public profiles and bundles never mix old and restart signature purposes or monitor device identities',()=>{
-  const policy=positive('Three known public profiles');assert.equal(policy.profiles.length,3);
-  for(const profile of ['monitor','support','restart']){
+  const policy=positive('Four known public profiles');assert.equal(policy.profiles.length,4);
+  for(const profile of ['monitor','support','restart','auto']){
     const bundle=positive(profile+' bundle');assert.equal(valid('Bundle',bundle),true);
     assert.equal(bundle.profile_id,profile);assert.equal(bundle.pins.length,profile==='monitor'?0:1);
     for(const key of ['device_id','claim_id','device_epoch'])assert.equal(bundle[key]===null,profile==='monitor',key);
     assert.equal(valid('Bundle',{...bundle,private_key:'SYNTHETIC_NOT_A_KEY'}),false);
   }
-  const support=positive('support bundle').pins[0],restart=positive('restart bundle').pins[0];
+  const support=positive('support bundle').pins[0],restart=positive('restart bundle').pins[0],auto=positive('auto bundle').pins[0];
   assert.deepEqual(support.purposes,['operation','execution-grant','consent-preview']);assert.deepEqual(restart.purposes,['restart-operation','restart-execution-grant','restart-consent-preview']);
-  assert.equal(valid('SupportPin',restart),false);assert.equal(valid('RestartPin',support),false);
-  for(const kind of ['Support','Restart']){
-    const pin=kind==='Support'?support:restart;
+  assert.deepEqual(auto.purposes,['mcs-auto-offer-v3','mcs-auto-compatibility-v3','mcs-auto-grant-v3','mcs-auto-ack-v3','mcs-auto-status-v3','mcs-auto-health-ack-v3','mcs-auto-consent-preview-v3','mcs-auto-consent-receipt-v3']);
+  assert.equal(valid('SupportPin',restart),false);assert.equal(valid('RestartPin',support),false);assert.equal(valid('AutoPin',{...auto,purposes:support.purposes}),false);
+  for(const kind of ['Support','Restart','Auto']){
+    const pin=kind==='Support'?support:kind==='Restart'?restart:auto;
     for(const purpose of pin.purposes)assert.equal(valid(kind+'Pins',[{...pin,purposes:pin.purposes.filter(p=>p!==purpose)}]),false,purpose);
     assert.equal(valid(kind+'Pins',Array.from({length:9},(_,i)=>({...pin,kid:'synthetic-'+i}))),false);
   }
@@ -115,12 +116,12 @@ test('Provision synthetic profiles reuse only the existing public SPKI without p
   assert.equal(support.spki,oldSupport.pinned_keys[0].spki);assert.equal(support.kid,oldSupport.pinned_keys[0].kid);
   assert.deepEqual(restart,oldRestart.pinned_keys[0]);
   const publicOnly=value=>{if(!value||typeof value!=='object')return;for(const [key,child]of Object.entries(value)){assert.ok(!['private_key','secret','pkcs8','token'].includes(key),key);publicOnly(child);}};
-  publicOnly(positive('Three known public profiles'));for(const profile of ['monitor','support','restart'])publicOnly(positive(profile+' bundle'));
+  publicOnly(positive('Four known public profiles'));for(const profile of ['monitor','support','restart','auto'])publicOnly(positive(profile+' bundle'));
 });
 
 test('Provision CJSON bundle/policy hashes include every exact public field and reuse existing canonical bytes',()=>{
-  const policy=positive('Three known public profiles');assert.equal(canonical(policy),fixture.canonical.policy);assert.equal(hash(canonical(policy)),fixture.canonical.policy_hash);
-  for(const profile of ['monitor','support','restart']){
+  const policy=positive('Four known public profiles');assert.equal(canonical(policy),fixture.canonical.policy);assert.equal(hash(canonical(policy)),fixture.canonical.policy_hash);
+  for(const profile of ['monitor','support','restart','auto']){
     const bundle=positive(profile+' bundle'),expected=fixture.canonical.bundles[profile];
     assert.equal(canonical(bundle),expected.canonical);assert.equal(hash(canonical(bundle)),expected.sha256);
     assert.equal(bundle.policy_hash,fixture.canonical.policy_hash);assert.equal(Object.hasOwn(bundle,'bundle_hash'),false);

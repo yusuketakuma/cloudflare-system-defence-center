@@ -381,6 +381,15 @@ export async function startRelease(body, { repo, s, auth, now, signing }) {
      AND product='hermes-mcs' AND trust_domain=? AND environment=? AND stream_id=?`)
     .bind(request.publication_id, enrollment.trust_domain, scope.environment, scope.stream_id).first();
   check(pub, 404, 'RELEASE_NOT_FOUND');
+  // SEM08/AT019: suspended中はgrant禁止。fresh経路のみ照合し、発行済み応答の
+  // 再配送(replayStart)は開放のまま。record欠落・破損もfail-closedで拒否する
+  // (select経路releases.jsのdenyと同じPOLICY_HOLDコード)。
+  const pubRecordRow = await repo.db.prepare(
+    'SELECT record_raw FROM mcs_auto_publication_records WHERE publication_id=?').bind(pub.publication_id).first();
+  let pubSuspended = true;
+  try { pubSuspended = !pubRecordRow || JSON.parse(pubRecordRow.record_raw).suspended === true; }
+  catch { /* fail-closed */ }
+  check(!pubSuspended, 409, 'POLICY_HOLD');
   const core = await assetJson(repo, pub.publication_id, 'release-core.json');
   const release = await releaseRef(core, pub);
   const attestation = attestationPayload(await assetJson(repo, pub.publication_id, 'release-attestation.initial.json'));
@@ -708,6 +717,21 @@ export async function reconcileOrphanedStarts(repo, tenant, now, { ttlMs = 60000
     } catch { /* guard負け=走査後に解決済み。残りは次回走査で収束する */ }
   }
   return swept;
+}
+
+// 終端phaseのhealth headは契約の結果保持(tenant_contracts.diagnostic_days、既定7日)
+// をoperation終端化(updated_at)から超えた時点で削除する。未解決phaseのheadは
+// rollout soak/gap判定の証拠なので保持し、slotも持たないためstop/destroyでは書込みを出さない。
+export function autoRetentionWrites(s,{mode='expire'}={}) {
+  check(['expire','stop','destroy'].includes(mode),400,'CONTRACT_INVALID');
+  if(mode!=='expire')return [];
+  const unresolved=AUTO_UNRESOLVED_PHASES.map(p=>`'${p}'`).join(',');
+  return [[`DELETE FROM mcs_auto_health_heads WHERE tenant_id=? AND $COMMIT
+    AND EXISTS(SELECT 1 FROM mcs_auto_operations o WHERE o.tenant_id=mcs_auto_health_heads.tenant_id
+      AND o.device_id=mcs_auto_health_heads.device_id AND o.operation_id=mcs_auto_health_heads.operation_id
+      AND o.phase NOT IN (${unresolved})
+      AND o.updated_at<$NOW-COALESCE((SELECT diagnostic_days FROM tenant_contracts WHERE tenant_id=?),7)*86400000)`,
+    [s.tenant,s.tenant]]];
 }
 
 // SEM24-26: state/readiness/verified_at/error_codeの整合を強制する。

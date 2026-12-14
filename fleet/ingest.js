@@ -10,6 +10,7 @@ import { resolveDeviceScope, tenantRealmGuard } from './tenancy.js';
 import { reconcileTenantStop, runRetention } from './retention.js';
 import { AutoRepository } from './releases/auto/repository.js';
 import { reconcileOrphanedStarts } from './releases/auto/releases.js';
+import { reconcilePublications } from './releases/auto/publication.js';
 import { detectRolloutAutoPause, reconcileRolloutWaves } from './releases/auto/rollout.js';
 import { runNotifications, notifyLifecycleEvents } from './notifications.js';
 import { createNotificationAdapter } from './notification-adapter.js';
@@ -250,6 +251,10 @@ export function createIngest(clock=()=>Date.now(),fetcher=fetch,{restrictions,no
       // 基盤イベント(rollout pause/blocked・端末offline)を同じconsent経路でqueueする。
       if(env.NOTIFICATIONS_ENABLED==='true')for(const {s,repo}of contexts)
         try {await notifyLifecycleEvents(env,s,repo,clock());}catch {failures++;failedScopes.push(`${s.tenant}/${s.installation}:lifecycle_notifications`);}
+      // AT019: publicationはglobal対象のためscope loopの外で1回だけ再照合する。
+      // flag OFF/GitHub未設定は内部でno-op、個別失敗はsummaryで握り潰さずfailuresへ数える。
+      try {await reconcilePublications(env,{fetcher,now:clock()});}catch {failures++;}
+
       // Even when new sends are disabled, independently reconcile previously started notices.
       const delivery=notifier??adapterFromEnv(env,fetcher);
       for(const {s,repo}of contexts)try {

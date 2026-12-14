@@ -171,7 +171,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}.provision-bundle{width:100%}cod
 #result{white-space:pre-wrap;overflow-wrap:anywhere;min-height:2rem;margin:1rem 0 0}#result:not(:empty){padding:.75rem 1rem;border:1px solid var(--line);border-radius:.375rem;background:var(--surface)}
 form{border:1px solid var(--line);border-radius:.5rem;padding:1rem;margin:.75rem 0;background:var(--surface-2);max-width:46rem}form p{margin:.25rem 0 .5rem}form button{margin-top:.5rem}
 form label{margin:.5rem 0;font-weight:600;font-size:.92rem;color:var(--ink-2)}form label:has(input[type="checkbox"]),form label:has(input[type="radio"]){font-weight:400;font-size:1rem;color:var(--ink)}
-form label input:not([type="checkbox"]):not([type="radio"]),form label select,form label textarea{display:block;width:100%;margin-top:.3rem;font-weight:400;font-size:1rem}
+form label input:not([type="checkbox"]):not([type="radio"]),form label select,form label textarea{display:block;width:100%;margin-top:.3rem;font-weight:400;font-size:1rem} form .choices{display:flex;flex-wrap:wrap;gap:.1rem 1rem} form .choices label{margin:.15rem 0;flex:none}
 form:has(button.danger){border-color:var(--critical-line);background:var(--critical-bg)}
 article{border:1px solid var(--line);border-radius:.5rem;padding:1rem;margin:.75rem 0;background:var(--surface)}article>h3:first-child{margin-top:0}
 .scroll{border:1px solid var(--line);border-radius:.5rem}.scroll table tr:last-child>td{border-bottom:0}.scroll caption{padding:.6rem .7rem .4rem}
@@ -239,7 +239,7 @@ dialog.palette::backdrop{background:var(--overlay)}
 const PORTFOLIO=['全体',[['/tenants','接続先一覧','tenants','customer','tenants'],['/access','全顧客の閲覧権限','access','access','shield']]];
 const NAV=[
   ['状態監視',[['/','概要','overview',null,'overview'],['/devices','端末一覧','devices',null,'devices']]],
-  ['登録と配布',[['/enrollments','端末登録','enrollments',null,'enroll'],['/provisioning','初回設定の配布','provisioning','provision','provision'],['/rollouts','段階配信','rollouts','rollout','rollout']]],
+  ['登録と配布',[['/enrollments','端末登録','enrollments',null,'enroll'],['/provisioning','初回設定の配布','provisioning','provision','provision'],['/rollouts','段階配信','rollouts','rollout','rollout'],['/auto','自動更新の運用','auto','auto','rollout']]],
   ['支援',[['/support','サポート案件','support','support','support'],['/web/observations','Web認証・権限の観測','web','web','web']]],
   ['記録',[['/audit','監査','audit',null,'audit']]],
 ];

@@ -7,6 +7,7 @@ import { encryptKey, bytes } from '../fleet/crypto.js';
 import { canonical } from '../fleet/support/contracts.js';
 import { AutoRepository } from '../fleet/releases/auto/repository.js';
 import { selectRelease, metadataRelease, startRelease, statusRelease, cancelPrestart, resultRelease, healthRelease, reconcileOrphanedStarts } from '../fleet/releases/auto/releases.js';
+import { autoAdminMutation } from '../fleet/releases/auto/broker.js';
 import { hashAutoV3, canonicalAuto, validateAutoValue } from '../fleet/releases/auto/contracts.js';
 import { hashReleaseCore, hashReleaseManifest } from '../fleet/releases/contracts.js';
 import { signAutoPayload, verifyAutoEnvelope } from '../fleet/releases/auto/signatures.js';
@@ -47,8 +48,10 @@ function setup(t) {
   const db = fleetDatabase(); t.after(() => db.close());
   for (const m of ['0018_releases.sql', '0019_release_apply.sql',
     '0020_mcs_auto_foundation.sql', '0021_mcs_auto_rollout.sql', '0022_mcs_auto_enrollment_profile.sql',
-    '0023_mcs_auto_policy_admin.sql', '0025_mcs_auto_publication_request.sql', '0026_mcs_auto_rollout_create.sql',
-    '0027_mcs_auto_publication_finalize.sql', '0028_mcs_auto_select_requests.sql', '0029_mcs_auto_rollout_actions.sql','0036_mcs_auto_rollout_scope.sql']) db.sqlite.exec(sql(m));
+    '0023_mcs_auto_policy_admin.sql', '0024_mcs_auto_rollout_permission.sql', '0025_mcs_auto_publication_request.sql',
+    '0026_mcs_auto_rollout_create.sql', '0027_mcs_auto_publication_finalize.sql', '0028_mcs_auto_select_requests.sql',
+    '0029_mcs_auto_rollout_actions.sql','0036_mcs_auto_rollout_scope.sql']) db.sqlite.exec(sql(m));
+
   const env = fleetEnv(db), repo = new AutoRepository(db, () => NOW, { tenant: TENANT });
   db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES(?,?,?,'synthetic','Synthetic','active',?)")
     .run(TENANT, DEVICE, INSTALL, NOW);
@@ -263,6 +266,65 @@ test('AT146: 別realm/installationのenrollment copyはselectでfail-closed', as
   x.db.sqlite.prepare(`UPDATE mcs_auto_enrollments SET installation_id=?`).run(INSTALL);
   const env = await selectRelease(selectReq({ consentId, requestId: uuid() }), { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign });
   assert.equal((await offerOf(env, sign)).status, 'candidate');
+});
+
+// self operator_owner + release.rollout.manage grant(policyPermitted系)のseed。
+function seedRolloutManageGrant(x) {
+  x.db.sqlite.prepare(`INSERT INTO tenant_contracts(tenant_id,state,consent_revision,consent_scope,consented_at,consent_expires_at,
+    administrator_ref,maintenance_ref,notification_ref,incident_ref,stop_ref,return_delete_ref,backup_ref,monthly_cost_limit_minor,created_at,updated_at)
+    VALUES('self','active','synthetic-consent','versions-only',?,?, 'synthetic-admin','synthetic-window','synthetic-notify','synthetic-incident','synthetic-stop','synthetic-return','synthetic-backup',0,?,?)`)
+    .run(NOW - 1, NOW + 86400000, NOW, NOW);
+  x.db.sqlite.prepare(`INSERT INTO admin_scope_grants(tenant_id,grant_id,issuer,subject,installation_id,environment,scope_kind,device_id,
+    permission,policy_epoch,realm_epoch,not_before,expires_at,revoked_at,created_at)
+    VALUES('self',?,'https://synthetic.cloudflareaccess.com','synthetic-owner','self','synthetic','installation',NULL,
+    'release.rollout.manage',1,?,?,?,NULL,?)`)
+    .run(crypto.randomUUID(), REALM, NOW - 1, NOW + 86400000, NOW);
+}
+const adminEnvFor = x => ({ ...x.env, REALM_EPOCH: REALM, MCS_AUTO_ENABLED: 'true', MCS_PUBLICATION_ENABLED: 'true',
+  SUPPORT_ENABLED: 'true', RELEASE_ENABLED: 'true' });
+const adminIdentity = () => ({ issuer: 'https://synthetic.cloudflareaccess.com', subject: 'synthetic-owner',
+  expiresAt: NOW + 3600000, csrfExpiresAt: NOW + 3600000 });
+const pubAction = (x, action, actionId) => autoAdminMutation(`/admin/v3/mcs/publications/${PUB_ID}/${action}`,
+  { action_id: actionId }, adminEnvFor(x), S, x.repo, adminIdentity(), uuid(), NOW);
+
+// AT019/SEM08: operator suspendでPublicationRecord.suspended=trueになると
+// selectは既存POLICY_HOLD経路でcandidateを発行せず、resumeで復帰する。
+// broker面(autoAdminMutation)のroute/flag/realm guardを通した実経路で確認する。
+test('AT019: suspend中のpublicationはselectをPOLICY_HOLDで拒否しresumeで復帰', async t => {
+  const { x, sign, consentId } = await fullFixture(t);
+  const offer = () => selectRelease(selectReq({ consentId, requestId: uuid() }),
+    { repo: x.repo, s: S, auth: auth(uuid()), now: NOW, signing: sign }).then(e => offerOf(e, sign));
+  assert.equal((await offer()).status, 'candidate');
+  seedRolloutManageGrant(x);
+  const suspended = await pubAction(x, 'suspend', 'at019-suspend-1');
+  assert.equal(suspended.status, 200);
+  assert.equal(suspended.data.suspended, true); assert.equal(suspended.data.suspend_epoch, 1);
+  const denied = await offer();
+  assert.equal(denied.status, 'none'); assert.equal(denied.reason, 'POLICY_HOLD'); assert.equal(denied.selected, null);
+  const resumed = await pubAction(x, 'resume', 'at019-resume-1');
+  assert.equal(resumed.data.suspended, false); assert.equal(resumed.data.suspend_epoch, 1);
+  assert.equal((await offer()).status, 'candidate');
+});
+
+// AT019/SEM08: suspended中はgrant禁止。startのfresh経路は409 POLICY_HOLDで拒否し、
+// resumeで受理へ戻る。suspend中のin_progress再start(別operation_id)も同じく拒否。
+// replayStart(発行済み応答の再配送)は開放のまま。
+test('AT019: suspend中のstartは409 POLICY_HOLD、resumeで受理、in_progress再startも拒否', async t => {
+  const f = await startFixture(t);
+  const start = req => startRelease(req, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  // offer発行(select candidate)を先に確認してからsuspendする
+  const offerEnv = await selectRelease(selectReq({ consentId: f.consentId, requestId: uuid() }),
+    { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  assert.equal((await offerOf(offerEnv, f.sign)).status, 'candidate');
+  seedRolloutManageGrant(f.x);
+  await pubAction(f.x, 'suspend', 'at019-start-suspend');
+  await assert.rejects(start(f.startReq()), e => e.status === 409 && e.code === 'POLICY_HOLD');
+  await pubAction(f.x, 'resume', 'at019-start-resume');
+  const grant = await grantOf(await start(f.startReq()), f.sign);
+  assert.equal(grant.schema_version, 'mcs.start-grant.v3');
+  // 1件目grant未解決(grant_issued)のまま再suspend→別operation_idの再startも拒否
+  await pubAction(f.x, 'suspend', 'at019-start-suspend-2');
+  await assert.rejects(start(f.startReq()), e => e.status === 409 && e.code === 'POLICY_HOLD');
 });
 
 async function offerOf(envelope, sign) {
@@ -1242,4 +1304,168 @@ test('AT107: grant期限切れofflineでもoperationは未解決のまま残り�
   await resultRelease(outcomeReq(req.operation_id, grant), { repo: a, s, auth: au, now: later, signing: sg });
   assert.equal(opOf().phase, 'verified');
   assert.equal(opOf().slot_held, 0);
+});
+
+// AT093: freeze後のcohort増減・新Release出現でも、selectは発行時に束縛した
+// 固定assignment/targetを返し続け、startは同一attemptの二重発行を
+// ATTEMPT_CONSUMEDで拒否する(二重STARTなし)。
+test('AT093: cohort増減・新Release出現後もselect/startは固定assignmentを維持し二重STARTしない', async t => {
+  const f = await startFixture(t);
+  // cohort増加: 別tenantのenrollment登録(凍結cohort外・当該deviceのselectに無関係)
+  const scopeB = { product: 'hermes-mcs', tenant: 'tenant-b', installation: 'inst-b', device_id: uuid(), realm_epoch: REALM, environment: ENV_NAME, stream_id: STREAM };
+  const consentB = validateAutoValue({ schema_version: 'mcs.standing-consent.v3', consent_id: uuid(), scope: scopeB, profile: PROFILE,
+    allowed_class: 'code-only-compatible', timezone: 'Asia/Tokyo',
+    windows: [{ weekday: 0, start_minute: 120, end_minute: 240 }],
+    max_prepare_seconds: 60, max_prepare_count_24h: 2, max_prepare_seconds_24h: 120,
+    local_consent_epoch: 1, policy_epoch: 1, central_policy_id: POLICY_ID, central_policy_sha256: H3,
+    confirmation_receipt_id: uuid(), confirmed_at: NOW - 1000, expires_at: NOW + 86400000,
+    enabled: true, early_adopter: false, rollout_policy_sha256: H3 }, { definition: 'StandingConsent' });
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_enrollments(tenant_id,installation_id,device_id,realm_epoch,product,trust_domain,environment,stream_id,
+    consent_id,consent_sha256,consent_raw,profile_sha256,profile_raw,local_consent_epoch,central_policy_epoch,state,qualification_id,qualification_sha256,pilot_opt_in,enrollment_revision,expires_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1,1,'active',?,?,0,1,NULL,?)`)
+    .run('tenant-b', 'inst-b', scopeB.device_id, REALM, 'hermes-mcs', TD, ENV_NAME, STREAM,
+      consentB.consent_id, await hashAutoV3('standing-consent', consentB), canonicalAuto(consentB, { definition: 'StandingConsent' }),
+      PROFILE.profile_sha256, canonicalAuto(PROFILE, { definition: 'Profile' }), uuid(), H3, NOW);
+  // 新Release出現: 第2publicationを登録(rollout束縛の旧publicationとは別物)
+  const PUB2 = uuid(), REL2 = 'a'.repeat(64);
+  f.x.db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,repo_id,tag,tag_oid,source_commit,
+    request_id,request_hash,publisher_policy_sha256,publisher_identity,acceptance_sha256,phase,revision,fencing_token,code_seq,
+    core_digest,target_digest,asset_set_sha256,github_release_id,lease_expires_at,created_at,updated_at)
+    VALUES(?,'hermes-mcs',?,?,?,2,'v2.1.0',?,?,?,?,?,'pub',?,'registered',1,1,3,?,?,?,NULL,?,?,?)`)
+    .run(PUB2, TD, ENV_NAME, STREAM, 'b'.repeat(40), COMMIT, uuid(), H3, H3, H3, REL2, H3, H3, NOW + 60000, NOW, NOW);
+  // selectはcohort増・新Release後も固定assignment/targetを返す
+  const env1 = await selectRelease(selectReq({ consentId: f.consentId }), { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  const offer1 = await offerOf(env1, f.sign);
+  assert.equal(offer1.status, 'candidate');
+  assert.equal(offer1.selected.rollout.assignment_id, ASSIGNMENT_ID);
+  assert.equal(offer1.selected.rollout.rollout_id, ROLLOUT_ID);
+  assert.equal(offer1.selected.release.release_id, f.releaseId);
+  assert.equal(offer1.selected.publication_id, PUB_ID);
+  // start→grant発行(第1attempt reserved)
+  const req1 = f.startReq();
+  const envG = await startRelease(req1, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  await grantOf(envG, f.sign);
+  // 二重START: 別request_id/operation_idの同一attempt要求はATTEMPT_CONSUMED
+  const req2 = f.startReq({ request_id: uuid(), request_nonce: H3, operation_id: uuid() });
+  await assert.rejects(() => startRelease(req2, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }),
+    e => e.status === 409 && e.code === 'ATTEMPT_CONSUMED');
+  // 固定assignment/targetと単一operation/attempt/requestを確認
+  const asg = f.x.db.sqlite.prepare('SELECT * FROM mcs_rollout_assignments WHERE assignment_id=?').get(ASSIGNMENT_ID);
+  assert.equal(asg.target_release_id, f.releaseId);
+  assert.equal(asg.status, 'in_progress');
+  assert.equal(asg.current_operation_id, req1.operation_id);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_operations WHERE device_id=?').get(DEVICE).c, 1);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_attempts WHERE device_id=?').get(DEVICE).c, 1);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_start_requests WHERE device_id=?').get(DEVICE).c, 1);
+});
+
+// AT093/AT094共通: 同commitを別tag/再圧縮artifactで再配布した第2 publication
+// 一式を正規登録形でseedする。code_seq/tag/tag_oid/artifact/release_idは
+// 第1版と全て異なるがsource_commitは同一。第1rolloutはcompletedへ退避し、
+// 第2release向けのactive rollout+assignment+waveを発行済み状態にする。
+async function seedRepublish(x, sign, { core, pubId = uuid(), rolloutId = uuid(),
+  assignmentId = uuid(), cohortId = uuid() } = {}) {
+  const releaseId = await hashReleaseCore(core);
+  const codeSeq = core.code_seq;
+  const tag = 'v2.0.1', tagOid = '3'.repeat(40);
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_publications(publication_id,product,trust_domain,environment,stream_id,repo_id,tag,tag_oid,source_commit,
+    request_id,request_hash,publisher_policy_sha256,publisher_identity,acceptance_sha256,phase,revision,fencing_token,code_seq,
+    core_digest,target_digest,asset_set_sha256,github_release_id,lease_expires_at,created_at,updated_at)
+    VALUES(?,'hermes-mcs',?,?,?,1,'v2.0.1',?,?,?,?,?,'pub',?,'registered',1,1,${codeSeq},?,?,?,NULL,?,?,?)`)
+    .run(pubId, TD, ENV_NAME, STREAM, tagOid, COMMIT, uuid(), H3, H3, H3, releaseId, H3, H3, NOW + 60000, NOW, NOW);
+  const release = { release_id: releaseId, code_seq: codeSeq, source_commit: COMMIT,
+    artifact_sha256: core.artifact.sha256, artifact_size: core.artifact.size };
+  const record = validateAutoValue({
+    schema_version: 'mcs.publication-record.v3', publication_id: pubId,
+    source: { repository_id: 1, repository_owner_id: 1, tag, tag_oid: COMMIT, commit: COMMIT, main_snapshot_sha: COMMIT },
+    release, github_release_id: 2,
+    assets: [1, 2, 3, 4, 5].map(i => ({ asset_id: i, name: `asset-${i}.bin`, size: 10 + i, sha256: i.toString(16).padStart(64, '0') })),
+    github_release_proof_sha256: PROOF, acceptance_sha256: H3, asset_set_sha256: H3,
+    immutable: true, registered_at: NOW - 1000, last_github_observed_at: NOW - 1000, suspended: false,
+  }, { definition: 'PublicationRecord' });
+  x.db.sqlite.prepare(`INSERT INTO mcs_auto_publication_records(publication_id,repo_id,github_release_id,record_raw,record_sha256,registered_at,suspend_epoch)
+    VALUES(?,1,2,?,?,?,0)`).run(pubId, canonicalAuto(record, { definition: 'PublicationRecord' }), await digest(canonical(record)), NOW);
+  const payload = { schema_version: 'mcs.compatibility.v3', scope: PRODUCT_SCOPE, target: release, profile: PROFILE,
+    bases: [{ base_release_id: '6'.repeat(64), base_commit: '5'.repeat(40), base_schema: 1, base_profile_sha256: PROFILE.profile_sha256,
+      config_contract_sha256: H2, data_contract_sha256: H3, control_closure_sha256: PROFILE.control_closure_sha256 }],
+    target_schema: 1, allowed_class: 'code-only-compatible',
+    config_contract_sha256: H2, data_contract_sha256: H3, classification_evidence_sha256: H2,
+    db_migration: false, runtime_change: false, configuration_change: false, authorization_expansion: false, issued_at: NOW - 1000 };
+  const envelope = await signAutoPayload(payload, { purpose: 'mcs-auto-compatibility-v3', ...sign, now: NOW });
+  const compatSha = await hashAutoV3('compatibility', payload);
+  const manifestDigest = await hashReleaseManifest(ATTESTATION);
+  for (const [name, text] of [
+    ['release-core.json', canonical(core)],
+    ['release-attestation.initial.json', canonical(ATTESTATION)],
+    ['compatibility.json', canonical([envelope])],
+  ]) {
+    const bytes = new TextEncoder().encode(text);
+    x.db.sqlite.prepare('INSERT INTO mcs_auto_publication_assets(publication_id,asset_name,object_sha256,size,bytes) VALUES(?,?,?,?,?)')
+      .run(pubId, name, await digest(bytes), bytes.length, text);
+  }
+  x.db.sqlite.prepare(`UPDATE mcs_rollouts SET status='completed' WHERE rollout_id=?`).run(ROLLOUT_ID);
+  x.db.sqlite.prepare(`INSERT INTO mcs_rollouts(rollout_id,product,trust_domain,environment,stream_id,publication_id,target_release_id,
+    rollout_policy_id,rollout_policy_revision,rollout_policy_sha256,cohort_id,cohort_sha256,cohort_sealed,cohort_size,current_stage,status,
+    revision,authorization_epoch,allocation_epoch,health_revision,freeze_at,pause_reason,requires_manual_advance,created_at,updated_at)
+    VALUES(?,'hermes-mcs',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(rolloutId, TD, ENV_NAME, STREAM, pubId, releaseId, POLICY_ID, 1, x.policySha, cohortId, H3, 1, 1,
+      'self', 'active', 1, 1, 1, 1, NOW, null, 0, NOW, NOW);
+  x.db.sqlite.prepare(`INSERT INTO mcs_rollout_assignments(assignment_id,rollout_id,tenant_id,installation_id,device_id,
+    product,trust_domain,environment,stream_id,target_release_id,profile_sha256,assigned_stage,wave_index,cohort_sha256,
+    rollout_policy_sha256,allocation_epoch,assigned_at,start_by,status,current_operation_id)
+    VALUES(?,?,?,?,?,'hermes-mcs',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(assignmentId, rolloutId, TENANT, INSTALL, DEVICE, TD, ENV_NAME, STREAM, releaseId, PROFILE.profile_sha256,
+      'self', 1, H3, x.policySha, 1, NOW, null, 'assigned', null);
+  x.db.sqlite.prepare('INSERT INTO mcs_rollout_waves(rollout_id,stage,wave_index,member_set_sha256,state,revision,soak_until) VALUES(?,?,?,?,?,1,NULL)')
+    .run(rolloutId, 'self', 1, H3, 'active');
+  const binding = { rollout_id: rolloutId, assignment_id: assignmentId, policy_sha256: x.policySha,
+    cohort_sha256: H3, allocation_epoch: 1, authorization_epoch: 1, stage: 'self', wave_index: 1 };
+  const preflight = { schema_version: 'mcs.prepared-public.v3', local_preflight_id: uuid(), local_backup_evidence_id: uuid(),
+    current_release: refFor(2), target_release: release, profile_sha256: PROFILE.profile_sha256,
+    control_closure_sha256: PROFILE.control_closure_sha256, config_contract_sha256: H2, data_contract_sha256: H3,
+    installed_schema: 1, prepare_nonce: H2, execution_revision: 1, runtime_generation: 1, boot_id: H3,
+    resources_verified: true, observed_at: NOW - 1000, rollout: binding };
+  const preflightSha = await hashAutoV3('prepared-public', preflight);
+  return { pubId, releaseId, release, rolloutId, assignmentId, compatSha, manifestDigest, binding, preflight, preflightSha };
+}
+
+// AT094: 同commitを別tag/再圧縮artifactで再配布しても、attempt_keyは
+// scope+source_commit+profile+契約hashにのみ束縛されtag/artifact/release_id
+// 差では変わらない。第1attemptがverifiedでconsumed終端した後、第2release
+// 向けの正規start要求は同一attempt_keyでATTEMPT_CONSUMEDとなり、
+// 消費済み枠は復活しない(新operation/request/slot/assignment進行なし)。
+test('AT094: 同commit別tag/再圧縮の再配布はattempt_key一致で消費済枠を復活させない', async t => {
+  const { f, req, grant } = await startedOp(t);
+  // 第1attemptをverified outcomeでconsumed終端化
+  await resultRelease(outcomeReq(req.operation_id, grant), { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign });
+  assert.equal(f.x.db.sqlite.prepare('SELECT state FROM mcs_auto_attempts WHERE operation_id=?').get(req.operation_id).state, 'consumed');
+  // 同commit・別tag・再圧縮artifactの第2publication+rolloutを正規登録形でseed
+  const core2 = { ...CORE, code_seq: 3, artifact: { sha256: '2'.repeat(64), size: 8192 } };
+  const r2 = await seedRepublish(f.x, f.sign, { core: core2 });
+  assert.equal(core2.commit, COMMIT);
+  assert.notEqual(r2.releaseId, f.releaseId);
+  assert.notEqual(r2.pubId, PUB_ID);
+  // attempt_keyはtag/code_seq/artifact/release_idを含まずsource_commitへ束縛
+  const expectedKey = await hashAutoV3('automatic-attempt', { scope: SCOPE, source_target_commit: COMMIT,
+    profile_sha256: PROFILE.profile_sha256, config_contract_sha256: H2, data_contract_sha256: H3 });
+  assert.equal(expectedKey, f.attemptKey);
+  assert.equal(grant.attempt_key, expectedKey);
+  // 第2release向けの正規StartRequest: publication/preflight/bindingは第2版、
+  // attempt_keyは第1attemptと一致 → 消費済枠で拒否
+  const req2 = f.startReq({ request_id: uuid(), request_nonce: H3, operation_id: uuid(), publication_id: r2.pubId,
+    manifest_digest: r2.manifestDigest, compatibility_sha256: r2.compatSha,
+    preflight: r2.preflight, preflight_sha256: r2.preflightSha, attempt_key: expectedKey, rollout: r2.binding });
+  await assert.rejects(() => startRelease(req2, { repo: f.x.repo, s: S, auth: auth(uuid()), now: NOW, signing: f.sign }),
+    e => e.status === 409 && e.code === 'ATTEMPT_CONSUMED');
+  // 消費済枠は復活しない: attempt行はconsumedのまま1件、新規op/request/slotなし
+  const attempts = f.x.db.sqlite.prepare('SELECT * FROM mcs_auto_attempts WHERE device_id=?').all(DEVICE);
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].state, 'consumed');
+  assert.equal(attempts[0].attempt_key, expectedKey);
+  assert.equal(attempts[0].operation_id, req.operation_id);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_operations WHERE device_id=?').get(DEVICE).c, 1);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_start_requests WHERE device_id=?').get(DEVICE).c, 1);
+  assert.equal(f.x.db.sqlite.prepare('SELECT COUNT(*) c FROM mcs_auto_tenant_slots WHERE holder_operation_id=?').get(req2.operation_id).c, 0);
+  // 第2rollout側も未着手のまま(assignment issued→assigned、op/request無し)
+  assert.equal(f.x.db.sqlite.prepare('SELECT status FROM mcs_rollout_assignments WHERE assignment_id=?').get(r2.assignmentId).status, 'assigned');
 });
