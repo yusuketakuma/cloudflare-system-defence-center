@@ -388,3 +388,11 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 実装: 隔離interopの中央peerへ `/v2/device/telemetry` を追加し、telemetry report/metrics/activityの検査を追加。client側で同意済みtelemetry policyと完全合成のhealth/logを作り、実MCSのcollector・TelemetrySenderから11固定sectionを送信する。現在MCSのimport closureに合わせて選択sourceを更新した。MCS製品コードと中央のruntime契約は変更していない。
 - 試験: `python3 test/run_mcs_interop.py --mcs-checkout /Users/yusuke/.mcs` 成功（7項目、Python 3.14.10、container正常終了・削除、source前後hash一致）。`npm run check`、`python3 -m unittest discover -s test -p test_sandbox_sources.py`、`python3 test/run_sandbox.py` 1391/1391 pass。
 - 境界: self登録と合成データのwire互換性確認であり、実HTTP/TLS、Cloudflare配備、実Mac/Keychain、顧客有効化、Tailscale/network egressの実測ではない。実環境では中央Workersの公開HTTPS endpointと端末からの外向き443到達が必要。
+
+## 2026-12-21 telemetry Consoleの情報整理
+
+- 目的: MCSから受信できるようになった11固定sectionを、開発・運用で確認する目的別に整理し、未受信端末を含むfleet状態をConsoleだけで読み取れるようにする。API・schema・保存境界・権限・flagは変更しない。
+- 実装: 端末telemetry詳細を「最新レポートの整理」「実行状態」「リソース」「処理状況」へ再編し、最新reportの確認条件・対象section数・前回からの変化・メモリ/LLM slot/抽出カバレッジのmeterを追加。error数・semantic待機・通知未確定・ディスク空きの固定閾値をKPIへ集約し、受信鮮度とjob滞留のしきい値を `TELEMETRY_FRESH_MS` / `TELEMETRY_LATE_MS` / `TELEMETRY_QUEUE_STALLED_SECONDS` として共有。受信履歴のsection名を日本語化。
+- fleet概要: 未受信端末を集計表から外さず「未受信/未取得」として残し、有効端末のvital strip・状態分布・error負荷・版分布・注意端末へMCS/LLM健全性を追加。狭い画面ではtelemetry KPIを1列にし、端末見出しの長いIDを折り返す。
+- 試験: 新規合成試験2件を追加。`npm run check` pass、`python3 -m unittest discover -s test -p test_sandbox_sources.py` pass、`python3 test/run_sandbox.py` 1393/1393 pass、`python3 test/run_mcs_interop.py --mcs-checkout /Users/yusuke/.mcs` pass。合成画面を1200px/390pxで描画し、390pxでdocument/body scrollWidth=innerWidth・`.scroll`外の右側はみ出し0件を確認。
+- 補足: Impeccable detectorは既存design systemの側線accent（banner/kpi/chip）を警告したが、今回の変更で新規導入したものではなくConsole全体の既存patternなので、この変更では保持した。`.scroll`内の表は狭い画面で内部横scrollする既存設計を維持する。

@@ -256,6 +256,42 @@ test('console renders host, llm and extraction panels from the latest report',as
   assert.ok(html.includes('poison gateで保留'));
 });
 
+test('console organizes telemetry into operational groups with explicit measurements',async t=>{
+  const x=await setup(t);
+  assert.equal((await x.send(report())).status,200);
+  const page=await x.console.fetch(new Request('https://console.invalid/devices/'+x.identity.device_id+'/telemetry',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.ok(html.includes('最新レポートの整理'));
+  assert.ok(html.includes('固定条件での確認事項'));
+  assert.ok(html.includes('reportに含まれる項目'));
+  assert.ok(html.includes('11/11'),'all fixed sections in the synthetic report are counted');
+  assert.ok(html.includes('<h2 class="flow-heading">実行状態</h2>'));
+  assert.ok(html.includes('<h2 class="flow-heading">リソース</h2>'));
+  assert.ok(html.includes('<h2 class="flow-heading">処理状況</h2>'));
+  const groupOrder=['<h2 class="flow-heading">実行状態</h2>','<h2 class="flow-heading">リソース</h2>','<h2 class="flow-heading">処理状況</h2>'].map(x=>html.indexOf(x));assert.ok(groupOrder[0]<groupOrder[1]&&groupOrder[1]<groupOrder[2],'group order is stable');
+  assert.ok(html.includes('メモリ使用'));
+  assert.ok(html.includes('slot使用'));
+  assert.ok(html.includes('抽出カバレッジ'));
+  assert.ok(html.includes('空き 8192MB'),'the fixed low-disk threshold appears in the attention summary');
+});
+
+test('overview keeps devices without telemetry visible as unknown',async t=>{
+  const x=await setup(t);
+  assert.equal((await x.send(report())).status,200);
+  const missing=crypto.randomUUID();
+  x.db.sqlite.prepare("INSERT INTO installations VALUES('self','inst-missing','synthetic','Missing installation')").run();
+  x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'inst-missing','synthetic','Missing telemetry','active',?)").run(missing,NOW);
+  const page=await x.console.fetch(new Request('https://console.invalid/',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.ok(html.includes('有効端末のtelemetry状態（最新report）'));
+  assert.ok(html.includes('不明または未受信'));
+  assert.ok(html.includes('Missing telemetry'),'a reporting-less active device is not omitted from fleet telemetry');
+  assert.ok(html.includes('telemetry未受信'));
+  assert.ok(html.includes('>MCS<')&&html.includes('>LLM<'),'fleet table separates MCS and local LLM health');
+});
+
 test('host, llm and extraction sections are stored raw but not normalized into metrics',async t=>{
   const x=await setup(t);
   assert.equal((await x.send(report({sections:{host,llm,extraction}}))).status,200);
