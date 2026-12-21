@@ -75,6 +75,8 @@ Python 3.14.10、選択sourceの実行前後hash一致、両containerの正常�
 
 これはself登録と合成データによるwire互換性の結果である。実HTTP・Mac/Keychain・診断の製品呼出元・遠隔修正の受入には使わず、上記のMCS実装と実行条件を引き続き追跡する。
 
+2026-12-21には、同じ隔離経路へ同意済みtelemetryを追加した。実MCSのcollectorとTelemetrySenderが11固定sectionを組み立て、署名済みのbytesを変更せず中央へ渡し、中央の受理・raw保存・`device_telemetry_metrics` 正規化・activity記録と、送信側outboxの空化を確認した。合成canaryは中央へ出ない。中央peerの許可pathへ `/v2/device/telemetry` を足し、現在MCSのimport closureに合わせて選択sourceを更新しただけで、中央の製品runtime契約やMCS製品コードは変更していない。
+
 ## R5適用authorityの運用候補
 
 工程4aの中央依存を調べ、`configureApplyAuthority` が試験以外から呼ばれていないことを確認した。MCSの製品callerだけを接続しても、現在authorityが必要な登録証明取得・計画・poll・grantは通らないため、工程5aを追加した。

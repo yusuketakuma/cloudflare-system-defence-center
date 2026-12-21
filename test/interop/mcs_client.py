@@ -83,6 +83,9 @@ def main():
     from adapters.sdc.storage import Store
     from adapters.sdc.transport import Transport
     from adapters.sdc.keychain import KeychainCredentialStore
+    from adapters.sdc.inventory_sender import endpoint_hash
+    from adapters.sdc.telemetry import SECTIONS
+    from adapters.sdc.telemetry_sender import TelemetrySender, initial_status
     KeychainCredentialStore.__init__ = forbidden
 
     initial = rpc({'op': 'init'})
@@ -132,6 +135,53 @@ def main():
             assert snapshot['observations'] == [{'installed_commit': 'a' * 40, 'loaded_commit': 'b' * 40,
                                                 'mode': 'hermes', 'process': 'running'}]
             results.append('python-signature-and-heartbeat-observation')
+
+            data_dir = Path(directory) / 'data'
+            data_dir.mkdir()
+            now = clock[0]
+            health = {'overall': 'degraded', 'run_status': 'partial', 'state_reasons': ['extract_backlog'],
+                      'backup': {'local': {'state': 'ok'}}, 'last_ok_at': now - 120,
+                      'disk_free_mb': 8192, 'ledger_bytes': 1048576, 'ledger_free_bytes': 4096,
+                      'ledger_wal_bytes': 2048, 'snapshot_age_s': 30, 'manual_backup_bytes': 8192,
+                      'semantic_jobs': {'pending': 3, 'oldest_age_s': 90},
+                      'extract_qc_jobs': {'pending': 1, 'oldest_age_s': 20},
+                      'cards': {'pending': 2, 'oldest_pending_age_s': 40, 'renders_queued': 1,
+                                'renders_unknown': 0, 'attempts_unsettled': 2},
+                      'extract_v2_coverage': {'current': 850, 'eligible': 1000, 'poison_gated': 12}}
+            (data_dir / 'health.json').write_text(json.dumps(health, separators=(',', ':')), encoding='utf-8')
+            log_records = [
+                {'event': 'collector_cycle', 'ts': now - 60},
+                {'event': 'extract_loop_error', 'ts': now - 30},
+            ]
+            (data_dir / 'mcs.log').write_text(''.join(json.dumps(record, separators=(',', ':')) + '\n' for record in log_records), encoding='utf-8')
+            state = store.read('state.json')
+            revision = '11111111-1111-4111-8111-111111111111'
+            policy = {'schema_version': 'sdc.telemetry.policy.v1', 'enabled': True,
+                      'consent_revision': 'sdc-device-telemetry-v1', 'sections': list(SECTIONS),
+                      'revision': revision, 'approved_at': int(now * 1000), 'device_id': state['device_id'],
+                      'endpoint_hash': endpoint_hash(initial['endpoint'])}
+            store.write('telemetry-policy.json', policy)
+            store.write('telemetry-status.json', initial_status(revision))
+            telemetry_facts = {**facts, 'llm_health': 'ok', 'llm_slots_total': 2, 'llm_slots_busy': 1}
+            telemetry = TelemetrySender(store, transport, clock=lambda: clock[0], data_dir=str(data_dir))
+            assert telemetry.tick(telemetry_facts) == 'SDC_TELEMETRY_ACCEPTED'
+            snapshot = rpc({'op': 'inspect'})
+            assert snapshot['counts']['device_telemetry_reports'] == 1
+            assert snapshot['counts']['device_telemetry_metrics'] == 1
+            assert snapshot['counts']['device_telemetry_activity'] == 1
+            received = snapshot['telemetry']['reports'][0]
+            assert set(received['sections']) == set(SECTIONS)
+            assert 'SYNTHETIC_MUST_NOT_BE_SENT' not in json.dumps(received['sections'], sort_keys=True)
+            metrics = snapshot['telemetry']['metrics'][0]
+            assert metrics['errors_total'] == 1
+            assert metrics['disk_free_mb'] == 8192
+            assert metrics['semantic_pending'] == 3
+            assert metrics['installed_commit'] == 'a' * 40
+            assert metrics['health_overall'] == 'degraded'
+            assert metrics['run_status'] == 'partial'
+            assert snapshot['telemetry']['activity'][0]['last_report_id'] == received['report_id']
+            assert store.read('telemetry-status.json')['outbox_entries'] == 0
+            results.append('python-telemetry-report-accepted-and-normalized')
 
             advance()
             opener.lose_ack = True

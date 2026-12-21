@@ -381,3 +381,10 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - item6 ログmessage列（`edf3527`）: telemetryログの「内容」列を1件でも`message`がある場合だけ表示する実データ駆動へ変更。MCS senderがmessageを送らない現状では列自体が出ず、契約能力と実態の両方に正直な表示。
 - 試験: `npm run check` pass、Node 1391/1391 pass、`test_sandbox_sources.py` OK、`run_sandbox.py`（colima起動・pinned image pull済み）1391/1391 pass。MCS側はruff固定版・`ci/gates.py` 13/13・provision positive 31/negative 104・restart-registration 17/17 reject・frozen assertion全件を直接実行で確認（pytestは稼働MacのI/O競合規約により未実施）。
 - 残（設計空隙・次の判断）: ①`mcs_auto_enrollments.profile_raw`をINSERTする正規経路が未実装で、enrollment行自体もテストではSQL直接seed。migration 0022はprovision統合側の所有と書くが実経路がない。②未マージだったhardeningの統合は完了したがrunbook AT148の「証跡が揃う」判定は実機受入時の確認。③両repoともpush/PR/mergeは未実施で、ユーザー承認が必要。
+
+## 2026-12-21 MCS telemetryの隔離相互接続試験
+
+- 目的: Tailscale経由のケアボード導入後も、MCSからCSDCへのデータ連携が端末発の外向きHTTPSで成立することを、実MCS製品コードの署名・collector・senderと中央Workerの実応答で固定する。Tailscale自体は中央送信経路に使わず、inbound公開経路としても触らない。
+- 実装: 隔離interopの中央peerへ `/v2/device/telemetry` を追加し、telemetry report/metrics/activityの検査を追加。client側で同意済みtelemetry policyと完全合成のhealth/logを作り、実MCSのcollector・TelemetrySenderから11固定sectionを送信する。現在MCSのimport closureに合わせて選択sourceを更新した。MCS製品コードと中央のruntime契約は変更していない。
+- 試験: `python3 test/run_mcs_interop.py --mcs-checkout /Users/yusuke/.mcs` 成功（7項目、Python 3.14.10、container正常終了・削除、source前後hash一致）。`npm run check`、`python3 -m unittest discover -s test -p test_sandbox_sources.py`、`python3 test/run_sandbox.py` 1391/1391 pass。
+- 境界: self登録と合成データのwire互換性確認であり、実HTTP/TLS、Cloudflare配備、実Mac/Keychain、顧客有効化、Tailscale/network egressの実測ではない。実環境では中央Workersの公開HTTPS endpointと端末からの外向き443到達が必要。

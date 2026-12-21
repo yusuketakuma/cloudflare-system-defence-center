@@ -18,9 +18,13 @@ from run_sandbox import IMAGE as NODE_IMAGE, source_files
 
 PYTHON_IMAGE = 'python@sha256:882260454858956659f2dda9203ede3fae97ab6c9f7a0db7765863f351d91bae'
 MCS_FILES = tuple('adapters/sdc/' + name + '.py' for name in (
-    '__init__', 'connector', 'storage', 'transport', 'protocol', 'keychain', 'credential_mutation',
-    'provision', 'provision_contract', 'support_contract', 'restart_control', 'restart_contract')) + (
-    'adapters/__init__.py', 'mcs/_mcs_path.py', 'mcs/core/mcs_util.py', 'mcs/core/safe_io.py')
+    '__init__', 'connector', 'storage', 'transport', 'protocol', 'keychain', 'keychain_owner',
+    'credential_mutation', 'contract_primitives', 'inventory', 'inventory_sender',
+    'telemetry', 'telemetry_outbox', 'telemetry_sender', 'provision', 'provision_contract',
+    'support_contract', 'restart_control', 'restart_contract', 'diagnostic_contract',
+    'release_registration_contract', 'release_apply_contract', 'release_contract',
+    'release_auto_transport')) + (
+    'adapters/__init__.py', 'mcs/_mcs_path.py', 'mcs/core/error_codes.py', 'mcs/core/mcs_util.py', 'mcs/core/safe_io.py')
 NODE_CONTROL = """
 import fs from 'node:fs';
 import os from 'node:os';
@@ -158,7 +162,7 @@ def main():
         output(docker + ['image', 'inspect', image])
     result = {'pass': False, 'node_image': NODE_IMAGE, 'python_image': PYTHON_IMAGE,
               'network': 'none', 'real_credentials': False, 'real_services': False,
-              'scope': 'synthetic self enrollment, heartbeat, errors and stop; no CLI/Mac/Keychain acceptance'}
+              'scope': 'synthetic self enrollment, heartbeat, telemetry, errors and stop; no CLI/Mac/Keychain acceptance'}
     created, running, files = [], [], []
     temporary = Path(tempfile.mkdtemp(prefix='isolated-mcs-interop-', dir=outdir)).resolve()
     central, product, client = (temporary / part for part in ('central', 'product', 'client'))
