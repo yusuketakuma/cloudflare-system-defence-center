@@ -22,7 +22,12 @@ test('production-gates.public.json: schema・一意ID・参照整合',()=>{
   for(const snapshot of gates.documentation_snapshots){
     assert.ok(existsSync(join(root,snapshot.path)),`${snapshot.path} が存在する`);
   }
-  assert.ok(gates.prohibited_until_gates_close.includes('production deployment'));
+  assert.ok(gates.prohibited_until_gates_close.includes('unapproved production deployment or deployment beyond documented limited exceptions'));
+  assert.ok(Array.isArray(gates.limited_deployment_exceptions),'限定適用例外は配列');
+  for(const exception of gates.limited_deployment_exceptions){
+    assert.ok(existsSync(join(root,exception.record)),`${exception.record} が存在する`);
+    for(const id of exception.does_not_close)assert.ok(ids.includes(id),`限定適用例外の未知gate ${id}`);
+  }
 });
 
 test('production-gates.md: 表とJSONの状態が一致しsnapshot注意を保持する',()=>{

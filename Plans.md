@@ -396,3 +396,12 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - fleet概要: 未受信端末を集計表から外さず「未受信/未取得」として残し、有効端末のvital strip・状態分布・error負荷・版分布・注意端末へMCS/LLM健全性を追加。狭い画面ではtelemetry KPIを1列にし、端末見出しの長いIDを折り返す。
 - 試験: 新規合成試験2件を追加。`npm run check` pass、`python3 -m unittest discover -s test -p test_sandbox_sources.py` pass、`python3 test/run_sandbox.py` 1393/1393 pass、`python3 test/run_mcs_interop.py --mcs-checkout /Users/yusuke/.mcs` pass。合成画面を1200px/390pxで描画し、390pxでdocument/body scrollWidth=innerWidth・`.scroll`外の右側はみ出し0件を確認。
 - 補足: Impeccable detectorは既存design systemの側線accent（banner/kpi/chip）を警告したが、今回の変更で新規導入したものではなくConsole全体の既存patternなので、この変更では保持した。`.scroll`内の表は狭い画面で内部横scrollする既存設計を維持する。
+
+## 2026-12-21 telemetry/Consoleのself-test本番限定適用
+
+- 目的: ユーザー明示の本番適用指示に従い、telemetry受信とConsole表示改善だけをself-test本番環境で確認する。MVP全体の本番受入、顧客有効化、支援・更新・防御などの実行系機能有効化は範囲外。
+- 適用: `68249aca4bc4008180604e3cd0361f4305715b8a` を `sdc-fleet-ingest` / `sdc-console` へwrangler deploy。D1 `sdc-fleet-self-test` へ `0042_device_telemetry_metrics.sql` と、空表再構築を個別承認された `0043_provision_auto_profile.sql` を適用し、0001〜0043まで揃った。
+- 実データ確認: ユーザーが全11固定sectionのtelemetry送信を明示承認。MCS側 consent は active/enabled、初回 `SDC_TELEMETRY_ACCEPTED` を2026-12-21T15:00:10Zに確認し、17:59 UTCまでに5件・5 sequence・11 sectionを中央D1で確認した。ingest `/health` は200、Console未認証requestはAccess loginへ302。
+- 記録: `docs/release/telemetry-console-20261221-deployment.json` を追加し、`docs/release/production-gates.md`・`production-gates.public.json`・`readiness.md` を現行状態へ更新した。release-gate試験は限定例外のrecord参照とgate IDを検査する。
+- 検証: `npm run check` pass、`python3 -m unittest discover -s test -p test_sandbox_sources.py` pass、`python3 test/run_sandbox.py --name 'production-gates|implementation matrix'` で対象3件 pass（隔離control成功、fail/skip/cancel 0）。
+- 残: 独立レビュー、Access/IdP/MFA受入、費用照合、FileVault/専用ユーザー、backup内容検査、rollback/復旧実演、性能・障害・撤去の実受入。PROD-02〜15は閉じない。

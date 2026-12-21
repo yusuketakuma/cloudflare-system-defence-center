@@ -17,7 +17,8 @@ class SourceSelectionTests(unittest.TestCase):
                       'docs/api/transfer-openapi.yaml', 'docs/api/configuration-openapi.yaml',
                       '.gitignore', 'docs/release/production-gates.public.json',
                       'docs/release/production-gates.md', 'docs/release/implementation-matrix.json',
-                      'docs/release/mcs-autoupdate-v3-acceptance-ledger.json'}
+                      'docs/release/mcs-autoupdate-v3-acceptance-ledger.json',
+                      'docs/release/telemetry-console-20261221-deployment.json'}
             excluded = {'fleet/.wrangler/cache/synthetic.json', 'fleet/test-results/bundle.js',
                         'fleet/node_modules/example/index.js', 'test-results/synthetic.json',
                         'fleet/ignored.txt', 'docs/private.json', 'docs/api/other.yaml'}
