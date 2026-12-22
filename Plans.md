@@ -417,3 +417,9 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 独立レビュー（Claude Opus）: 配備可。指摘を受け、MCS実行状態の異常・26時間超の遅延・待機件数の欠けを全端末集計で見落とさないようにした。minifyしたbundleでは補助機能が動かないため、配備で `--minify` を使わない。
 - 適用: `638f543` を `sdc-console` へ再配備した（[記録](docs/release/console-20261222-deployment.json)）。隔離合成試験 1397/1397 pass。Access認証後の実画面は未確認。
 - 配備後の修正: 受信途絶が7日を超えると報告本文が保持期限で消え、遅延警告も消えていた。受信記録から判定し、途絶と未受信を分けて出す。この修正は `sdc-console` へ未配備。隔離合成試験 1398/1398 pass。
+
+## 2026-12-22 ローカルmainとの分岐の整理
+
+- 調査: ローカル `main` だけにあるコミットのうち、実行コードで `origin/main` に無いのは運営側テナント管理（`424e909`・`ddb1b98`）だけだった。自動更新系の各変更は、別コミットとして `origin/main` に入っている。
+- 移植: branch `feat/tenancy-admin-integration` へ統合した。migrationは本番適用済みの `0036_mcs_auto_rollout_scope.sql` と番号が重なるため `0044_tenancy_admin_requests.sql` とした。画面とAPIは `CUSTOMER_ENABLED=true` のときだけ開く。
+- 状態: ローカルコミットのみ。0044は未適用で、独立レビューも未実施。
