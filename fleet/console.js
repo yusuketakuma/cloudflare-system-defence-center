@@ -6,6 +6,8 @@ import { accessIdentity, verifiedAccessIdentity, csrfToken, verifyCSRF } from '.
 import { CONSENT, CUSTOMER_CONSENT } from './ingest.js';
 import { inventoryView, setInventoryPolicy, INVENTORY_CONSENT } from './inventory.js';
 import { telemetryView, telemetryEnabled } from './telemetry.js';
+import { telemetryContent, telemetryFleetPanel } from './console-telemetry.js';
+import { LABELS, STATUS_TONES, ago, codeCell, deviceView, freshness, jst, label, remaining, short, when, whenCell } from './console-format.js';
 import { historyView, ongoingGap, HISTORY_DAYS, ONLINE_MS } from './history.js';
 import { normalizeAliases } from './intelligence.js';
 import { adminScopeGuard, fleetHealthGuard, lookupMembership, adminReadGuard } from './tenancy.js';
@@ -29,35 +31,15 @@ import { releaseAdminMutation, readReleaseJSON } from './releases/wire.js';
 import { RECOMMENDATION_CODES } from './support/transfer-payloads.js';
 import { readConfigConsole } from './support/config-console.js';
 import { releaseApplyAdminMutation } from './releases/apply.js';
-import { shell, pill, panel, kpiRow, table, statusBar, meter, activityChart, heatmap, eventRiver, vitalStrip, vitalGlyph, stateBars, entityHeader, tabs, factGroups, arrange, statusBanner, filterBox, attentionList, featureFlags, facts, deviceCards, icon, note, tileGrid, miniBar, timeStrip } from './console-ui.js';
+import { escapeHTML, shell, pill, panel, kpiRow, table, statusBar, meter, activityChart, heatmap, eventRiver, vitalStrip, vitalGlyph, stateBars, entityHeader, tabs, factGroups, arrange, statusBanner, filterBox, attentionList, featureFlags, facts, deviceCards, icon, note, tileGrid, miniBar, timeStrip } from './console-ui.js';
 import { kevRemediationProposals } from './remediation.js';
 import { auditIntegrityView } from './audit-integrity.js';
 
-export const escapeHTML=v=>String(v??'未取得').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
-export function freshness(contact,now) { return contact===null?'never_seen':now-contact<=ONLINE_MS?'online':now-contact<=86400000?'stale':'offline'; }
-export const jst=ms=>typeof ms!=='number'?'未取得':new Date(ms).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+' JST';
-const LABELS={online:'オンライン',stale:'遅延',offline:'オフライン',never_seen:'未接続',unknown:'不明',pending:'承認待ち',active:'有効',suspended:'停止',revoked:'失効',running:'稼働中',stopped:'停止中',ok:'正常',skewed:'ずれあり',future:'未来時刻',old:'古い観測',clock_untrusted:'時計未確認',out_of_order:'順序逆転',issued:'コード発行済み',claimed:'Mac登録済み・承認待ち',admin_approved:'管理者承認済み・Mac同意待ち'};
-export const label=v=>v==null?'未取得':LABELS[v]??String(v);
-// 経過を先に読ませ、絶対時刻(JST)はtitleと後置に残す。未来の時刻(期限など)には使わない。
-const ago=(ms,now)=>{if(typeof ms!=='number')return '未取得';const d=now-ms;return d<0?jst(ms):d<60000?'1分以内':d<3600000?`${Math.floor(d/60000)}分前`:d<86400000?`${Math.floor(d/3600000)}時間前`:`${Math.floor(d/86400000)}日前`;};
-const when=(ms,now)=>typeof ms!=='number'||ms>now?jst(ms):{html:`<time datetime="${new Date(ms).toISOString()}" title="${escapeHTML(jst(ms))}">${ago(ms,now)}</time> <span class="meta">${escapeHTML(jst(ms).slice(5,16))}</span>`};
-const whenCell=(ms,now)=>{const w=when(ms,now);return typeof w==='string'?{text:w,sort:ms??0}:{...w,sort:ms};};
-const remaining=(ms,now)=>{const d=ms-now;return d<3600000?`残り${Math.max(1,Math.floor(d/60000))}分`:d<86400000?`残り${Math.floor(d/3600000)}時間`:`残り${Math.floor(d/86400000)}日`;};
-const short=v=>typeof v==='string'&&/^[0-9a-f]{40}$/.test(v)?v.slice(0,12):v;
+export { deviceView, freshness, jst };
+
 const cveAliases=f=>normalizeAliases(f.source_id,Array.isArray(f.aliases)?f.aliases:[]).filter(v=>/^CVE-\d{4}-\d{4,19}$/.test(v)).join(', ')||'未取得';
 const kevStatus=f=>f.kev_health!=='fresh'?'不明（情報源: '+(f.kev_health??'unavailable')+'）':f.known_exploited===true?'あり':f.known_exploited===false?'当該カタログに記載なし':'不明';
-export function deviceView(row,now) {
-  let snapshot=null;try{snapshot=row.snapshot?JSON.parse(row.snapshot):null;}catch{}
-  return {device_id:row.device_id,alias:row.alias,registration:row.state,communication:freshness(row.last_contact_at,now),last_contact_at:row.last_contact_at,
-    last_observed_at:row.last_observed_at,last_reported_at:row.last_reported_at??null,observation:row.observation_status&&row.observation_status!=='normal'?row.observation_status:row.last_observed_at===null?'unknown':freshness(row.last_observed_at,now),
-    process:snapshot?.runtime?.mcs_process??'unknown',runtime_mode:snapshot?.runtime?.mode??'unknown',clock_status:row.last_clock_status??'unknown',
-    installed_commit:snapshot?.installed?.mcs_commit??null,loaded_commit:snapshot?.runtime?.loaded_commit??null,
-    python_version:snapshot?.installed?.python_version??null,macos_version:snapshot?.installed?.macos_version??null,connector_version:snapshot?.connector_version??null,
-    sequence:row.highest_sequence??0,dropped_events:snapshot?.dropped_events??null,created_at:row.created_at??null};
-}
 const DEVICE_FIELDS=[['alias','別名'],['registration','登録'],['communication','通信'],['last_contact_at','最終接続'],['observation','観測'],['last_observed_at','最新の正常観測（端末）'],['last_reported_at','最新の報告（端末）'],['clock_status','時計'],['process','MCSプロセス'],['runtime_mode','実行モード'],['installed_commit','配備版'],['loaded_commit','実行中の版'],['python_version','Python'],['macos_version','macOS'],['connector_version','Connector'],['sequence','最大送信番号'],['dropped_events','破棄した遷移記録'],['created_at','登録日時'],['device_id','端末ID']];
-// Reserved status tones for table pills; anything unlisted (unknown, never_seen) stays neutral rather than looking healthy.
-const STATUS_TONES={registration:{active:'good',pending:'warning',suspended:'critical',revoked:'critical'},communication:{online:'good',stale:'warning',offline:'critical'},process:{running:'good',stopped:'critical'},clock_status:{ok:'good',skewed:'warning'}};
 // Shared by the self and customer overviews: an active device needing a person, and the human-readable reasons.
 const needsAttention=v=>v.registration==='active'&&(v.communication!=='online'||!['normal','online','unknown'].includes(v.observation)||v.clock_status!=='ok'||v.process!=='running');
 const attentionReasons=v=>[v.communication!=='online'&&`通信 ${LABELS[v.communication]??v.communication}`,v.process!=='running'&&`プロセス ${LABELS[v.process]??v.process??'未取得'}`,v.clock_status!=='ok'&&`時計 ${LABELS[v.clock_status]??v.clock_status??'未取得'}`,!['normal','online','unknown'].includes(v.observation)&&`観測 ${LABELS[v.observation]??v.observation}`].filter(Boolean);
@@ -95,168 +77,6 @@ async function diagnosticsPage(env,s,repo,identity,device,now,prefix='') {
   content+='<h2>固定診断イベント</h2><p><label for="diagnostic-severity">重大度で絞り込む</label> <select id="diagnostic-severity"><option value="">すべて</option><option value="info">info</option><option value="warning">warning</option><option value="error">error</option><option value="critical">critical</option></select> <span id="diagnostic-filter-count" role="status" aria-live="polite">'+eventView.events.length+'件を表示</span> <span class="meta">最大500件</span></p><div class="scroll"><table><thead><tr><th>時刻</th><th>component</th><th>stage</th><th>code</th><th>severity</th><th>回数</th></tr></thead><tbody>'+eventView.events.map(e=>`<tr data-diagnostic-severity="${escapeHTML(e.severity)}">${[jst(e.bucket_start),e.component,e.stage,e.code].map(v=>`<td>${escapeHTML(v)}</td>`).join('')}<td>${pill(severityTone[e.severity]??'neutral',e.severity)}</td><td>${escapeHTML(e.count)}</td></tr>`).join('')+'</tbody></table></div>';
   return page('固定診断イベント',content,await csrfToken(env,identity,now,s.tenant),crypto.randomUUID(),prefix,{env,active:'devices',updatedAt:jst(now)});
 }
-const TELEMETRY_SECTION_LABELS=[['hardware','ハードウェア'],['operations','稼働状態'],['host','ホスト資源'],['logs','ログ'],['mcs','MCS健全性'],['llm','ローカルLLM'],['errors','エラー集計'],['performance','容量・性能'],['jobs','ジョブ滞留'],['extraction','抽出カバレッジ'],['release','版・実行環境']];
-const TELEMETRY_TONE_RANK={critical:3,warning:2,info:1,neutral:1,good:0};
-const TELEMETRY_STATE_TEXT={critical:'要対応',warning:'注意',info:'情報',neutral:'不明',good:'正常'};
-const TELEMETRY_FRESH_MS=2*3600000,TELEMETRY_LATE_MS=26*3600000,TELEMETRY_QUEUE_STALLED_SECONDS=6*3600;
-const extractionRatio=x=>Number.isFinite(x?.current)&&Number.isFinite(x?.eligible)&&x.eligible>0?Math.round(x.current/x.eligible*1000)/10:undefined;
-const telemetrySectionNames=sections=>TELEMETRY_SECTION_LABELS.filter(([key])=>sections?.[key]).map(([,label])=>label);
-const telemetryHealthTone=value=>value==='failed'?'critical':value==='degraded'?'warning':value==='ok'?'good':'neutral';
-const stalledQueueNames=j=>[['semantic',j?.semantic_pending,j?.semantic_oldest_age_seconds],['extract QC',j?.extract_qc_pending,j?.extract_qc_oldest_age_seconds],['通知',j?.notification_pending_cards,j?.notification_oldest_pending_age_seconds]]
-  .filter(([,pending,age])=>(pending??0)>0&&(age??0)>=TELEMETRY_QUEUE_STALLED_SECONDS).map(([name])=>name);
-const telemetryAgeText=ms=>fmtSeconds(Math.floor(Math.max(0,ms)/1000));
-function telemetryVitals(sections,receivedAt,now){
-  if(!sections)return [['受信','neutral','未受信'],['error','neutral','未受信'],['容量','neutral','未受信'],['queue','neutral','未受信'],['MCS','neutral','未受信'],['LLM','neutral','未受信']];
-  const age=typeof receivedAt==='number'?now-receivedAt:null,stalled=stalledQueueNames(sections.jobs);
-  return [
-    ['受信',age===null?'neutral':age<=TELEMETRY_FRESH_MS?'good':age<=TELEMETRY_LATE_MS?'warning':'critical',age===null?'未取得':telemetryAgeText(age)],
-    ['error',(sections.errors?.total??0)>0?'warning':'good',`${sections.errors?.total??0}件`],
-    ['容量',(sections.performance?.disk_free_mb??Infinity)<10240?'critical':'good',Number.isFinite(sections.performance?.disk_free_mb)?`空き${sections.performance.disk_free_mb}MB`:'未取得'],
-    ['queue',stalled.length?'warning':'good',stalled.length?`滞留: ${stalled.join('、')}`:'滞留なし'],
-    ['MCS',telemetryHealthTone(sections.mcs?.health_overall),sections.mcs?.health_overall??'未取得'],
-    ['LLM',telemetryHealthTone(sections.llm?.health),sections.llm?.health??'未取得'],
-  ];
-}
-const telemetryWorst=vitals=>vitals.reduce((worst,[,t])=>TELEMETRY_TONE_RANK[t]>TELEMETRY_TONE_RANK[worst]?t:worst,'good');
-function telemetrySignals(s,latest,now){
-  const items=[],age=now-latest.received_at,stalled=stalledQueueNames(s.jobs);
-  if(age>TELEMETRY_LATE_MS)items.push({tone:'warning',status:'遅延',title:'telemetry受信',detail:`最終受信から${telemetryAgeText(age)}。26時間を超えています`,href:'#latest'});
-  if((s.errors?.total??0)>0)items.push({tone:'warning',status:'error',title:'エラー集計',detail:`直近窓で ${s.errors.total} 件`,href:'#errors'});
-  if((s.performance?.disk_free_mb??Infinity)<10240)items.push({tone:'critical',status:'disk',title:'ディスク空き',detail:`空き ${s.performance.disk_free_mb}MB。10GiB未満です`,href:'#performance'});
-  if(stalled.length)items.push({tone:'warning',status:'queue',title:'ジョブ滞留',detail:`6時間以上の待機: ${stalled.join('、')}`,href:'#jobs'});
-  if(s.mcs?.health_overall==='failed')items.push({tone:'critical',status:'mcs',title:'MCS健全性',detail:'failed と報告されています',href:'#mcs'});
-  else if(s.mcs?.health_overall==='degraded')items.push({tone:'warning',status:'mcs',title:'MCS健全性',detail:'degraded と報告されています',href:'#mcs'});
-  if(['failed','session_expired'].includes(s.mcs?.run_status))items.push({tone:'warning',status:'run',title:'MCS実行状態',detail:`${s.mcs.run_status} と報告されています`,href:'#mcs'});
-  if(s.llm?.health==='failed')items.push({tone:'critical',status:'llm',title:'ローカルLLM',detail:'failed と報告されています',href:'#llm'});
-  else if(s.llm?.health==='degraded')items.push({tone:'warning',status:'llm',title:'ローカルLLM',detail:'degraded と報告されています',href:'#llm'});
-  if(s.release?.installed_commit&&s.release?.loaded_commit&&s.release.installed_commit!==s.release.loaded_commit)items.push({tone:'info',status:'version',title:'配備版と実行中の版',detail:'commitが一致していません',href:'#release'});
-  return items;
-}
-// 端末telemetryの表示。受信済みsectionだけを出し、未受信を正常と表示しない。推移は保持中の受信履歴(最大20件)から作る。
-function telemetryContent(hub,v,now){
-  const latest=v.latest,s=latest?.sections??{};
-  const pick=(o,labels,fmt={})=>labels.filter(([k])=>o[k]!==undefined).map(([k,l])=>[l,fmt[k]?fmt[k](o[k]):o[k]]);
-  let content=hub;
-  if(!latest)content+='<p class="empty">テレメトリは未受信です。</p>';
-  else {
-    const history=[...v.reports].reverse(),series=(section,key)=>history.map(r=>r.sections?.[section]?.[key]).filter(Number.isFinite);
-    const metricTile=(label,value,unit,toneValue,icon,values=[])=>({label,value,unit,icon,tone:toneValue,hint:values.length>1?`直近 ${values.length} 件`:'',trend:values.length>1?{values,label:`${label}の推移`}:null});
-    const tile=(section,key,label,unit,tone,icon)=>{const value=s[section]?.[key];if(value===undefined)return null;return metricTile(label,value,unit,tone(value),icon,series(section,key));};
-    const kpis=[
-      tile('errors','total',`エラー（直近${s.errors?.window_seconds??'—'}秒）`,'件',n=>n?'warning':'good','alert'),
-      tile('jobs','semantic_pending','semantic待機','件',()=>'info','queue'),
-      tile('jobs','notification_unsettled_attempts','通知未確定','件',n=>n?'warning':'good','bell'),
-      tile('host','mem_free_pct','メモリ空き','%',()=>'info','cpu'),
-    ].filter(Boolean);
-    const diskFree=s.performance?.disk_free_mb;
-    if(Number.isFinite(diskFree))kpis.splice(1,0,metricTile('ディスク空き',Math.round(diskFree/1024*10)/10,'GiB',diskFree<10240?'critical':'info','disk',series('performance','disk_free_mb').map(v=>Math.round(v/1024*10)/10)));
-    const slots=s.llm;
-    if(Number.isFinite(slots?.slots_busy))kpis.push(metricTile('LLM slot',Number.isFinite(slots.slots_total)?`${slots.slots_busy}/${slots.slots_total}`:slots.slots_busy,'','info','cpu',series('llm','slots_busy')));
-    const ratio=extractionRatio(s.extraction),ratioSeries=history.map(r=>extractionRatio(r.sections?.extraction)).filter(Number.isFinite);
-    if(ratio!==undefined)kpis.push(metricTile('抽出カバレッジ',ratio,'%','info','chart',ratioSeries));
-    const present=telemetrySectionNames(s),absent=TELEMETRY_SECTION_LABELS.filter(([key])=>!s[key]).map(([,label])=>label);
-    const summary=panel('最新レポートの整理',`<div class="grid-2"><div><h3>固定条件での確認事項</h3>${attentionList(telemetrySignals(s,latest,now),'error・容量・滞留・実行状態の確認事項はありません。')}</div><div><h3>報告の範囲</h3>${facts([['reportに含まれる項目',`${present.length}/${TELEMETRY_SECTION_LABELS.length}`],['含まれる項目',present.join('、')||'なし'],['含まれない項目',absent.join('、')||'なし']])}</div></div>`,{id:'summary',icon:'pulse'});
-    const execution=[panel('最新レポート',facts([['レポートID',codeCell(latest.report_id)],['sequence',latest.sequence],['観測（Mac）',when(latest.observed_at,now)],['受信（中央）',when(latest.received_at,now)]]),{id:'latest',icon:'pulse'})],resources=[],processing=[];
-    if(s.operations){const o=s.operations;execution.push(panel('稼働状態',facts(pick(o,[['uptime_seconds','稼働時間'],['boot_id','起動ID']],{uptime_seconds:fmtSeconds,boot_id:codeCell}))
-      +(o.services?.length?table({caption:'サービス',columns:[{label:'サービス'},{label:'状態'}],rows:o.services.map(x=>[x.name,{html:pill(STATUS_TONES.process[x.state]??'neutral',x.state)}]),empty:'サービスの報告はありません。'}):''),{id:'operations',icon:'clock'}));}
-    if(s.mcs){const m=s.mcs;execution.push(panel('MCS健全性',facts(pick(m,[['health_overall','健全性'],['run_status','実行状態'],['backup_state','バックアップ状態'],['last_ok_age_seconds','最後の正常観測からの経過']],{last_ok_age_seconds:fmtSeconds}))
-      +(m.state_reasons?.length?`<p>状態理由: ${m.state_reasons.map(x=>`<code>${escapeHTML(x)}</code>`).join(' ')}</p>`:''),{id:'mcs',icon:'shield'}));}
-    if(s.llm){const l=s.llm,slotMeter=Number.isFinite(l.slots_total)&&l.slots_total>0&&Number.isFinite(l.slots_busy)?meter({label:'slot使用',used:l.slots_busy,limit:l.slots_total,unit:'件'}):'';
-      execution.push(panel('ローカルLLM',facts(pick(l,[['health','状態'],['slots_total','slot総数'],['slots_busy','slot使用中'],['down_for_seconds','停止からの経過']],{down_for_seconds:fmtSeconds}))+slotMeter,{id:'llm',icon:'cpu'}));}
-    if(s.release)execution.push(panel('版・実行環境',facts(pick(s.release,[['runtime_mode','実行モード'],['installed_commit','配備版（commit）'],['loaded_commit','実行中の版（commit）'],['python_version','Python'],['macos_version','macOS']],{installed_commit:codeCell,loaded_commit:codeCell})),{id:'release',icon:'tag'}));
-    if(s.hardware){const h=s.hardware,disk=Number.isFinite(h.disk_total_bytes)&&Number.isFinite(h.disk_free_bytes);
-      resources.push(panel('ハードウェア',facts(pick(h,[['chip','CPU'],['model','機種'],['memory_bytes','メモリ'],['os_name','OS'],['os_version','OSバージョン'],['disk_total_bytes','ディスク総量'],['disk_free_bytes','ディスク空き']],{memory_bytes:fmtBytes,disk_total_bytes:fmtBytes,disk_free_bytes:fmtBytes}))
-        +(disk?meter({label:'ディスク使用量',used:Math.round((h.disk_total_bytes-h.disk_free_bytes)/1073741824),limit:Math.round(h.disk_total_bytes/1073741824),unit:'GiB'}):''),{id:'hardware',icon:'cpu'}));}
-    if(s.host){const h=s.host,memoryUse=Number.isFinite(h.mem_free_pct)?Math.round((100-h.mem_free_pct)*10)/10:undefined,swap=Number.isFinite(h.swap_total_mb)&&h.swap_total_mb>0&&Number.isFinite(h.swap_used_mb);
-      resources.push(panel('ホスト資源',facts(pick(h,[['cpu_count','CPUコア数'],['load1','load平均（1分）'],['load5','load平均（5分）'],['load15','load平均（15分）'],['mem_total_bytes','メモリ総量'],['mem_free_pct','メモリ空き'],['swap_used_mb','swap使用（MB）'],['swap_total_mb','swap総量（MB）']],{mem_total_bytes:fmtBytes,mem_free_pct:v=>`${v}%`}))
-        +(memoryUse!==undefined?meter({label:'メモリ使用',used:memoryUse,limit:100,unit:'%'}):'')
-        +(swap?meter({label:'swap使用',used:h.swap_used_mb,limit:h.swap_total_mb,unit:'MB'}):''),{id:'host',icon:'cpu'}));}
-    if(s.performance)resources.push(panel('容量・性能カウンタ',facts(pick(s.performance,[['disk_free_mb','ディスク空き（MB）'],['ledger_bytes','ledgerサイズ'],['ledger_free_bytes','ledger空きページ'],['ledger_wal_bytes','ledger WAL'],['snapshot_age_s','snapshot経過'],['manual_backup_bytes','手動backup']],{ledger_bytes:fmtBytes,ledger_free_bytes:fmtBytes,ledger_wal_bytes:fmtBytes,manual_backup_bytes:fmtBytes,snapshot_age_s:fmtSeconds})),{id:'performance',icon:'disk'}));
-    if(s.errors){const e=s.errors;processing.push(panel(`エラー集計（直近${e.window_seconds}秒）`,`<p>合計 ${escapeHTML(e.total)} 件${e.truncated?` / source集計省略 ${escapeHTML(e.truncated)} 件`:''}</p>${stateBars({key:'errors',title:'event別の回数',unit:'回',items:e.by_source.map(x=>({label:x.source,value:x.count})),empty:'error/criticalイベントはありません。'})}`,{id:'errors',icon:'alert'}));}
-    if(s.jobs){const j=s.jobs,queues=[['semantic_pending','semantic待機'],['extract_qc_pending','extract QC待機'],['notification_pending_cards','通知カード待機'],['notification_queued_renders','通知render待機'],['notification_unknown_renders','通知render不明'],['notification_unsettled_attempts','通知未確定attempt']].filter(([k])=>j[k]!==undefined);
-      processing.push(panel('ジョブ滞留',stateBars({key:'jobs',title:'待機中の件数',items:queues.map(([k,l])=>({label:l,value:j[k]})),empty:'待機中のジョブはありません。'})
-        +facts(pick(j,[['semantic_oldest_age_seconds','semantic最長待機'],['extract_qc_oldest_age_seconds','extract QC最長待機'],['notification_oldest_pending_age_seconds','通知カード最長待機']],{semantic_oldest_age_seconds:fmtSeconds,extract_qc_oldest_age_seconds:fmtSeconds,notification_oldest_pending_age_seconds:fmtSeconds})),{id:'jobs',icon:'queue'}));}
-    if(s.extraction){const x=s.extraction,coverageMeter=ratio!==undefined?meter({label:'抽出カバレッジ',used:x.current,limit:x.eligible,unit:'件'}):'';
-      processing.push(panel('抽出世代カバレッジ',facts([...pick(x,[['current','現行世代で抽出済み'],['eligible','抽出対象'],['poison_gated','poison gateで保留']]),...(ratio!==undefined?[['現行世代のカバレッジ',`${ratio}%`]]:[])])+coverageMeter,{id:'extraction',icon:'chart'}));}
-    const groups=[['実行状態',execution],['リソース',resources],['処理状況',processing]].filter(([,items])=>items.length);
-    content+=`${kpis.length?`<div class="telemetry-kpis">${kpiRow(kpis)}</div>`:''}${summary}<div class="flow">${groups.map(([title,items])=>`<h2 class="flow-heading">${escapeHTML(title)}</h2>${items.join('')}`).join('')}</div>`;
-    if(s.logs){const l=s.logs,tones={critical:'critical',error:'critical',warning:'warning',info:'info'};
-      // messageは契約上任意だが現行senderは送らない。1件でもあれば列を出し、無ければ列ごと省略する
-      // (常に「—」だけの列は観測価値がなく、 sender が要約を送る将来の契約能力も損なわない)。
-      const hasMsg=l.entries.some(e=>e.message!==undefined);
-      content+=panel(`ログ（直近${l.window_seconds}秒の窓 / 欠落${l.dropped??0}件）`,`${filterBox({target:'telemetry-logs',label:'ログを絞り込み',placeholder:hasMsg?'重大度・送信元・内容':'重大度・送信元'})}${table({caption:'ログ',id:'telemetry-logs',sortable:true,columns:[{label:'時刻'},{label:'重大度'},{label:'送信元'},...(hasMsg?[{label:'内容'}]:[])],rows:l.entries.map(e=>[{text:jst(e.at),sort:e.at},{html:pill(tones[e.level]??'neutral',e.level),sort:e.level},e.source,...(hasMsg?[e.message??'—']:[])]),empty:'この窓のログ項目はありません。'})}`,{id:'logs'});}
-  }
-  content+=panel('受信履歴（最新20件）',table({caption:'受信履歴',sortable:true,columns:[{label:'レポートID'},{label:'sequence',num:true},{label:'観測'},{label:'受信'},{label:'項目'}],rows:v.reports.map(r=>[codeCell(r.report_id.slice(0,8)),r.sequence,{text:jst(r.observed_at),sort:r.observed_at},{text:jst(r.received_at),sort:r.received_at},telemetrySectionNames(r.sections).join('、')||'なし']),empty:'履歴はありません。'}),{id:'reports'});
-  return content;
-}
-async function telemetryFleetPanel(env,s,repo,devices,now,prefix='',readGuard=null) {
-  if(!telemetryEnabled(env))return '';
-  const rows=devices.length?await repo.rows(s.tenant,`SELECT t.device_id,t.received_at,t.report_id,t.sections FROM device_telemetry_reports t
-    JOIN devices d ON d.tenant_id=t.tenant_id AND d.device_id=t.device_id
-    JOIN (SELECT device_id,MAX(received_at) AS latest FROM device_telemetry_reports WHERE tenant_id=? GROUP BY device_id) x
-      ON x.device_id=t.device_id AND x.latest=t.received_at WHERE t.tenant_id=?${readGuard?` AND (${readGuard.sql})`:''}`,[s.tenant,...(readGuard?.args??[])]):[];
-  const byDevice=new Map();
-  for(const row of rows) {
-    const current=byDevice.get(row.device_id);
-    if(current&&(current.received_at>row.received_at||current.received_at===row.received_at&&current.report_id>row.report_id))continue;
-    try{byDevice.set(row.device_id,{...row,sections:JSON.parse(row.sections)});}catch{}
-  }
-  const esc=escapeHTML;
-  const deviceRows=devices.map(d=>deviceView(d,now)).map(v=>{
-    const t=byDevice.get(v.device_id),sections=t?.sections??{},vitals=telemetryVitals(t?.sections??null,t?.received_at??null,now),worst=telemetryWorst(vitals);
-    return {v,t,sections,vitals,worst};
-  });
-  const body=table({caption:'端末別telemetry最新集計',columns:[{label:'状態'},{label:'端末'},{label:'受信'},{label:'error数',num:true},{label:'semantic待機',num:true},{label:'通知未確定',num:true},{label:'空きMB',num:true},{label:'MCS'},{label:'LLM'},{label:'配備版'}],
-    rows:deviceRows.map(({v,t,sections,worst})=>{
-      const missing={text:'未受信',sort:0};
-      return [{html:pill(worst,TELEMETRY_STATE_TEXT[worst])},{html:`<a href="${esc(prefix)}/devices/${esc(v.device_id)}/telemetry">${esc(v.alias)}</a>`},t?whenCell(t.received_at,now):missing,sections.errors?.total??'—',sections.jobs?.semantic_pending??'—',sections.jobs?.notification_unsettled_attempts??'—',sections.performance?.disk_free_mb??'—',sections.mcs?.health_overall??'未取得',sections.llm?.health??'未取得',short(sections.release?.installed_commit??'—')];
-    }),empty:'閲覧できる端末はありません。'});
-  const stateCounts={critical:0,warning:0,neutral:0,good:0};
-  const vitalItems=deviceRows.filter(({v})=>v.registration==='active').map(({v,t,vitals,worst})=>{
-    stateCounts[worst]+=1;
-    const problems=vitals.filter(([,tone])=>tone==='critical'||tone==='warning').map(([label,,value])=>`${label}: ${value}`).join(' / ');
-    return {href:`${prefix}/devices/${v.device_id}/telemetry`,alias:v.alias,vitals,note:t?(problems||`最新受信 ${ago(t.received_at,now)}`):'telemetry未受信'};
-  });
-  const stateSummary=statusBar({key:'telemetry-device-state',title:'有効端末のtelemetry状態（最新report）',unit:'台',empty:'有効な端末はありません。',segments:[
-    {label:'要対応',value:stateCounts.critical,tone:'critical'},
-    {label:'注意',value:stateCounts.warning,tone:'warning'},
-    {label:'不明または未受信',value:stateCounts.neutral,tone:'neutral'},
-    {label:'確認事項なし',value:stateCounts.good,tone:'good'},
-  ]});
-  const cutoff=now-24*3600000;
-  // 優先reportは同じ1時間窓を重複して報告し得るため、端末×時間では最大値を取ってからfleet合計する。
-  // これは実イベント数の厳密な再構築ではなく、重複送信で膨らまない負荷指標である。
-  const hourly=devices.length?await repo.rows(s.tenant,`SELECT bucket_start,SUM(max_errors) AS total FROM (
-      SELECT m.device_id,m.bucket_start,MAX(m.errors_total) AS max_errors FROM device_telemetry_metrics m
-      JOIN devices d ON d.tenant_id=m.tenant_id AND d.device_id=m.device_id
-      WHERE m.tenant_id=? AND m.bucket_start>=?${readGuard?` AND (${readGuard.sql})`:''}
-      GROUP BY m.device_id,m.bucket_start
-    ) GROUP BY bucket_start ORDER BY bucket_start`,[cutoff,...(readGuard?.args??[])]):[];
-  const trend=activityChart({key:'telemetry-errors',title:'error/critical負荷指標（直近24時間）',unit:'件',axisNote:'UTC時間',points:hourly.map(r=>({bucket:new Date(r.bucket_start).toISOString().slice(5,13).replace('T',' '),count:r.total??0}))});
-  const versionCounts=new Map();
-  for(const {t} of deviceRows) {
-    if(!t)continue;
-    const commit=short(t.sections?.release?.installed_commit)??'未取得';
-    versionCounts.set(commit,(versionCounts.get(commit)??0)+1);
-  }
-  const versions=stateBars({key:'telemetry-versions',title:'配備版の分布（最新report）',unit:'台',items:[...versionCounts.entries()].map(([label,value])=>({label,value})),empty:'版情報はまだありません。'});
-  const attention=deviceRows.flatMap(({v,t,sections})=>{
-    const items=[],href=`${prefix}/devices/${v.device_id}/telemetry`;
-    if(!t||v.registration!=='active')return items;
-    if((sections.errors?.total??0)>0)items.push({tone:'warning',status:'error',title:v.alias,detail:`直近窓で ${sections.errors.total} 件`,href});
-    if((sections.performance?.disk_free_mb??Infinity)<10240)items.push({tone:'critical',status:'disk',title:v.alias,detail:`空き ${sections.performance.disk_free_mb}MB`,href});
-    const stalled=stalledQueueNames(sections.jobs);
-    if(stalled.length)items.push({tone:'warning',status:'queue',title:v.alias,detail:`滞留: ${stalled.join('、')}`,href});
-    if(sections.mcs?.health_overall==='failed')items.push({tone:'critical',status:'mcs',title:v.alias,detail:'MCS健全性が failed です',href});
-    else if(sections.mcs?.health_overall==='degraded')items.push({tone:'warning',status:'mcs',title:v.alias,detail:'MCS健全性が degraded です',href});
-    if(sections.llm?.health==='failed')items.push({tone:'critical',status:'llm',title:v.alias,detail:'ローカルLLMが failed です',href});
-    else if(sections.llm?.health==='degraded')items.push({tone:'warning',status:'llm',title:v.alias,detail:'ローカルLLMが degraded です',href});
-    return items;
-  });
-  const analytics=`${vitalStrip(vitalItems)}${stateSummary}<div class="grid-2">${trend}${versions}</div>${panel('telemetryで注意が必要な端末',attentionList(attention,'現在はerror・容量・job滞留・実行状態の条件を超えた端末はありません。'),{id:'telemetry-attention',icon:'alert'})}`;
-  return panel('テレメトリ集計',analytics+body,{id:'telemetry-summary',icon:'pulse'});
-}
-
 async function caseDiagnosticContent(env,s,repo,identity,c,consent,admin,prefix) {
   const view=await readCaseArtifacts({case_id:c.case_id,device_id:c.device_id},env,s,repo,identity);
   let content='<h2>案件別の固定診断資料</h2>';
@@ -557,14 +377,11 @@ const deviceHub=(env,prefix,device,active,view=null)=>`${view?entityHeader({titl
   ...(telemetryEnabled(env)?[['/telemetry','テレメトリ','telemetry']]:[]),...(env.DIAGNOSTICS_ENABLED==='true'?[['/diagnostics','固定診断イベント','diagnostics']]:[])].map(([path,text,key])=>({href:`${prefix}/devices/${escapeHTML(device)}${path}`,label:text,current:key===active})),'端末の画面')}`;
 const FIELD_TITLES=Object.fromEntries(DEVICE_FIELDS);
 const statusPill=(k,v)=>({html:pill(STATUS_TONES[k]?.[v]??'neutral',label(v))});
-const codeCell=v=>({html:`<code>${escapeHTML(v)}</code>`});
 // 19項目の一列dlを、証拠の種類ごとの3群へ分ける。commit/IDは短縮せず全文。
 const deviceFactGroups=(v,now)=>{const T=FIELD_TITLES,time=k=>[T[k],when(v[k],now)];return factGroups([
   ['接続と観測',[[T.communication,statusPill('communication',v.communication)],time('last_contact_at'),[T.observation,label(v.observation)],time('last_observed_at'),time('last_reported_at'),[T.clock_status,statusPill('clock_status',v.clock_status)]],'connection'],
   ['プロセスと版',[[T.process,statusPill('process',v.process)],[T.runtime_mode,label(v.runtime_mode)],[T.installed_commit,codeCell(v.installed_commit)],[T.loaded_commit,codeCell(v.loaded_commit)],[T.python_version,v.python_version],[T.macos_version,v.macos_version],[T.connector_version,v.connector_version]],'runtime'],
   ['登録と記録',[[T.alias,v.alias],[T.registration,statusPill('registration',v.registration)],time('created_at'),[T.sequence,v.sequence],[T.dropped_events,v.dropped_events],[T.device_id,codeCell(v.device_id)]],'record']]);};
-const fmtBytes=n=>{if(!Number.isFinite(n))return n;const units=['bytes','KiB','MiB','GiB','TiB'];let v=n,i=0;while(v>=1024&&i<units.length-1){v/=1024;i++;}return i?`${v.toFixed(1)} ${units[i]}`:`${n} bytes`;};
-const fmtSeconds=n=>{if(!Number.isFinite(n))return n;const d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60);return d?`${d}日 ${h}時間`:h?`${h}時間 ${m}分`:m?`${m}分 ${Math.floor(n%60)}秒`:`${n}秒`;};
 // 概要の先頭に置く短い数値。数値は画面内の同じ集計から作り、推定や評価語を足さない。
 const briefingStats=({active,online,points,limits,usedToday})=>[{icon:'signal',label:'接続中',value:`${online} / ${active} 台`},
   ...(points?[{icon:'audit',label:'監査（最新日）',value:`${points.at(-1).count} 件`}]:[]),
