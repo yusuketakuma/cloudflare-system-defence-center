@@ -89,11 +89,12 @@ test('tenancy admin rejects a wrong CSRF token, global permissions, other enviro
   const x=await setup(t),count=()=>one(x.db,"SELECT COUNT(*) n FROM tenants WHERE tenant_id!='self'").n,before=count();
   const forged=await x.worker.fetch(await x.req('/admin/v1/tenancy/tenants',{method:'POST',body:{...x.onboardBody(),csrf:'1.'+'a'.repeat(64)}}),x.env);
   assert.equal(forged.status,403);
-  for(const permission of ['release.rollout.manage','fleet.health.read'])assert.equal((await x.post('tenants',x.onboardBody({permissions:[permission]}))).status,400,permission);
+  for(const permission of ['release.rollout.manage','fleet.health.read'])assert.equal((await x.post('tenants',x.onboardBody({permissions:['lifecycle.manage',permission]}))).status,400,permission);
   assert.equal((await x.post('tenants',x.onboardBody({environment:'production'}))).status,400);
   assert.equal((await x.post('tenants',x.onboardBody({permissions:['fleet.read']}))).status,400,'a tenant that cannot be stopped is refused');
   assert.equal(count(),before);
   assert.equal((await x.post('tenants',x.onboardBody())).status,201);
+  for(const permission of ['release.rollout.manage','fleet.health.read'])assert.equal((await x.post('grants',{request_id:crypto.randomUUID(),tenant_id:'tenant-x',issuer:ISSUER,subject:'tenant-x-admin',installation_id:'inst-x',permission,ttl_days:5})).status,400,permission);
   const scoped=await x.worker.fetch(await x.req('/tenants/tenant-x/inst-x/admin/v1/tenancy/members',{method:'POST',subject:'tenant-x-admin',body:{request_id:crypto.randomUUID(),tenant_id:'tenant-x',issuer:ISSUER,subject:'op',action:'grant',role:'auditor'}}),x.env);
   assert.ok(scoped.status>=400);assert.equal(one(x.db,"SELECT COUNT(*) n FROM admin_memberships WHERE subject='op'").n,0);
 });
