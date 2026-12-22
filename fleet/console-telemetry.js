@@ -30,13 +30,18 @@ const FINDING_DETAIL={error:['エラー集計',v=>`直近窓で ${v} 件`,'#erro
   mcs:['MCS健全性',v=>`${v} と報告されています`,'#mcs'],run:['MCS実行状態',v=>`${v} と報告されています`,'#mcs'],llm:['ローカルLLM',v=>`${v} と報告されています`,'#llm']};
 const FINDING_FLEET={error:v=>`直近窓で ${v} 件`,disk:v=>`空き ${v}MB`,queue:v=>`滞留: ${v}`,mcs:v=>`MCS健全性が ${v} です`,run:v=>`MCS実行状態が ${v} です`,llm:v=>`ローカルLLMが ${v} です`};
 const telemetryAgeText=ms=>fmtSeconds(Math.floor(Math.max(0,ms)/1000));
+const telemetryAgeTone=age=>age<=TELEMETRY_FRESH_MS?'good':age<=TELEMETRY_LATE_MS?'warning':'critical';
 // 報告に無い値は0件や余裕ありと読み替えず、不明として出す。
 const measured=(value,finding,text)=>value===undefined?['neutral','未取得']:[finding?.tone??'good',text(value)];
 function telemetryVitals(sections,receivedAt,now){
-  if(!sections)return [['受信','neutral','未受信'],['error','neutral','未受信'],['容量','neutral','未受信'],['queue','neutral','未受信'],['MCS','neutral','未受信'],['LLM','neutral','未受信']];
-  const age=typeof receivedAt==='number'?now-receivedAt:null,found=Object.fromEntries(telemetryFindings(sections).map(f=>[f.key,f]));
+  const age=typeof receivedAt==='number'?now-receivedAt:null;
+  if(!sections){
+    const text=age===null?'未受信':'未取得';
+    return [['受信',age===null?'neutral':telemetryAgeTone(age),age===null?text:telemetryAgeText(age)],...['error','容量','queue','MCS','LLM'].map(label=>[label,'neutral',text])];
+  }
+  const found=Object.fromEntries(telemetryFindings(sections).map(f=>[f.key,f]));
   return [
-    ['受信',age===null?'neutral':age<=TELEMETRY_FRESH_MS?'good':age<=TELEMETRY_LATE_MS?'warning':'critical',age===null?'未取得':telemetryAgeText(age)],
+    ['受信',age===null?'neutral':telemetryAgeTone(age),age===null?'未取得':telemetryAgeText(age)],
     ['error',...measured(sections.errors?.total,found.error,n=>`${n}件`)],
     ['容量',...measured(sections.performance?.disk_free_mb,found.disk,n=>`空き${n}MB`)],
     ['queue',...measured(found.queue||queueKnown(sections.jobs)?sections.jobs:undefined,found.queue,()=>found.queue?`滞留: ${found.queue.value}`:'滞留なし')],
@@ -55,7 +60,8 @@ export function telemetryContent(hub,v,now){
   const latest=v.latest,s=latest?.sections??{};
   const pick=(o,labels,fmt={})=>labels.filter(([k])=>o[k]!==undefined).map(([k,l])=>[l,fmt[k]?fmt[k](o[k]):o[k]]);
   let content=hub;
-  if(!latest)content+='<p class="empty">テレメトリは未受信です。</p>';
+  if(!latest)content+=v.lastReceivedAt===null?'<p class="empty">テレメトリは未受信です。</p>'
+    :panel('最新レポートの整理',attentionList([{tone:telemetryAgeTone(now-v.lastReceivedAt),status:'遅延',title:'telemetry受信',detail:`最終受信から${telemetryAgeText(now-v.lastReceivedAt)}。レポート本文は残っていません`,href:'#reports'}],''),{id:'summary',icon:'pulse'});
   else {
     const history=[...v.reports].reverse(),series=(section,key)=>history.map(r=>r.sections?.[section]?.[key]).filter(Number.isFinite);
     const metricTile=(label,value,unit,toneValue,icon,values=[])=>({label,value,unit,icon,tone:toneValue,hint:values.length>1?`直近 ${values.length} 件`:'',trend:values.length>1?{values,label:`${label}の推移`}:null});
@@ -142,7 +148,7 @@ export async function telemetryFleetPanel(env,s,repo,devices,now,prefix='',readG
   const attention=deviceRows.filter(({v,t})=>t&&v.registration==='active').flatMap(({v,t,sections})=>{
     const age=now-t.received_at,item={title:v.alias,href:`${prefix}/devices/${v.device_id}/telemetry`};
     return [...(age>TELEMETRY_LATE_MS?[{...item,tone:'critical',status:'遅延',detail:`最終受信から${telemetryAgeText(age)}`}]:[]),
-      ...telemetryFindings(sections).map(({key,tone,value})=>({...item,tone,status:key,detail:FINDING_FLEET[key](value)}))];
+      ...telemetryFindings(sections??{}).map(({key,tone,value})=>({...item,tone,status:key,detail:FINDING_FLEET[key](value)}))];
   });
   const analytics=`${vitalStrip(vitalItems)}${stateSummary}<div class="grid-2">${trend}${versions}</div>${panel('telemetryで注意が必要な端末',attentionList(attention,'受信遅延・error・容量・job滞留・MCS・LLMの条件を超えた端末はありません。'),{id:'telemetry-attention',icon:'alert'})}`;
   return panel('テレメトリ集計',analytics+body,{id:'telemetry-summary',icon:'pulse'});

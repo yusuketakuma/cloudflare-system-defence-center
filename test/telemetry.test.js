@@ -341,3 +341,13 @@ test('overview does not call a device normal when the run state failed, the queu
   assert.ok((await overview({host})).includes(none));
   const late=await overview({host},27*3600000);assert.ok(!late.includes(none));assert.ok(late.includes('最終受信から'));
 });
+
+test('a telemetry outage stays critical after the 7-day retention deletes the report body',async t=>{
+  const x=await setup(t);assert.equal((await x.send(report({sections:{host,llm}}))).status,200);
+  x.db.sqlite.exec('DELETE FROM device_telemetry_reports');
+  x.db.sqlite.prepare('UPDATE device_telemetry_activity SET last_received_at=?').run(NOW-8*86400000);
+  const html=async path=>(await x.console.fetch(new Request('https://console.invalid'+path,{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env)).text();
+  const overview=await html('/'),detail=await html('/devices/'+x.identity.device_id+'/telemetry');
+  assert.ok(overview.includes('最終受信から'));assert.ok(!overview.includes('条件を超えた端末はありません'));assert.ok(!overview.includes('telemetry未受信'));
+  assert.ok(detail.includes('レポート本文は残っていません'));assert.ok(!detail.includes('テレメトリは未受信です'));
+});
