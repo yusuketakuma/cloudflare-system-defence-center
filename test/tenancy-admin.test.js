@@ -89,9 +89,9 @@ test('tenancy admin rejects a wrong CSRF token, global permissions, other enviro
   const x=await setup(t),count=()=>one(x.db,"SELECT COUNT(*) n FROM tenants WHERE tenant_id!='self'").n,before=count();
   const forged=await x.worker.fetch(await x.req('/admin/v1/tenancy/tenants',{method:'POST',body:{...x.onboardBody(),csrf:'1.'+'a'.repeat(64)}}),x.env);
   assert.equal(forged.status,403);
-  for(const permission of ['release.rollout.manage','fleet.health.read'])assert.equal((await x.post('tenants',x.onboardBody({permissions:['lifecycle.manage',permission]}))).status,400,permission);
+  for(const permission of ['release.rollout.manage','fleet.health.read'])assert.equal((await x.post('tenants',x.onboardBody({permissions:['fleet.read','lifecycle.manage',permission]}))).status,400,permission);
   assert.equal((await x.post('tenants',x.onboardBody({environment:'production'}))).status,400);
-  assert.equal((await x.post('tenants',x.onboardBody({permissions:['fleet.read']}))).status,400,'a tenant that cannot be stopped is refused');
+  for(const only of ['fleet.read','lifecycle.manage'])assert.equal((await x.post('tenants',x.onboardBody({permissions:[only]}))).status,400,'a tenant that cannot be stopped is refused');
   assert.equal(count(),before);
   assert.equal((await x.post('tenants',x.onboardBody())).status,201);
   for(const permission of ['release.rollout.manage','fleet.health.read'])assert.equal((await x.post('grants',{request_id:crypto.randomUUID(),tenant_id:'tenant-x',issuer:ISSUER,subject:'tenant-x-admin',installation_id:'inst-x',permission,ttl_days:5})).status,400,permission);
@@ -208,4 +208,17 @@ test('tenancy admin records changes in the customer audit and accepts a retry af
   assert.equal(one(x.db,"SELECT COUNT(*) n FROM request_commits WHERE tenant_id='self' AND request_id=?",saved).n,1);
   const csrf=await csrfToken(x.env,{issuer:ISSUER,subject:OWNER},NOW-1000);
   assert.equal((await x.worker.fetch(await x.req('/admin/v1/tenancy/tenants',{method:'POST',body:{...body,csrf}}),x.env)).status,200);
+});
+
+test('tenancy admin activates only while a customer administrator can still stop the contract',async t=>{
+  const x=await setup(t);assert.equal((await x.post('tenants',x.onboardBody())).status,201);
+  const member=(subject,action,role)=>x.post('members',{request_id:crypto.randomUUID(),tenant_id:'tenant-x',issuer:ISSUER,subject,action,...(role?{role}:{})});
+  const grant=(subject,permission)=>x.post('grants',{request_id:crypto.randomUUID(),tenant_id:'tenant-x',issuer:ISSUER,subject,installation_id:'inst-x',permission,ttl_days:5});
+  assert.equal((await member('tenant-x-admin','revoke')).status,200);assert.equal((await lifecycle(x,'active',CONSENT)).status,409);
+  assert.equal((await member('watcher','grant','auditor')).status,200);
+  assert.equal((await grant('watcher','lifecycle.manage')).status,409,'a role that cannot use the permission is refused');assert.equal((await grant('watcher','audit.read')).status,200);
+  assert.equal((await member('next-admin','grant','tenant_admin')).status,200);
+  assert.equal((await grant('next-admin','lifecycle.manage')).status,200);assert.equal((await lifecycle(x,'active',CONSENT)).status,409,'the stop form also needs fleet.read');
+  assert.equal((await grant('next-admin','fleet.read')).status,200);assert.equal((await lifecycle(x,'active',CONSENT)).status,200);
+  const page=await x.get('/tenants/tenant-x/inst-x/','next-admin');assert.equal(page.status,200);assert.ok((await page.text()).includes('data-stop="true"'));
 });

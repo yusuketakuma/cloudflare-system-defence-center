@@ -1,6 +1,6 @@
 import { HttpError, digest } from '../src/security.js';
 import { uuid } from './crypto.js';
-import { TENANT_PERMISSIONS } from './tenancy.js';
+import { permissionRoles, TENANT_PERMISSIONS } from './tenancy.js';
 import { actorRef } from './support/contracts.js';
 
 // 運営側テナント管理: self scope の operator_owner のみが呼べる内部admin API。
@@ -20,6 +20,8 @@ export const TENANCY_CONSENT_TEXT=Object.freeze(['consent_revision','consent_sco
 const CONSENT_TEXT=TENANCY_CONSENT_TEXT;
 const CONSENT_FIELDS=[...CONSENT_TEXT,'consented_at','consent_expires_at','monthly_cost_limit_minor'];
 const LIFECYCLE_CURRENCIES=['JPY','USD'];
+// 正式停止は顧客の管理者が概要画面のフォームから行う。どちらかが欠けると、その顧客は止められない。
+export const TENANCY_STOP_PERMISSIONS=Object.freeze(['fleet.read','lifecycle.manage']);
 const KINDS=['tenants','members','grants','grants/revoke','contracts/lifecycle'];
 
 function pick(b,required,optional=[]) {
@@ -44,8 +46,7 @@ async function build(kind,b,env,repo,now) {
     const{tenant_id,installation_id,environment,display_name,admin_issuer,admin_subject,permissions,ttl_days}=b;
     if(!id(tenant_id)||!id(installation_id)||environment!==env.ENVIRONMENT||!text(display_name,200)||!text(admin_issuer,512)||!text(admin_subject,256))bad();
     if(!Array.isArray(permissions)||permissions.length<1||permissions.length>TENANT_PERMISSIONS.length||new Set(permissions).size!==permissions.length||permissions.some(p=>!TENANT_PERMISSIONS.includes(p)))bad();
-    // 正式停止は顧客の管理者が行う。この権限の無い顧客は止められなくなるため、登録時に必ず含める。
-    if(!permissions.includes('lifecycle.manage'))bad();
+    if(TENANCY_STOP_PERMISSIONS.some(p=>!permissions.includes(p)))bad();
     if(!int(ttl_days)||ttl_days<1||ttl_days>365)bad();
     if(!epoch(env.REALM_EPOCH))throw new HttpError(403,'SCOPE_DENIED');
     const grantIds=permissions.map(()=>crypto.randomUUID());
@@ -90,9 +91,9 @@ async function build(kind,b,env,repo,now) {
     if(!epoch(env.REALM_EPOCH))throw new HttpError(403,'SCOPE_DENIED');
     const grantId=crypto.randomUUID();
     return {status:200,code:'grant_issued',guard:`${OPEN_CONTRACT}
-      AND EXISTS(SELECT 1 FROM admin_memberships WHERE tenant_id=? AND issuer=? AND subject=? AND active=1)
+      AND EXISTS(SELECT 1 FROM admin_memberships WHERE tenant_id=? AND issuer=? AND subject=? AND active=1 AND role IN (SELECT value FROM json_each(?)))
       AND EXISTS(SELECT 1 FROM installations WHERE tenant_id=? AND installation_id=? AND environment=?)`,
-      guardArgs:[tenant_id,tenant_id,issuer,subject,tenant_id,installation_id,environment],
+      guardArgs:[tenant_id,tenant_id,issuer,subject,JSON.stringify(permissionRoles(permission)),tenant_id,installation_id,environment],
       audit:{action:'TENANCY_GRANT_ISSUED',resource:grantId},
       data:{code:'grant_issued',tenant_id,grant_id:grantId,permission},
       writes:[grantInsert(tenant_id,grantId,issuer,subject,installation_id,environment,permission,env.REALM_EPOCH,ttl_days)]};
@@ -114,10 +115,11 @@ async function build(kind,b,env,repo,now) {
     if(!id(tenant_id)||!['active','revoked'].includes(target))bad();
     if(!await one('SELECT state FROM tenant_contracts WHERE tenant_id=?',[tenant_id]))throw new HttpError(404,'NOT_FOUND');
     const guard="EXISTS(SELECT 1 FROM tenant_contracts WHERE tenant_id=? AND state='draft')",code=activate?'contract_activated':'contract_discarded';
-    const result=writes=>({status:200,code,guard,guardArgs:[tenant_id],audit:{action:'TENANCY_CONTRACT_LIFECYCLE',resource:tenant_id},data:{code,tenant_id,target_state:target},writes});
+    const result=(writes,extra='',args=[])=>({status:200,code,guard:guard+extra,guardArgs:[tenant_id,...args],audit:{action:'TENANCY_CONTRACT_LIFECYCLE',resource:tenant_id},data:{code,tenant_id,target_state:target},writes});
     if(!activate)return result([
       ["UPDATE tenant_contracts SET state='revoked',policy_epoch=policy_epoch+1,revoked_at=$TIME,updated_at=$TIME WHERE tenant_id=? AND state='draft' AND $COMMIT",[tenant_id]],
       ['UPDATE admin_scope_grants SET revoked_at=COALESCE(revoked_at,$TIME) WHERE tenant_id=? AND $COMMIT',[tenant_id]]]);
+    if(!epoch(env.REALM_EPOCH))throw new HttpError(403,'SCOPE_DENIED');
     for(const k of CONSENT_TEXT)if(!text(b[k],1024))bad();
     // 正式停止がこの参照をそのまま照合するため、同じ形式に限る。
     if(!epoch(b.return_delete_ref))bad();
@@ -125,7 +127,13 @@ async function build(kind,b,env,repo,now) {
     if(!int(b.monthly_cost_limit_minor)||b.monthly_cost_limit_minor<0)bad();
     if(b.currency!==undefined&&!LIFECYCLE_CURRENCIES.includes(b.currency))bad();
     return result([[`UPDATE tenant_contracts SET state='active',consent_revision=?,consent_scope=?,consented_at=?,consent_expires_at=?,administrator_ref=?,maintenance_ref=?,notification_ref=?,incident_ref=?,stop_ref=?,return_delete_ref=?,backup_ref=?,monthly_cost_limit_minor=?,currency=?,updated_at=$TIME
-      WHERE tenant_id=? AND state='draft' AND $COMMIT`,[b.consent_revision,b.consent_scope,b.consented_at,b.consent_expires_at,b.administrator_ref,b.maintenance_ref,b.notification_ref,b.incident_ref,b.stop_ref,b.return_delete_ref,b.backup_ref,b.monthly_cost_limit_minor,b.currency??'JPY',tenant_id]]]);
+      WHERE tenant_id=? AND state='draft' AND $COMMIT`,[b.consent_revision,b.consent_scope,b.consented_at,b.consent_expires_at,b.administrator_ref,b.maintenance_ref,b.notification_ref,b.incident_ref,b.stop_ref,b.return_delete_ref,b.backup_ref,b.monthly_cost_limit_minor,b.currency??'JPY',tenant_id]]],
+      // 停止できる管理者がいない契約は有効にしない。
+      ` AND EXISTS(SELECT 1 FROM admin_memberships m WHERE m.tenant_id=? AND m.role='tenant_admin' AND m.active=1${TENANCY_STOP_PERMISSIONS.map(()=>`
+        AND EXISTS(SELECT 1 FROM admin_scope_grants g JOIN tenant_contracts c ON c.tenant_id=g.tenant_id JOIN installations i ON i.tenant_id=g.tenant_id AND i.installation_id=g.installation_id AND i.environment=g.environment
+          WHERE g.tenant_id=m.tenant_id AND g.issuer=m.issuer AND g.subject=m.subject AND g.permission=? AND g.scope_kind='installation' AND g.environment=? AND g.policy_epoch=c.policy_epoch AND g.realm_epoch=?
+          AND g.revoked_at IS NULL AND g.not_before<=(unixepoch()*1000) AND g.expires_at>(unixepoch()*1000))`).join('')})`,
+      [tenant_id,...TENANCY_STOP_PERMISSIONS.flatMap(p=>[p,env.ENVIRONMENT,env.REALM_EPOCH])]);
   }
   throw new HttpError(400,'UNKNOWN_ROUTE');
 }

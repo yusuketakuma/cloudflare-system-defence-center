@@ -1,6 +1,6 @@
 import { HttpError } from '../src/security.js';
-import { TENANT_PERMISSIONS } from './tenancy.js';
-import { TENANCY_CONSENT_TEXT, TENANCY_MEMBER_ROLES } from './tenancy-admin.js';
+import { permissionRoles, TENANT_PERMISSIONS } from './tenancy.js';
+import { TENANCY_CONSENT_TEXT, TENANCY_MEMBER_ROLES, TENANCY_STOP_PERMISSIONS } from './tenancy-admin.js';
 import { escapeHTML, facts, panel, pill, table } from './console-ui.js';
 import { codeCell, hidden, jst } from './console-format.js';
 
@@ -26,7 +26,7 @@ async function listContent(rows,environment) {
     rows:tenants.map(t=>[{html:`<a href="/tenancy/${escapeHTML(t.tenant_id)}"><code>${escapeHTML(t.tenant_id)}</code></a>`,sort:t.tenant_id},contractPill(t.state),time(t.consent_expires_at),t.installations,t.members,t.grants]),
     empty:'テナントはまだありません。'}),{id:'tenants',icon:'tenants'})
     +panel('テナントを登録',form('tenants',input('tenant_id','テナントID')+input('installation_id','設置先ID')+hidden('environment',environment)+input('display_name','表示名',{max:200})+input('admin_issuer','管理者のissuer',{max:512})+input('admin_subject','管理者のsubject',{max:256})
-      +input('permissions',`管理者の権限（カンマ区切り、lifecycle.manage は必須: ${TENANT_PERMISSIONS.map(escapeHTML).join(', ')}）`,{max:512})+ttlInput,'登録する'),
+      +input('permissions',`管理者の権限（カンマ区切り、${TENANCY_STOP_PERMISSIONS.join(' と ')} は必須: ${TENANT_PERMISSIONS.map(escapeHTML).join(', ')}）`,{max:512})+ttlInput,'登録する'),
     {id:'onboard',icon:'enroll',description:'設置先・下書きの契約・管理者・権限をまとめて作成します。端末を接続するには、別途 request_limits の設定が必要です。'});
 }
 
@@ -36,7 +36,7 @@ function lifecycleForms(contract,tenant) {
   if(contract.state!=='draft')return `<p class="empty">${contract.state==='active'?'停止は、顧客の管理者による停止手続き（/admin/v1/tenant/stop）で行います。':'この状態から変更できる操作はありません。'}</p>`;
   return form('contracts/lifecycle',hidden('target','active')+own+TENANCY_CONSENT_TEXT.map(k=>input(k,k==='return_delete_ref'?`${k}（英数字と : _ - のみ）`:k,{max:k==='return_delete_ref'?128:1024})).join('')
     +input('consented_at','同意日時（UNIXミリ秒）',{type:'number',extra:'min="0"'})+input('consent_expires_at','同意期限（UNIXミリ秒）',{type:'number',extra:'min="0"'})
-    +input('monthly_cost_limit_minor','月額上限（通貨の最小単位）',{type:'number',extra:'min="0"'})+select('currency','通貨',[['JPY'],['USD']]),'契約を有効にする')
+    +input('monthly_cost_limit_minor','月額上限（通貨の最小単位）',{type:'number',extra:'min="0"'})+select('currency','通貨',[['JPY'],['USD']]),'契約を有効にする')+`<p class="meta">有効にするには、${TENANCY_STOP_PERMISSIONS.join(' と ')} を持つ有効な tenant_admin が必要です。</p>`
     +form('contracts/lifecycle',hidden('target','revoked')+own,'下書きを破棄する',true);
 }
 
@@ -62,7 +62,7 @@ async function detailContent(rows,tenant,environment,now) {
       +(open?`<h3>役割を付与・変更</h3><p class="meta">役割を変えると、その人の権限はすべて失効します。</p>`+form('members',own+hidden('action','grant')+person+select('role','役割',TENANCY_MEMBER_ROLES.map(r=>[r])),'付与する'):''),{id:'members',icon:'tenants'})
     +panel('権限',table({caption:`権限（${grants.length}件${grants.length===100?'・新しい100件':''}）`,columns:[{label:'権限'},{label:'subject'},{label:'設置先'},{label:'状態'},{label:'期限'},{label:'操作'}],rows:grantRows,empty:'権限はありません。'})
       +(open?installations.filter(i=>i.environment===environment):[]).map(i=>`<h3>${escapeHTML(i.installation_id)} へ発行</h3>`+form('grants',own+hidden('installation_id',i.installation_id)+person
-        +select('permission','権限',TENANT_PERMISSIONS.map(p=>[p]))+ttlInput,'発行する')).join(''),{id:'grants',icon:'flag'});
+        +select('permission','権限',TENANT_PERMISSIONS.map(p=>[p,`${p}（${permissionRoles(p).join('・')}）`]))+ttlInput,'発行する')).join(''),{id:'grants',icon:'flag'});
 }
 
 /** 一覧または1テナントの詳細。閲覧の認可と監査は呼び出し側が先に済ませる。 */
