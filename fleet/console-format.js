@@ -23,6 +23,7 @@ export function deviceView(row,now) {
 }
 // Reserved status tones for table pills; anything unlisted (unknown, never_seen) stays neutral rather than looking healthy.
 export const STATUS_TONES={registration:{active:'good',pending:'warning',suspended:'critical',revoked:'critical'},communication:{online:'good',stale:'warning',offline:'critical'},process:{running:'good',stopped:'critical'},clock_status:{ok:'good',skewed:'warning'}};
+export const hidden=(name,value)=>`<input type="hidden" name="${name}" value="${escapeHTML(value)}">`;
 export const codeCell=v=>({html:`<code>${escapeHTML(v)}</code>`});
 export const fmtBytes=n=>{if(!Number.isFinite(n))return n;const units=['bytes','KiB','MiB','GiB','TiB'];let v=n,i=0;while(v>=1024&&i<units.length-1){v/=1024;i++;}return i?`${v.toFixed(1)} ${units[i]}`:`${n} bytes`;};
 export const fmtSeconds=n=>{if(!Number.isFinite(n))return n;const d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60);return d?`${d}日 ${h}時間`:h?`${h}時間 ${m}分`:m?`${m}分 ${Math.floor(n%60)}秒`:`${n}秒`;};
