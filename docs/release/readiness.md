@@ -1,6 +1,6 @@
 # MVP リリース準備状況
 
-更新: 2026-11-25。**本番適用は全該当阻害解消を条件に承認済み。現在は未準備・未適用。R0 enforce OFF。** 個別の過去証拠は記載日のsnapshotであり、現行の有効化判断は[production-gates.public.json](production-gates.public.json)を正本とする。
+更新: 2026-12-21。**MVP全体の本番適用は全該当阻害解消を条件に承認済みで、現在も未準備。R0 enforce OFF。** 例外として、2026-12-21にはユーザー明示に基づき、self-test本番環境へ自社1台のtelemetry受信とConsole表示改善だけを限定適用した。これはMVP全体の本番受入や実行系機能有効化ではない。個別の過去証拠は記載日のsnapshotであり、現行の有効化判断は[production-gates.public.json](production-gates.public.json)を正本とする。
 
 条件付き適用の基本方針は[ADR-0010](../decisions/0010-conditional-production-acceptance.md)。初回対象は現在の自社Cloudflareアカウントと自社Mac1台。後続のユーザー指示で既存のworkers.dev検証環境を本番先に確定した。月額追加費用上限は未指定で、新しい有料資源・プラン変更は行わない。[本番阻害台帳](production-gates.md)を現在の有効化判断の正本とし、下の各段階の過去証拠はその候補・範囲に限定して再利用する。
 
@@ -43,6 +43,12 @@ R0の新規合成基線ではF01〜F06とR0-01〜08、安全不変条件、停�
 - 後続署名/更新/防御/支援とcase/artifact/download/R2等の全経路分離は該当段階で別実装・受入。
 
 配備と自社Macの状態送信は承認された範囲で実施済み。患者データ・顧客端末・WAF書込は対象外。ローカル試験や通信の成功から正式受入や医療情報取扱い適合を推定しない。
+
+## 2026-12-21 telemetry/Consoleの限定適用
+
+self-test本番環境で、MCSからの全11固定section telemetryが中央へ実際に受理・保存されることと、再編したConsole表示を含むWorker配備を確認した。D1 migrationは0001〜0043まで揃い、初回受理後も継続したreport受信を観測した。詳細は[限定適用記録](telemetry-console-20261221-deployment.json)と[本番阻害台帳](production-gates.md)を参照する。
+
+この確認はpassiveな監視経路の限定適用であり、R1自社監視betaの正式受入やMVP release-readyを意味しない。Access/IdP/MFA、費用、FileVault/専用ユーザー、独立レビュー、backup/rollback、性能・障害・復旧の実受入は残る。
 
 ## R0 の現在の証拠
 

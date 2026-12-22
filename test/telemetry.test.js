@@ -256,6 +256,52 @@ test('console renders host, llm and extraction panels from the latest report',as
   assert.ok(html.includes('poison gateで保留'));
 });
 
+test('console organizes telemetry into operational groups with explicit measurements',async t=>{
+  const x=await setup(t);
+  assert.equal((await x.send(report())).status,200);
+  const page=await x.console.fetch(new Request('https://console.invalid/devices/'+x.identity.device_id+'/telemetry',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.ok(html.includes('最新レポートの整理'));
+  assert.ok(html.includes('固定条件での確認事項'));
+  assert.ok(html.includes('reportに含まれる項目'));
+  assert.ok(html.includes('11/11'),'all fixed sections in the synthetic report are counted');
+  assert.ok(html.includes('<h2 class="flow-heading">実行状態</h2>'));
+  assert.ok(html.includes('<h2 class="flow-heading">リソース</h2>'));
+  assert.ok(html.includes('<h2 class="flow-heading">処理状況</h2>'));
+  const groupOrder=['<h2 class="flow-heading">実行状態</h2>','<h2 class="flow-heading">リソース</h2>','<h2 class="flow-heading">処理状況</h2>'].map(x=>html.indexOf(x));assert.ok(groupOrder[0]<groupOrder[1]&&groupOrder[1]<groupOrder[2],'group order is stable');
+  assert.ok(html.includes('メモリ使用'));
+  assert.ok(html.includes('slot使用'));
+  assert.ok(html.includes('抽出カバレッジ'));
+  assert.ok(html.includes('空き 8192MB'),'the fixed low-disk threshold appears in the attention summary');
+});
+
+test('overview keeps devices without telemetry visible as unknown',async t=>{
+  const x=await setup(t);
+  assert.equal((await x.send(report())).status,200);
+  const missing=crypto.randomUUID();
+  x.db.sqlite.prepare("INSERT INTO installations VALUES('self','inst-missing','synthetic','Missing installation')").run();
+  x.db.sqlite.prepare("INSERT INTO devices(tenant_id,device_id,installation_id,environment,alias,state,created_at) VALUES('self',?,'inst-missing','synthetic','Missing telemetry','active',?)").run(missing,NOW);
+  const page=await x.console.fetch(new Request('https://console.invalid/',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.ok(html.includes('有効端末のtelemetry状態（最新report）'));
+  assert.ok(html.includes('不明または未受信'));
+  assert.ok(html.includes('Missing telemetry'),'a reporting-less active device is not omitted from fleet telemetry');
+  assert.ok(html.includes('telemetry未受信'));
+  assert.ok(html.includes('>MCS<')&&html.includes('>LLM<'),'fleet table separates MCS and local LLM health');
+});
+
+test('overview shows sections missing from a report as unknown, not healthy',async t=>{
+  const x=await setup(t);
+  assert.equal((await x.send(report({sections:{host,mcs:mcs({health_overall:'ok'}),llm}}))).status,200);
+  const page=await x.console.fetch(new Request('https://console.invalid/',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.ok(html.includes('error: 未取得、容量: 未取得、queue: 未取得、MCS: ok、LLM: ok'));
+  assert.ok(!html.includes('error: 0件'));
+});
+
 test('host, llm and extraction sections are stored raw but not normalized into metrics',async t=>{
   const x=await setup(t);
   assert.equal((await x.send(report({sections:{host,llm,extraction}}))).status,200);
@@ -269,4 +315,39 @@ test('host, llm and extraction sections are stored raw but not normalized into m
   const columns=Object.keys(metrics[0]);
   const newFields=['cpu_count','load1','load5','load15','mem_total_bytes','mem_free_pct','swap_used_mb','swap_total_mb','slots_total','slots_busy','down_for_seconds','current','eligible','poison_gated','health'];
   for(const c of columns)assert.ok(!newFields.includes(c),'no new-section column in metrics: '+c);
+});
+
+test('a report older than 26 hours is critical in both the fleet summary and the device detail',async t=>{
+  const x=await setup(t);
+  assert.equal((await x.send(report({sections:{host,llm}}))).status,200);
+  x.db.sqlite.prepare('UPDATE device_telemetry_reports SET received_at=?').run(NOW-27*3600000);
+  const html=async path=>(await x.console.fetch(new Request('https://console.invalid'+path,{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env)).text();
+  assert.match(await html('/'),/tone-critical[^>]*>(?:(?!<\/tr>)[\s\S])*?\/telemetry">Synthetic/);
+  const detail=await html('/devices/'+x.identity.device_id+'/telemetry'),at=detail.indexOf('26時間を超えています');
+  assert.ok(at>0);assert.ok(detail.slice(detail.lastIndexOf('<li',at),at).includes('tone-critical'));
+});
+
+test('overview does not call a device normal when the run state failed, the queue age is missing or the report is late',async t=>{
+  const overview=async (sections,ageMs=0)=>{
+    const x=await setup(t);assert.equal((await x.send(report({sections}))).status,200);
+    if(ageMs)x.db.sqlite.prepare('UPDATE device_telemetry_reports SET received_at=?').run(NOW-ageMs);
+    return (await x.console.fetch(new Request('https://console.invalid/',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env)).text();
+  };
+  const run=await overview({mcs:mcs({health_overall:'ok',run_status:'failed'})});
+  assert.ok(run.includes('MCS: ok / failed'));assert.ok(run.includes('MCS実行状態が failed です'));
+  for(const partial of [{schema_version:jobs.schema_version,notification_unsettled_attempts:0},{schema_version:jobs.schema_version,semantic_pending:3},{schema_version:jobs.schema_version,semantic_pending:0}])assert.ok((await overview({jobs:partial})).includes('queue: 未取得'),JSON.stringify(partial));
+  assert.ok((await overview({jobs:{schema_version:jobs.schema_version,semantic_pending:0,extract_qc_pending:0,notification_pending_cards:0}})).includes('queue: 滞留なし'));
+  const none='条件を超えた端末はありません';
+  assert.ok((await overview({host})).includes(none));
+  const late=await overview({host},27*3600000);assert.ok(!late.includes(none));assert.ok(late.includes('最終受信から'));
+});
+
+test('a telemetry outage stays critical after the 7-day retention deletes the report body',async t=>{
+  const x=await setup(t);assert.equal((await x.send(report({sections:{host,llm}}))).status,200);
+  x.db.sqlite.exec('DELETE FROM device_telemetry_reports');
+  x.db.sqlite.prepare('UPDATE device_telemetry_activity SET last_received_at=?').run(NOW-8*86400000);
+  const html=async path=>(await x.console.fetch(new Request('https://console.invalid'+path,{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env)).text();
+  const overview=await html('/'),detail=await html('/devices/'+x.identity.device_id+'/telemetry');
+  assert.ok(overview.includes('最終受信から'));assert.ok(!overview.includes('条件を超えた端末はありません'));assert.ok(!overview.includes('telemetry未受信'));
+  assert.ok(detail.includes('レポート本文は残っていません'));assert.ok(!detail.includes('テレメトリは未受信です'));
 });

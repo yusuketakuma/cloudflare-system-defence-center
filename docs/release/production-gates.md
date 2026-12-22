@@ -1,6 +1,6 @@
 # 本番適用前の阻害台帳
 
-更新: 2026-11-25。**本番適用は条件付き承認済みだが、該当する必須条件が未完のため、現在は配備・有効化しない。**
+更新: 2026-12-21。**MVP全体または後続実行機能の本番適用は、条件付き承認済みでも該当する必須条件が未完のため行わない。** 例外として、2026-12-21にはユーザー明示に基づき、self-test本番環境へ自社1台のtelemetry受信とConsole表示改善だけを限定適用した。これはpassiveな観測経路の確認であり、MVP全体の本番受入、顧客有効化、支援・更新・防御などの実行系flag有効化ではない。
 
 初回対象は現在の自社Cloudflareアカウントと自社Mac 1台。ユーザーは現在の検証環境を本番に使用すると明示した。既存の `sdc-console.phcs.workers.dev` と `sdc-fleet-ingest.phcs.workers.dev` を再利用し、独自ドメイン選定は今回の前提としない。月額追加費用上限は未指定のため、新しい有料資源・プラン変更は行わない。同じ範囲の配備承認を再度求めず、不足する具体的な設定・実施窓だけを確定する。
 
@@ -40,6 +40,19 @@ v3自動更新は、中央のdevice/publisher/admin route、artifact chunk store
 
 MCS所有者から後続Wave19の同一生存owner部品2244成功・CodeRabbit14/14、Wave20の登録read部品1518成功・CodeRabbit11/11を受領した。後者の最終独立確認は受信時点で未完、初回基線/callerと因果exit→後継launch証拠、真正provisionは残る。製品全体の実機受入へ昇格しない。
 
+## 2026-12-21 telemetry/Consoleの限定適用
+
+ユーザーがこの会話で本番適用を明示し、全11固定sectionのtelemetry送信有効化とmigration 0043適用も個別に承認したため、branch `feat/telemetry-mcs-interop` の `68249aca4bc4008180604e3cd0361f4305715b8a` をself-test本番環境へ限定適用した。詳細は[限定適用記録](telemetry-console-20261221-deployment.json)を正本とする。
+
+- Worker: `sdc-fleet-ingest` version `b5998219-be2b-490c-816d-84a1000f4566`、`sdc-console` version `5151d0c1-4a5e-49cd-b42e-fa7a1b10183e`。ingest `/health` は200、Consoleの未認証requestはAccess loginへ302。
+- D1: `0042_device_telemetry_metrics.sql` と `0043_provision_auto_profile.sql` を追加適用し、0001〜0043まで揃った。0043適用前後の `provision_issuances` / `provision_heads` は0件。backup内容の検査とrollback/復旧実演は未実施。
+- 実データ経路: MCS側のtelemetry consentは全11固定sectionでactive。初回は2026-12-21T15:00:10Zに `SDC_TELEMETRY_ACCEPTED`、同日17:59 UTCまでに5件・5 sequenceを中央D1で確認した。患者情報・秘密値・パス・ログ本文を送る境界は変更していない。
+- この限定適用は PROD-02〜15 を閉じない。Access/IdP/MFA、費用、FileVault/専用ユーザー、独立レビュー、backup/rollback、性能・障害・復旧の正式受入は残る。実行系flagはONにしていない。
+
+## 2026-12-22 Consoleの限定再配備
+
+ユーザーの承認に基づき、`638f543d3e8bd0032e10c22e462c87edb0b436f9` を `sdc-console` だけへ適用した。migrationとflagの変更はない。Access認証後の実画面は未確認で、PROD-02〜15は閉じない。詳細は[適用記録](console-20261222-deployment.json)を正本とする。
+
 ## 進め方
 
 1. 既存所有者を保ち、中央とMCSの未接続部分を実装する。中央R6の閲覧画面はローカル受入済みで、R4c以降の本系列は依存gateを守る。
@@ -53,7 +66,7 @@ MCS所有者から後続Wave19の同一生存owner部品2244成功・CodeRabbit1
 
 既存検証環境を本番先として選定済み。FileVaultは今回の読取りでもOFFであり、ユーザー依頼の[具体的なMac設定手順](../runbooks/mac-production-preparation.md)を作成した。手順作成と本人の設定完了、MCS担当による実行ユーザー・私有保存の照合は別状態である。
 
-実D1のmigration記録は0001〜0003のみ。中央全体の[最新レビュー](full-review-20261024.md)で修正した候補は未uploadであり、後続migration・退避/復旧・実機受入を省略して上書きしない。
+この段落は2026-10-24時点の記録。当時の実D1 migration記録は0001〜0003のみで、中央全体の[最新レビュー](full-review-20261024.md)で修正した候補は未uploadだった。2026-12-21には上記の限定適用で0001〜0043まで揃ったが、正式なrollback/復旧受入は別途必要である。
 
 
 ## 2026-10-24 初回公開設定とERR-01〜07の中央統合

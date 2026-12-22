@@ -226,5 +226,34 @@ export async function receiveTelemetry(b,env,s,repo,auth,id,now){
 export async function telemetryView(s,repo,device){
   const rows=await repo.rows(s.tenant,'SELECT report_id,sequence,observed_at,received_at,sections FROM device_telemetry_reports WHERE tenant_id=? AND device_id=? ORDER BY received_at DESC,report_id DESC LIMIT 20',[device]);
   const reports=rows.map(r=>({report_id:r.report_id,sequence:r.sequence,observed_at:r.observed_at,received_at:r.received_at,sections:JSON.parse(r.sections)}));
-  return {latest:reports[0]??null,reports};
+  // 本文は7日で消えるが受信記録は残る。途絶と未受信を分けるために使う。
+  const activity=await repo.one(s.tenant,'SELECT last_received_at FROM device_telemetry_activity WHERE tenant_id=? AND device_id=?',[device]);
+  return {latest:reports[0]??null,reports,lastReceivedAt:reports[0]?.received_at??activity?.last_received_at??null};
+}
+
+/** 全端末集計の読取り。端末ごとの最新report（本文が保持期限で消えた端末は最終受信時刻だけ）と、直近24時間のerror負荷。readGuard（顧客scopeの閲覧条件。alias d の devices）はすべてのSELECTに含める。 */
+export async function telemetryFleetView(s,repo,devices,now,readGuard=null){
+  const latest=new Map();if(!devices.length)return {latest,hourly:[]};
+  const permitted=readGuard?` AND (${readGuard.sql})`:'',args=readGuard?.args??[];
+  const rows=await repo.rows(s.tenant,`SELECT t.device_id,t.received_at,t.report_id,t.sections FROM device_telemetry_reports t
+    JOIN devices d ON d.tenant_id=t.tenant_id AND d.device_id=t.device_id
+    JOIN (SELECT device_id,MAX(received_at) AS latest FROM device_telemetry_reports WHERE tenant_id=? GROUP BY device_id) x
+      ON x.device_id=t.device_id AND x.latest=t.received_at WHERE t.tenant_id=?${permitted}`,[s.tenant,...args]);
+  for(const row of rows) {
+    const current=latest.get(row.device_id);
+    if(current&&(current.received_at>row.received_at||current.received_at===row.received_at&&current.report_id>row.report_id))continue;
+    try{latest.set(row.device_id,{...row,sections:JSON.parse(row.sections)});}catch{}
+  }
+  for(const row of await repo.rows(s.tenant,`SELECT a.device_id,a.last_received_at FROM device_telemetry_activity a
+    JOIN devices d ON d.tenant_id=a.tenant_id AND d.device_id=a.device_id WHERE a.tenant_id=?${permitted}`,args))
+    if(!latest.has(row.device_id))latest.set(row.device_id,{device_id:row.device_id,received_at:row.last_received_at,sections:null});
+  // 優先reportは同じ1時間窓を重複して報告し得るため、端末×時間では最大値を取ってからfleet合計する。
+  // これは実イベント数の厳密な再構築ではなく、重複送信で膨らまない負荷指標である。
+  const hourly=await repo.rows(s.tenant,`SELECT bucket_start,SUM(max_errors) AS total FROM (
+      SELECT m.device_id,m.bucket_start,MAX(m.errors_total) AS max_errors FROM device_telemetry_metrics m
+      JOIN devices d ON d.tenant_id=m.tenant_id AND d.device_id=m.device_id
+      WHERE m.tenant_id=? AND m.bucket_start>=?${permitted}
+      GROUP BY m.device_id,m.bucket_start
+    ) GROUP BY bucket_start ORDER BY bucket_start`,[now-24*3600000,...args]);
+  return {latest,hourly};
 }

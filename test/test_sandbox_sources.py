@@ -1,4 +1,6 @@
 """Synthetic source selection excludes local tool state and generated bundles."""
+import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +19,8 @@ class SourceSelectionTests(unittest.TestCase):
                       'docs/api/transfer-openapi.yaml', 'docs/api/configuration-openapi.yaml',
                       '.gitignore', 'docs/release/production-gates.public.json',
                       'docs/release/production-gates.md', 'docs/release/implementation-matrix.json',
-                      'docs/release/mcs-autoupdate-v3-acceptance-ledger.json'}
+                      'docs/release/mcs-autoupdate-v3-acceptance-ledger.json',
+                      'docs/release/telemetry-console-20261221-deployment.json'}
             excluded = {'fleet/.wrangler/cache/synthetic.json', 'fleet/test-results/bundle.js',
                         'fleet/node_modules/example/index.js', 'test-results/synthetic.json',
                         'fleet/ignored.txt', 'docs/private.json', 'docs/api/other.yaml'}
@@ -29,6 +32,13 @@ class SourceSelectionTests(unittest.TestCase):
             (root / 'fleet/support/link.js').symlink_to(root / 'fleet/support/broker.js')
             with self.assertRaisesRegex(RuntimeError, 'SOURCE_SYMLINK'):
                 list(source_files(root))
+
+    def test_syntax_check_lists_every_runtime_module(self):
+        root = Path(__file__).resolve().parent.parent
+        listed = re.findall(r'node --check (\S+)', json.loads((root / 'package.json').read_text())['scripts']['check'])
+        modules = {str(p.relative_to(root)) for p in source_files(root)
+                   if p.suffix == '.js' and p.relative_to(root).parts[0] in ('src', 'fleet')}
+        self.assertEqual({name for name in listed if not name.startswith('test/')}, modules)
 
 
 if __name__ == '__main__':

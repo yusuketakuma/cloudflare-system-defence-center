@@ -10,11 +10,11 @@ const ENDPOINT={origin:ORIGIN,audience:'sdc:synthetic',environment:'synthetic'};
 const FAILURE={error:'INTEROP_PEER_FAILED'};
 const PATHS=new Set(['/v2/enrollments/claim','/v2/enrollments/status','/v2/enrollments/confirm',
   '/v2/heartbeats','/v2/device/suspend','/v2/keys/prepare','/v2/keys/commit','/v2/keys/status',
-  '/v2/inventory/pages','/v2/provisioning/status','/v2/provisioning/ack']);
+  '/v2/inventory/pages','/v2/provisioning/status','/v2/provisioning/ack','/v2/device/telemetry']);
 const HEADERS=new Set(['accept','content-type','content-length','content-encoding','user-agent','range',
   'x-sdc-device','x-sdc-key-id','x-sdc-time','x-sdc-nonce','x-sdc-signature']);
 const TABLES=['enrollments','devices','device_credentials','ingest_receipts','heartbeat_transitions',
-  'nonces','audit_events','inventory_snapshots','inventory_pages'];
+  'nonces','audit_events','inventory_snapshots','inventory_pages','device_telemetry_reports','device_telemetry_metrics','device_telemetry_activity'];
 const check=value=>{if(!value)throw new Error('INTEROP_PEER_FAILED');};
 let state=null,now=NOW;
 
@@ -86,7 +86,11 @@ async function dispatch(message) {
         return {installed_commit:snapshot?.installed?.mcs_commit??null,loaded_commit:snapshot?.runtime?.loaded_commit??null,
           mode:snapshot?.runtime?.mode??null,process:snapshot?.runtime?.mcs_process??null};
       }),
-      credentials:db.prepare('SELECT status,generation FROM device_credentials ORDER BY generation,status').all()};
+      credentials:db.prepare('SELECT status,generation FROM device_credentials ORDER BY generation,status').all(),
+      telemetry:{reports:db.prepare('SELECT report_id,sequence,observed_at,sections FROM device_telemetry_reports ORDER BY received_at,report_id').all().map(row=>({
+        report_id:row.report_id,sequence:row.sequence,observed_at:row.observed_at,sections:strictJSON(row.sections)})),
+        metrics:db.prepare('SELECT errors_total,disk_free_mb,semantic_pending,installed_commit,health_overall,run_status FROM device_telemetry_metrics').all(),
+        activity:db.prepare('SELECT first_received_at,last_received_at,last_report_id FROM device_telemetry_activity').all()}};
   }
   if(message.op==='advance') {
     exactFields(message,['op','milliseconds']);

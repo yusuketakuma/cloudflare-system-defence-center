@@ -381,3 +381,39 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - item6 ログmessage列（`edf3527`）: telemetryログの「内容」列を1件でも`message`がある場合だけ表示する実データ駆動へ変更。MCS senderがmessageを送らない現状では列自体が出ず、契約能力と実態の両方に正直な表示。
 - 試験: `npm run check` pass、Node 1391/1391 pass、`test_sandbox_sources.py` OK、`run_sandbox.py`（colima起動・pinned image pull済み）1391/1391 pass。MCS側はruff固定版・`ci/gates.py` 13/13・provision positive 31/negative 104・restart-registration 17/17 reject・frozen assertion全件を直接実行で確認（pytestは稼働MacのI/O競合規約により未実施）。
 - 残（設計空隙・次の判断）: ①`mcs_auto_enrollments.profile_raw`をINSERTする正規経路が未実装で、enrollment行自体もテストではSQL直接seed。migration 0022はprovision統合側の所有と書くが実経路がない。②未マージだったhardeningの統合は完了したがrunbook AT148の「証跡が揃う」判定は実機受入時の確認。③両repoともpush/PR/mergeは未実施で、ユーザー承認が必要。
+
+## 2026-12-21 MCS telemetryの隔離相互接続試験
+
+- 目的: Tailscale経由のケアボード導入後も、MCSからCSDCへのデータ連携が端末発の外向きHTTPSで成立することを、実MCS製品コードの署名・collector・senderと中央Workerの実応答で固定する。Tailscale自体は中央送信経路に使わず、inbound公開経路としても触らない。
+- 実装: 隔離interopの中央peerへ `/v2/device/telemetry` を追加し、telemetry report/metrics/activityの検査を追加。client側で同意済みtelemetry policyと完全合成のhealth/logを作り、実MCSのcollector・TelemetrySenderから11固定sectionを送信する。現在MCSのimport closureに合わせて選択sourceを更新した。MCS製品コードと中央のruntime契約は変更していない。
+- 試験: `python3 test/run_mcs_interop.py --mcs-checkout /Users/yusuke/.mcs` 成功（7項目、Python 3.14.10、container正常終了・削除、source前後hash一致）。`npm run check`、`python3 -m unittest discover -s test -p test_sandbox_sources.py`、`python3 test/run_sandbox.py` 1391/1391 pass。
+- 境界: self登録と合成データのwire互換性確認であり、実HTTP/TLS、Cloudflare配備、実Mac/Keychain、顧客有効化、Tailscale/network egressの実測ではない。実環境では中央Workersの公開HTTPS endpointと端末からの外向き443到達が必要。
+
+## 2026-12-21 telemetry Consoleの情報整理
+
+- 目的: MCSから受信できるようになった11固定sectionを、開発・運用で確認する目的別に整理し、未受信端末を含むfleet状態をConsoleだけで読み取れるようにする。API・schema・保存境界・権限・flagは変更しない。
+- 実装: 端末telemetry詳細を「最新レポートの整理」「実行状態」「リソース」「処理状況」へ再編し、最新reportの確認条件・対象section数・前回からの変化・メモリ/LLM slot/抽出カバレッジのmeterを追加。error数・semantic待機・通知未確定・ディスク空きの固定閾値をKPIへ集約し、受信鮮度とjob滞留のしきい値を `TELEMETRY_FRESH_MS` / `TELEMETRY_LATE_MS` / `TELEMETRY_QUEUE_STALLED_SECONDS` として共有。受信履歴のsection名を日本語化。
+- fleet概要: 未受信端末を集計表から外さず「未受信/未取得」として残し、有効端末のvital strip・状態分布・error負荷・版分布・注意端末へMCS/LLM健全性を追加。狭い画面ではtelemetry KPIを1列にし、端末見出しの長いIDを折り返す。
+- 試験: 新規合成試験2件を追加。`npm run check` pass、`python3 -m unittest discover -s test -p test_sandbox_sources.py` pass、`python3 test/run_sandbox.py` 1393/1393 pass、`python3 test/run_mcs_interop.py --mcs-checkout /Users/yusuke/.mcs` pass。合成画面を1200px/390pxで描画し、390pxでdocument/body scrollWidth=innerWidth・`.scroll`外の右側はみ出し0件を確認。
+- 補足: Impeccable detectorは既存design systemの側線accent（banner/kpi/chip）を警告したが、今回の変更で新規導入したものではなくConsole全体の既存patternなので、この変更では保持した。`.scroll`内の表は狭い画面で内部横scrollする既存設計を維持する。
+
+## 2026-12-21 telemetry/Consoleのself-test本番限定適用
+
+- 目的: ユーザー明示の本番適用指示に従い、telemetry受信とConsole表示改善だけをself-test本番環境で確認する。MVP全体の本番受入、顧客有効化、支援・更新・防御などの実行系機能有効化は範囲外。
+- 適用: `68249aca4bc4008180604e3cd0361f4305715b8a` を `sdc-fleet-ingest` / `sdc-console` へwrangler deploy。D1 `sdc-fleet-self-test` へ `0042_device_telemetry_metrics.sql` と、空表再構築を個別承認された `0043_provision_auto_profile.sql` を適用し、0001〜0043まで揃った。
+- 実データ確認: ユーザーが全11固定sectionのtelemetry送信を明示承認。MCS側 consent は active/enabled、初回 `SDC_TELEMETRY_ACCEPTED` を2026-12-21T15:00:10Zに確認し、17:59 UTCまでに5件・5 sequence・11 sectionを中央D1で確認した。ingest `/health` は200、Console未認証requestはAccess loginへ302。
+- 記録: `docs/release/telemetry-console-20261221-deployment.json` を追加し、`docs/release/production-gates.md`・`production-gates.public.json`・`readiness.md` を現行状態へ更新した。release-gate試験は限定例外のrecord参照とgate IDを検査する。
+- 検証: `npm run check` pass、`python3 -m unittest discover -s test -p test_sandbox_sources.py` pass、`python3 test/run_sandbox.py --name 'production-gates|implementation matrix'` で対象3件 pass（隔離control成功、fail/skip/cancel 0）。
+- 残: 独立レビュー、Access/IdP/MFA受入、費用照合、FileVault/専用ユーザー、backup内容検査、rollback/復旧実演、性能・障害・撤去の実受入。PROD-02〜15は閉じない。
+
+## 2026-12-22 telemetry/Consoleのリファクタリング
+
+- 構成: Console共通の値整形を `fleet/console-format.js`、telemetryの表示を `fleet/console-telemetry.js` へ分け、全端末集計のSQLを `fleet/telemetry.js` へ移した。固定しきい値の判定は `telemetryFindings` に集約した。
+- 署名: `fleet/releases/apply-signatures.js` にあったRSA-PSS envelopeの複製を削除し、`fleet/support/signature-codec.js` を使う。
+- 修正: 報告に無い項目を全端末集計で正常と表示していた誤りを直した。`npm run check` の列挙漏れ5件を補い、実ファイルとの一致を試験する。
+- 検証: 整理の前後で合成66画面のHTMLが完全一致（表示修正は対象の2端末だけが変化）。隔離合成試験 1394/1394 pass、MCS相互接続 pass。
+- 残: ローカル `main` と `origin/main` の分岐の統合、自社・顧客の概要画面の重複、Consoleの埋め込みscriptの分離。
+- 追加修正（同日）: Wranglerのbundleが挿入する `__name` のため、本番ではConsoleの検索・配色・全幅・表の並べ替えなどの補助機能が起動していなかった。dry-runのbundleをChromeで動かして再現し、修正した。26時間超の受信遅延は端末詳細でも要対応にした。
+- 独立レビュー（Claude Opus）: 配備可。指摘を受け、MCS実行状態の異常・26時間超の遅延・待機件数の欠けを全端末集計で見落とさないようにした。minifyしたbundleでは補助機能が動かないため、配備で `--minify` を使わない。
+- 適用: `638f543` を `sdc-console` へ再配備した（[記録](docs/release/console-20261222-deployment.json)）。隔離合成試験 1397/1397 pass。Access認証後の実画面は未確認。
+- 配備後の修正: 受信途絶が7日を超えると報告本文が保持期限で消え、遅延警告も消えていた。受信記録から判定し、途絶と未受信を分けて出す。この修正は `sdc-console` へ未配備。隔離合成試験 1398/1398 pass。

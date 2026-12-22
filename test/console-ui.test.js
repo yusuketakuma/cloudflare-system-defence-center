@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { escapeHTML, shell, navigation, pill, panel, kpiRow, table, statusBar, meter, activityChart, stateBars, attentionList, featureFlags, facts, STYLES, RUNTIME, statusBanner, sparkline, heatmap, eventRiver, vitalGlyph, vitalStrip, arrange, filterBox, deviceCards, sectionize, entityHeader, tabs, factGroups, icon, note, tileGrid, miniBar } from '../fleet/console-ui.js';
 
 // Synthetic values only; the module never touches DB, env or network.
@@ -158,4 +159,11 @@ test('Console UI icons are inline SVG, explanations fold away without losing the
   assert.ok(navigation('','tenants',{customer:true,portfolio:true,self:true}).includes('href="/"'));
   assert.ok(member.includes('href="/tenants"')&&member.includes('href="/tenants/a/x/devices"'));assert.ok(!navigation('','overview',{}).includes('/tenants'));
   assert.match(RUNTIME,/data-nav-toggle/);assert.match(STYLES,/:root\[data-nav="closed"\] \.side nav\{display:none\}/);
+});
+
+test('Console UI runtime supplies the __name helper that the Worker bundler injects',()=>{
+  // keepNames付きのbundleと同じ形にした本体を、配信する外枠へ入れて実行する。
+  const start=RUNTIME.indexOf('function consoleRuntime'),end=RUNTIME.lastIndexOf('})();')+1,seen=[];
+  const bundled=RUNTIME.slice(0,start)+"function consoleRuntime(){const f=__name(()=>'ran','f');seen.push(f());}"+RUNTIME.slice(end);
+  vm.runInNewContext(bundled,{seen});assert.deepEqual(seen,['ran']);
 });

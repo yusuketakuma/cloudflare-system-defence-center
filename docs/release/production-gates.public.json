@@ -1,6 +1,6 @@
 {
   "schema_version": "sdc.production-gates.v1",
-  "recorded_at": "2026-11-25T04:45:23Z",
+  "recorded_at": "2026-12-21T18:07:01Z",
   "purpose": "CSDCを実環境で有効化する前に必要な本番gateの現在状態。実装済み・合成検証済み・実環境受入済み・有効化済みを区別する。",
   "source_commits": {
     "csdc": "bbdafa139705e8cb59be977725f34c9aab7c8eb4",
@@ -153,17 +153,17 @@
       "title": "実DB migrationと現在許可",
       "status": "pending",
       "owner": "CSDC",
-      "current_state": "self-test D1では2026-10-25に0005〜0018までのSQL/batch layer適用を確認したが、これは一時remote proxy経由の検証であり、R1 Worker挙動・実HTTP認証・製品接続・本番適用受入ではない。本番対象D1の現行migration差分、退避/復旧、後続migration適用と現在許可は未確認。",
+      "current_state": "2026-12-21の限定適用でself-test D1のmigrationは0001〜0043まで適用済みと確認した。ただし正式な現在許可、backup内容の検査、rollback/復旧実演、realm_epoch/currentnessの実機受入は未完のためpendingのまま。",
       "remaining": [
-        "本番対象D1の現行migration一覧と差分",
-        "backup取得",
-        "後続migration適用手順とrollback",
-        "適用後のrealm_epoch/currentness確認",
-        "self-test 0018適用結果を本番成功へ昇格しない確認"
+        "backup内容の検査と独立backup保持",
+        "rollback/復旧手順の実演",
+        "適用後のrealm_epoch/currentnessの実環境受入",
+        "正式な本番DB適用手順の承認記録"
       ],
       "evidence": [
         "fleet/migrations/",
-        "docs/release/r5a-real-d1-retry-results.json"
+        "docs/release/r5a-real-d1-retry-results.json",
+        "docs/release/telemetry-console-20261221-deployment.json"
       ]
     },
     {
@@ -414,11 +414,36 @@
     }
   ],
   "prohibited_until_gates_close": [
-    "production deployment",
+    "unapproved production deployment or deployment beyond documented limited exceptions",
     "feature flag activation",
     "customer enablement",
     "real Cloudflare WAF mutation",
     "real SSH or screen-sharing access",
     "automatic update application on a real device"
+  ],
+  "limited_deployment_exceptions": [
+    {
+      "record": "docs/release/telemetry-console-20261221-deployment.json",
+      "deployed_at": "2026-12-21T14:58:00Z",
+      "scope": "self-test本番環境における自社1台のtelemetry連携とConsole表示改善のみ",
+      "authorization": "ユーザーがこの会話で本番適用と全11固定sectionのtelemetry送信有効化を明示し、migration 0043も個別承認",
+      "does_not_close": [
+        "PROD-02",
+        "PROD-03",
+        "PROD-04",
+        "PROD-05",
+        "PROD-06",
+        "PROD-07",
+        "PROD-08",
+        "PROD-09",
+        "PROD-10",
+        "PROD-11",
+        "PROD-12",
+        "PROD-13",
+        "PROD-14",
+        "PROD-15"
+      ],
+      "note": "passiveなtelemetry受信とConsole表示の限定適用。実行系flagの有効化、顧客有効化、MVP全体の本番受入ではない。"
+    }
   ]
 }

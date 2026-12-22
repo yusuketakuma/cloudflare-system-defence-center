@@ -1,0 +1,79 @@
+{
+  "schema_version": "sdc.telemetry-console-limited-deployment.v1",
+  "recorded_at": "2026-12-21T18:07:01Z",
+  "purpose": "2026-12-21にユーザーが明示指示した、自社1台のtelemetry連携とConsole表示改善に限定したself-test本番適用の記録。MVP全体の本番受入・顧客有効化・後続機能の有効化を意味しない。",
+  "authorization_scope": {
+    "production_apply": "ユーザーがこの会話で『すべての変更をコミットプッシュして本番適用して』と明示",
+    "telemetry_collection": "ユーザーが全11固定sectionの送信有効化を明示選択",
+    "migration_0043": "空のprovision表再構築を伴う migration 0043 の適用をユーザーが明示承認",
+    "not_authorized_by_this_record": [
+      "customer enablement",
+      "support or restart operations",
+      "automatic update application or staged rollout",
+      "WAF mutation",
+      "SSH or screen-sharing access",
+      "production use approval for the full MVP"
+    ]
+  },
+  "source": {
+    "csdc_branch": "feat/telemetry-mcs-interop",
+    "csdc_deployed_commit": "68249aca4bc4008180604e3cd0361f4305715b8a",
+    "csdc_prior_interop_test_commit": "462643786482063f26f6412f25ae2ffa6e3313b9",
+    "hermes_mcs_live_checkout_commit": "764e08a3fb5f35f1cbcf991651cc8b9bc1d5589a"
+  },
+  "cloudflare": {
+    "database": "sdc-fleet-self-test",
+    "workers": [
+      {
+        "name": "sdc-fleet-ingest",
+        "version_id": "b5998219-be2b-490c-816d-84a1000f4566",
+        "deployed_at": "2026-12-21T14:58:00Z",
+        "post_deploy_health": "HTTP 200"
+      },
+      {
+        "name": "sdc-console",
+        "version_id": "5151d0c1-4a5e-49cd-b42e-fa7a1b10183e",
+        "deployed_at": "2026-12-21T14:58:00Z",
+        "post_deploy_health": "unauthenticated request redirects to Cloudflare Access login with HTTP 302"
+      }
+    ],
+    "migrations": {
+      "applied_range_after_update": "0001_fleet.sql through 0043_provision_auto_profile.sql",
+      "applied_count_after_update": 43,
+      "added_in_this_operation": [
+        "0042_device_telemetry_metrics.sql",
+        "0043_provision_auto_profile.sql"
+      ],
+      "notes": "Wrangler の migration 適用は完了したが、backupの内容や復旧手順の実演はこの記録では確認していない。0043適用前の provision_issuances/provision_heads は0件で、適用後も0件を確認した。"
+    },
+    "new_paid_resources_created": false
+  },
+  "observed_data_flow": {
+    "telemetry_consent": "MCS側で active/enabled、全11固定section",
+    "sender_interval_seconds": 3600,
+    "first_central_acceptance": {
+      "result": "SDC_TELEMETRY_ACCEPTED",
+      "received_at": "2026-12-21T15:00:10Z",
+      "section_count": 11
+    },
+    "continued_acceptance": {
+      "latest_received_at_observed": "2026-12-21T17:59:01Z",
+      "reports_observed": 5,
+      "distinct_sequences_observed": 5
+    },
+    "stored_objects_confirmed": [
+      "device_telemetry_reports",
+      "device_telemetry_metrics",
+      "device_telemetry_activity"
+    ],
+    "privacy_boundary": "固定11sectionの運用telemetryのみ。患者情報・秘密値・パス・ログ本文を送信対象にしない境界は変更していない。"
+  },
+  "verification_limits": [
+    "Access/IdP/MFAの実ログイン画面は未受入",
+    "費用上限・請求条件の照合は未実施",
+    "FileVaultや専用ユーザーのMac正式条件は未解消",
+    "backup保持・復旧演習・rollback実演は未実施",
+    "独立レビューはこの限定配備について未実施",
+    "v3自動更新や支援機能は配備codeに含まれ得るが、flagはONにしておらず有効化していない"
+  ]
+}
