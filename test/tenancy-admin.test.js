@@ -91,6 +91,7 @@ test('tenancy admin rejects a wrong CSRF token, global permissions, other enviro
   assert.equal(forged.status,403);
   for(const permission of ['release.rollout.manage','fleet.health.read'])assert.equal((await x.post('tenants',x.onboardBody({permissions:['fleet.read','lifecycle.manage',permission]}))).status,400,permission);
   assert.equal((await x.post('tenants',x.onboardBody({environment:'production'}))).status,400);
+  assert.equal((await x.post('tenants',x.onboardBody({admin_issuer:'https://other.invalid'}))).status,400);
   for(const only of ['fleet.read','lifecycle.manage'])assert.equal((await x.post('tenants',x.onboardBody({permissions:[only]}))).status,400,'a tenant that cannot be stopped is refused');
   assert.equal(count(),before);
   assert.equal((await x.post('tenants',x.onboardBody())).status,201);

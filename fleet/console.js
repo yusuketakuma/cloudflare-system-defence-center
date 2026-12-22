@@ -1134,7 +1134,7 @@ ${panel('最近の監査（10件）',`${table({caption:'最近の監査（10件�
       }
       if(path==='/access')return page('全顧客の閲覧権限',healthGrantContent(await healthGrantView(env,s,repo,identity,now),now),csrf,nonce,'',{env,active:'access',updatedAt:jst(now)});
       if(tenancy) {
-        const {title,content}=await tenancyContent(repo.db,tenancy[1],env.ENVIRONMENT,now);
+        const {title,content}=await tenancyContent(repo.db,tenancy[1],env,now);
         return page(title,content,csrf,nonce,'',{env,active:'tenancy',updatedAt:jst(now)});
       }
       if(path==='/auto')return await autoOpsPage(env,s,repo,identity,now,csrf,nonce);

@@ -15,7 +15,7 @@ const select=(name,label,options)=>`<label>${label} <select name="${name}">${opt
 const form=(route,inputs,label,danger=false)=>`<form data-api="/admin/v1/tenancy/${route}" data-tenancy="true">${hidden('request_id',crypto.randomUUID())}${inputs}<button type="submit"${danger?' class="danger"':''}>${label}</button></form>`;
 const ttlInput=input('ttl_days','有効日数（1〜365）',{type:'number',extra:'min="1" max="365" value="30"'});
 
-async function listContent(rows,environment) {
+async function listContent(rows,{environment,issuer}) {
   const tenants=await rows(`SELECT t.tenant_id,c.state,c.consent_expires_at,
     (SELECT COUNT(*) FROM installations i WHERE i.tenant_id=t.tenant_id) AS installations,
     (SELECT COUNT(*) FROM admin_memberships m WHERE m.tenant_id=t.tenant_id AND m.active=1) AS members,
@@ -25,7 +25,7 @@ async function listContent(rows,environment) {
     columns:[{label:'テナント'},{label:'契約'},{label:'同意期限'},{label:'設置先',num:true},{label:'担当者',num:true},{label:'有効な権限',num:true}],
     rows:tenants.map(t=>[{html:`<a href="/tenancy/${escapeHTML(t.tenant_id)}"><code>${escapeHTML(t.tenant_id)}</code></a>`,sort:t.tenant_id},contractPill(t.state),time(t.consent_expires_at),t.installations,t.members,t.grants]),
     empty:'テナントはまだありません。'}),{id:'tenants',icon:'tenants'})
-    +panel('テナントを登録',form('tenants',input('tenant_id','テナントID')+input('installation_id','設置先ID')+hidden('environment',environment)+input('display_name','表示名',{max:200})+input('admin_issuer','管理者のissuer',{max:512})+input('admin_subject','管理者のsubject',{max:256})
+    +panel('テナントを登録',form('tenants',input('tenant_id','テナントID')+input('installation_id','設置先ID')+hidden('environment',environment)+input('display_name','表示名',{max:200})+hidden('admin_issuer',issuer)+input('admin_subject','管理者のsubject',{max:256})
       +input('permissions',`管理者の権限（カンマ区切り、${TENANCY_STOP_PERMISSIONS.join(' と ')} は必須: ${TENANT_PERMISSIONS.map(escapeHTML).join(', ')}）`,{max:512})+ttlInput,'登録する'),
     {id:'onboard',icon:'enroll',description:'設置先・下書きの契約・管理者・権限をまとめて作成します。端末を接続するには、別途 request_limits の設定が必要です。'});
 }
@@ -40,14 +40,14 @@ function lifecycleForms(contract,tenant) {
     +form('contracts/lifecycle',hidden('target','revoked')+own,'下書きを破棄する',true);
 }
 
-async function detailContent(rows,tenant,environment,now) {
+async function detailContent(rows,tenant,{environment,issuer},now) {
   if(tenant==='self'||!(await rows('SELECT tenant_id FROM tenants WHERE tenant_id=?',[tenant])).length)throw new HttpError(404,'NOT_FOUND');
   const [[contract],installations,members,grants]=await Promise.all([
     rows('SELECT * FROM tenant_contracts WHERE tenant_id=?',[tenant]),
     rows('SELECT installation_id,environment,display_name FROM installations WHERE tenant_id=? ORDER BY installation_id',[tenant]),
     rows('SELECT issuer,subject,role,active FROM admin_memberships WHERE tenant_id=? ORDER BY subject,issuer',[tenant]),
     rows('SELECT grant_id,issuer,subject,installation_id,environment,permission,expires_at,revoked_at FROM admin_scope_grants WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100',[tenant])]);
-  const open=['draft','active'].includes(contract?.state),own=hidden('tenant_id',tenant),person=input('issuer','issuer',{max:512})+input('subject','subject',{max:256});
+  const open=['draft','active'].includes(contract?.state),own=hidden('tenant_id',tenant),person=hidden('issuer',issuer)+input('subject','subject',{max:256});
   const grantState=g=>g.revoked_at?pill('neutral','失効'):g.expires_at<=now?pill('neutral','期限切れ'):pill('good','有効');
   const memberRows=members.map(m=>[m.subject,m.issuer,m.role,{html:m.active?pill('good','有効'):pill('neutral','失効'),sort:m.active},
     {html:m.active?form('members',own+hidden('issuer',m.issuer)+hidden('subject',m.subject)+hidden('action','revoke'),'失効する',true):'',sort:0}]);
@@ -66,7 +66,8 @@ async function detailContent(rows,tenant,environment,now) {
 }
 
 /** 一覧または1テナントの詳細。閲覧の認可と監査は呼び出し側が先に済ませる。 */
-export async function tenancyContent(db,tenant,environment,now) {
+export async function tenancyContent(db,tenant,env,now) {
+  const context={environment:env.ENVIRONMENT,issuer:env.ACCESS_ISSUER};
   const rows=async(sql,args=[])=>(await db.prepare(sql).bind(...args).all()).results??[];
-  return tenant?{title:`テナント ${tenant}`,content:await detailContent(rows,tenant,environment,now)}:{title:'テナント管理',content:await listContent(rows,environment)};
+  return tenant?{title:`テナント ${tenant}`,content:await detailContent(rows,tenant,context,now)}:{title:'テナント管理',content:await listContent(rows,context)};
 }

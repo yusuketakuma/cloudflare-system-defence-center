@@ -44,7 +44,7 @@ async function build(kind,b,env,repo,now) {
   if(kind==='tenants') {
     pick(b,['request_id','tenant_id','installation_id','environment','display_name','admin_issuer','admin_subject','permissions','ttl_days']);
     const{tenant_id,installation_id,environment,display_name,admin_issuer,admin_subject,permissions,ttl_days}=b;
-    if(!id(tenant_id)||!id(installation_id)||environment!==env.ENVIRONMENT||!text(display_name,200)||!text(admin_issuer,512)||!text(admin_subject,256))bad();
+    if(!id(tenant_id)||!id(installation_id)||environment!==env.ENVIRONMENT||!text(display_name,200)||admin_issuer!==env.ACCESS_ISSUER||!text(admin_subject,256))bad();
     if(!Array.isArray(permissions)||permissions.length<1||permissions.length>TENANT_PERMISSIONS.length||new Set(permissions).size!==permissions.length||permissions.some(p=>!TENANT_PERMISSIONS.includes(p)))bad();
     if(TENANCY_STOP_PERMISSIONS.some(p=>!permissions.includes(p)))bad();
     if(!int(ttl_days)||ttl_days<1||ttl_days>365)bad();
@@ -69,7 +69,8 @@ async function build(kind,b,env,repo,now) {
     // 古い権限が再登録や役割変更で復活しないよう、担当者の失効と役割変更ではその人の権限も失効させる。
     const revokeGrants=(when,args)=>[`UPDATE admin_scope_grants SET revoked_at=COALESCE(revoked_at,$TIME) WHERE tenant_id=? AND issuer=? AND subject=? ${when} AND $COMMIT`,[tenant_id,issuer,subject,...args]];
     if(action==='grant') {
-      if(!MEMBER_ROLES.includes(b.role))bad();
+      // Consoleへログインできるissuerは1つだけ。別のissuerでは登録しても使えない。
+      if(!MEMBER_ROLES.includes(b.role)||issuer!==env.ACCESS_ISSUER)bad();
       return {status:200,code:'member_granted',guard:OPEN_CONTRACT,guardArgs:[tenant_id],
         audit:{action:'TENANCY_MEMBER_GRANTED',resource},
         data:{code:'member_granted',tenant_id,issuer,subject,role:b.role},
