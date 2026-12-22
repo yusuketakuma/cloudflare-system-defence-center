@@ -10,8 +10,11 @@ const TELEMETRY_FRESH_MS=2*3600000,TELEMETRY_LATE_MS=26*3600000,TELEMETRY_QUEUE_
 const extractionRatio=x=>Number.isFinite(x?.current)&&Number.isFinite(x?.eligible)&&x.eligible>0?Math.round(x.current/x.eligible*1000)/10:undefined;
 const telemetrySectionNames=sections=>TELEMETRY_SECTION_LABELS.filter(([key])=>sections?.[key]).map(([,label])=>label);
 const telemetryHealthTone=value=>value==='failed'?'critical':value==='degraded'?'warning':value==='ok'?'good':'neutral';
-const stalledQueueNames=j=>[['semantic',j?.semantic_pending,j?.semantic_oldest_age_seconds],['extract QC',j?.extract_qc_pending,j?.extract_qc_oldest_age_seconds],['通知',j?.notification_pending_cards,j?.notification_oldest_pending_age_seconds]]
+const telemetryQueues=j=>[['semantic',j?.semantic_pending,j?.semantic_oldest_age_seconds],['extract QC',j?.extract_qc_pending,j?.extract_qc_oldest_age_seconds],['通知',j?.notification_pending_cards,j?.notification_oldest_pending_age_seconds]];
+const stalledQueueNames=j=>telemetryQueues(j)
   .filter(([,pending,age])=>(pending??0)>0&&(age??0)>=TELEMETRY_QUEUE_STALLED_SECONDS).map(([name])=>name);
+// 待機があるのに待機時間が無い、またはどの待機件数も無い報告からは、滞留の有無を判断できない。
+const queueKnown=j=>{const reported=telemetryQueues(j).filter(([,pending])=>pending!==undefined);return reported.length>0&&reported.every(([,pending,age])=>pending===0||age!==undefined);};
 // 最新reportの固定条件はここだけで判定し、バイタル・端末詳細・全端末集計は同じ結果を表示用の文へ変える。
 const healthFinding=(key,value)=>value==='failed'||value==='degraded'?{key,tone:telemetryHealthTone(value),value}:null;
 function telemetryFindings(s) {
@@ -25,8 +28,7 @@ function telemetryFindings(s) {
 }
 const FINDING_DETAIL={error:['エラー集計',v=>`直近窓で ${v} 件`,'#errors'],disk:['ディスク空き',v=>`空き ${v}MB。10GiB未満です`,'#performance'],queue:['ジョブ滞留',v=>`6時間以上の待機: ${v}`,'#jobs'],
   mcs:['MCS健全性',v=>`${v} と報告されています`,'#mcs'],run:['MCS実行状態',v=>`${v} と報告されています`,'#mcs'],llm:['ローカルLLM',v=>`${v} と報告されています`,'#llm']};
-// 全端末集計は端末あたりの行数を抑えるため、ここに文がある条件だけを出す（実行状態は端末詳細だけ）。
-const FINDING_FLEET={error:v=>`直近窓で ${v} 件`,disk:v=>`空き ${v}MB`,queue:v=>`滞留: ${v}`,mcs:v=>`MCS健全性が ${v} です`,llm:v=>`ローカルLLMが ${v} です`};
+const FINDING_FLEET={error:v=>`直近窓で ${v} 件`,disk:v=>`空き ${v}MB`,queue:v=>`滞留: ${v}`,mcs:v=>`MCS健全性が ${v} です`,run:v=>`MCS実行状態が ${v} です`,llm:v=>`ローカルLLMが ${v} です`};
 const telemetryAgeText=ms=>fmtSeconds(Math.floor(Math.max(0,ms)/1000));
 // 報告に無い値は0件や余裕ありと読み替えず、不明として出す。
 const measured=(value,finding,text)=>value===undefined?['neutral','未取得']:[finding?.tone??'good',text(value)];
@@ -37,8 +39,8 @@ function telemetryVitals(sections,receivedAt,now){
     ['受信',age===null?'neutral':age<=TELEMETRY_FRESH_MS?'good':age<=TELEMETRY_LATE_MS?'warning':'critical',age===null?'未取得':telemetryAgeText(age)],
     ['error',...measured(sections.errors?.total,found.error,n=>`${n}件`)],
     ['容量',...measured(sections.performance?.disk_free_mb,found.disk,n=>`空き${n}MB`)],
-    ['queue',...measured(sections.jobs,found.queue,()=>found.queue?`滞留: ${found.queue.value}`:'滞留なし')],
-    ['MCS',telemetryHealthTone(sections.mcs?.health_overall),sections.mcs?.health_overall??'未取得'],
+    ['queue',...measured(found.queue||queueKnown(sections.jobs)?sections.jobs:undefined,found.queue,()=>found.queue?`滞留: ${found.queue.value}`:'滞留なし')],
+    ['MCS',found.mcs?.tone??found.run?.tone??telemetryHealthTone(sections.mcs?.health_overall),[sections.mcs?.health_overall??'未取得',found.run?.value].filter(Boolean).join(' / ')],
     ['LLM',telemetryHealthTone(sections.llm?.health),sections.llm?.health??'未取得'],
   ];
 }
@@ -137,8 +139,11 @@ export async function telemetryFleetPanel(env,s,repo,devices,now,prefix='',readG
     versionCounts.set(commit,(versionCounts.get(commit)??0)+1);
   }
   const versions=stateBars({key:'telemetry-versions',title:'配備版の分布（最新report）',unit:'台',items:[...versionCounts.entries()].map(([label,value])=>({label,value})),empty:'版情報はまだありません。'});
-  const attention=deviceRows.filter(({v,t})=>t&&v.registration==='active').flatMap(({v,sections})=>telemetryFindings(sections).filter(({key})=>FINDING_FLEET[key]).map(({key,tone,value})=>
-    ({tone,status:key,title:v.alias,detail:FINDING_FLEET[key](value),href:`${prefix}/devices/${v.device_id}/telemetry`})));
-  const analytics=`${vitalStrip(vitalItems)}${stateSummary}<div class="grid-2">${trend}${versions}</div>${panel('telemetryで注意が必要な端末',attentionList(attention,'現在はerror・容量・job滞留・実行状態の条件を超えた端末はありません。'),{id:'telemetry-attention',icon:'alert'})}`;
+  const attention=deviceRows.filter(({v,t})=>t&&v.registration==='active').flatMap(({v,t,sections})=>{
+    const age=now-t.received_at,item={title:v.alias,href:`${prefix}/devices/${v.device_id}/telemetry`};
+    return [...(age>TELEMETRY_LATE_MS?[{...item,tone:'critical',status:'遅延',detail:`最終受信から${telemetryAgeText(age)}`}]:[]),
+      ...telemetryFindings(sections).map(({key,tone,value})=>({...item,tone,status:key,detail:FINDING_FLEET[key](value)}))];
+  });
+  const analytics=`${vitalStrip(vitalItems)}${stateSummary}<div class="grid-2">${trend}${versions}</div>${panel('telemetryで注意が必要な端末',attentionList(attention,'受信遅延・error・容量・job滞留・MCS・LLMの条件を超えた端末はありません。'),{id:'telemetry-attention',icon:'alert'})}`;
   return panel('テレメトリ集計',analytics+body,{id:'telemetry-summary',icon:'pulse'});
 }

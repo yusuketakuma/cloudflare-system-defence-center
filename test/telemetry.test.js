@@ -326,3 +326,18 @@ test('a report older than 26 hours is critical in both the fleet summary and the
   const detail=await html('/devices/'+x.identity.device_id+'/telemetry'),at=detail.indexOf('26時間を超えています');
   assert.ok(at>0);assert.ok(detail.slice(detail.lastIndexOf('<li',at),at).includes('tone-critical'));
 });
+
+test('overview does not call a device normal when the run state failed, the queue age is missing or the report is late',async t=>{
+  const overview=async (sections,ageMs=0)=>{
+    const x=await setup(t);assert.equal((await x.send(report({sections}))).status,200);
+    if(ageMs)x.db.sqlite.prepare('UPDATE device_telemetry_reports SET received_at=?').run(NOW-ageMs);
+    return (await x.console.fetch(new Request('https://console.invalid/',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env)).text();
+  };
+  const run=await overview({mcs:mcs({health_overall:'ok',run_status:'failed'})});
+  assert.ok(run.includes('MCS: ok / failed'));assert.ok(run.includes('MCS実行状態が failed です'));
+  for(const partial of [{schema_version:jobs.schema_version,notification_unsettled_attempts:0},{schema_version:jobs.schema_version,semantic_pending:3}])assert.ok((await overview({jobs:partial})).includes('queue: 未取得'),JSON.stringify(partial));
+  assert.ok((await overview({jobs:{schema_version:jobs.schema_version,semantic_pending:0}})).includes('queue: 滞留なし'));
+  const none='条件を超えた端末はありません';
+  assert.ok((await overview({host})).includes(none));
+  const late=await overview({host},27*3600000);assert.ok(!late.includes(none));assert.ok(late.includes('最終受信から'));
+});

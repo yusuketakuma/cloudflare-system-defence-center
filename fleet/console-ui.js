@@ -339,6 +339,7 @@ function consoleRuntime() {
 }
 // Runs after the page's form script and inside try/catch: a failing enhancement must never take save/approve handlers down with it.
 // Wranglerのbundleは関数名を保つため本体へ __name(...) を挿入する。文字列化した先のブラウザーには無いので、同じ形の恒等関数を渡す。
+// minifyすると補助関数が別名になり渡せないため、配備で --minify を使わない。
 export const RUNTIME=`try{((__name)=>{(${consoleRuntime.toString()})();})(f=>f);}catch(e){}`;
 
 /** Full document body; the caller keeps its Response headers (CSP/no-store) and supplies its existing form script unchanged. */
