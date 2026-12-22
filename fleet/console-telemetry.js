@@ -45,7 +45,7 @@ function telemetryVitals(sections,receivedAt,now){
 const telemetryWorst=vitals=>vitals.reduce((worst,[,t])=>TELEMETRY_TONE_RANK[t]>TELEMETRY_TONE_RANK[worst]?t:worst,'good');
 function telemetrySignals(s,latest,now){
   const age=now-latest.received_at,found=telemetryFindings(s).map(({key,tone,value})=>{const [title,text,href]=FINDING_DETAIL[key];return {tone,status:key,title,detail:text(value),href};});
-  return [age>TELEMETRY_LATE_MS&&{tone:'warning',status:'遅延',title:'telemetry受信',detail:`最終受信から${telemetryAgeText(age)}。26時間を超えています`,href:'#latest'},...found,
+  return [age>TELEMETRY_LATE_MS&&{tone:'critical',status:'遅延',title:'telemetry受信',detail:`最終受信から${telemetryAgeText(age)}。26時間を超えています`,href:'#latest'},...found,
     s.release?.installed_commit&&s.release?.loaded_commit&&s.release.installed_commit!==s.release.loaded_commit&&{tone:'info',status:'version',title:'配備版と実行中の版',detail:'commitが一致していません',href:'#release'}].filter(Boolean);
 }
 // 端末telemetryの表示。受信済みsectionだけを出し、未受信を正常と表示しない。推移は保持中の受信履歴(最大20件)から作る。

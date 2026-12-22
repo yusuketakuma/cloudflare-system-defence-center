@@ -316,3 +316,13 @@ test('host, llm and extraction sections are stored raw but not normalized into m
   const newFields=['cpu_count','load1','load5','load15','mem_total_bytes','mem_free_pct','swap_used_mb','swap_total_mb','slots_total','slots_busy','down_for_seconds','current','eligible','poison_gated','health'];
   for(const c of columns)assert.ok(!newFields.includes(c),'no new-section column in metrics: '+c);
 });
+
+test('a report older than 26 hours is critical in both the fleet summary and the device detail',async t=>{
+  const x=await setup(t);
+  assert.equal((await x.send(report({sections:{host,llm}}))).status,200);
+  x.db.sqlite.prepare('UPDATE device_telemetry_reports SET received_at=?').run(NOW-27*3600000);
+  const html=async path=>(await x.console.fetch(new Request('https://console.invalid'+path,{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env)).text();
+  assert.match(await html('/'),/tone-critical[^>]*>(?:(?!<\/tr>)[\s\S])*?\/telemetry">Synthetic/);
+  const detail=await html('/devices/'+x.identity.device_id+'/telemetry'),at=detail.indexOf('26時間を超えています');
+  assert.ok(at>0);assert.ok(detail.slice(detail.lastIndexOf('<li',at),at).includes('tone-critical'));
+});
