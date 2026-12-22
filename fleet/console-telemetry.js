@@ -13,8 +13,8 @@ const telemetryHealthTone=value=>value==='failed'?'critical':value==='degraded'?
 const telemetryQueues=j=>[['semantic',j?.semantic_pending,j?.semantic_oldest_age_seconds],['extract QC',j?.extract_qc_pending,j?.extract_qc_oldest_age_seconds],['通知',j?.notification_pending_cards,j?.notification_oldest_pending_age_seconds]];
 const stalledQueueNames=j=>telemetryQueues(j)
   .filter(([,pending,age])=>(pending??0)>0&&(age??0)>=TELEMETRY_QUEUE_STALLED_SECONDS).map(([name])=>name);
-// 待機があるのに待機時間が無い、またはどの待機件数も無い報告からは、滞留の有無を判断できない。
-const queueKnown=j=>{const reported=telemetryQueues(j).filter(([,pending])=>pending!==undefined);return reported.length>0&&reported.every(([,pending,age])=>pending===0||age!==undefined);};
+// 待機件数が1つでも欠けた報告や、待機があるのに待機時間が無い報告からは、滞留なしと判断しない。
+const queueKnown=j=>telemetryQueues(j).every(([,pending,age])=>pending===0||pending!==undefined&&age!==undefined);
 // 最新reportの固定条件はここだけで判定し、バイタル・端末詳細・全端末集計は同じ結果を表示用の文へ変える。
 const healthFinding=(key,value)=>value==='failed'||value==='degraded'?{key,tone:telemetryHealthTone(value),value}:null;
 function telemetryFindings(s) {
@@ -115,9 +115,9 @@ export async function telemetryFleetPanel(env,s,repo,devices,now,prefix='',readG
     return {v,t,sections,vitals,worst};
   });
   const body=table({caption:'端末別telemetry最新集計',columns:[{label:'状態'},{label:'端末'},{label:'受信'},{label:'error数',num:true},{label:'semantic待機',num:true},{label:'通知未確定',num:true},{label:'空きMB',num:true},{label:'MCS'},{label:'LLM'},{label:'配備版'}],
-    rows:deviceRows.map(({v,t,sections,worst})=>{
+    rows:deviceRows.map(({v,t,sections,vitals,worst})=>{
       const missing={text:'未受信',sort:0};
-      return [{html:pill(worst,TELEMETRY_STATE_TEXT[worst])},{html:`<a href="${escapeHTML(prefix)}/devices/${escapeHTML(v.device_id)}/telemetry">${escapeHTML(v.alias)}</a>`},t?whenCell(t.received_at,now):missing,sections.errors?.total??'—',sections.jobs?.semantic_pending??'—',sections.jobs?.notification_unsettled_attempts??'—',sections.performance?.disk_free_mb??'—',sections.mcs?.health_overall??'未取得',sections.llm?.health??'未取得',short(sections.release?.installed_commit??'—')];
+      return [{html:pill(worst,TELEMETRY_STATE_TEXT[worst])},{html:`<a href="${escapeHTML(prefix)}/devices/${escapeHTML(v.device_id)}/telemetry">${escapeHTML(v.alias)}</a>`},t?whenCell(t.received_at,now):missing,sections.errors?.total??'—',sections.jobs?.semantic_pending??'—',sections.jobs?.notification_unsettled_attempts??'—',sections.performance?.disk_free_mb??'—',vitals.find(([label])=>label==='MCS')[2],sections.llm?.health??'未取得',short(sections.release?.installed_commit??'—')];
     }),empty:'閲覧できる端末はありません。'});
   const stateCounts={critical:0,warning:0,neutral:0,good:0};
   const vitalItems=deviceRows.filter(({v})=>v.registration==='active').map(({v,t,vitals,worst})=>{

@@ -335,8 +335,8 @@ test('overview does not call a device normal when the run state failed, the queu
   };
   const run=await overview({mcs:mcs({health_overall:'ok',run_status:'failed'})});
   assert.ok(run.includes('MCS: ok / failed'));assert.ok(run.includes('MCS実行状態が failed です'));
-  for(const partial of [{schema_version:jobs.schema_version,notification_unsettled_attempts:0},{schema_version:jobs.schema_version,semantic_pending:3}])assert.ok((await overview({jobs:partial})).includes('queue: 未取得'),JSON.stringify(partial));
-  assert.ok((await overview({jobs:{schema_version:jobs.schema_version,semantic_pending:0}})).includes('queue: 滞留なし'));
+  for(const partial of [{schema_version:jobs.schema_version,notification_unsettled_attempts:0},{schema_version:jobs.schema_version,semantic_pending:3},{schema_version:jobs.schema_version,semantic_pending:0}])assert.ok((await overview({jobs:partial})).includes('queue: 未取得'),JSON.stringify(partial));
+  assert.ok((await overview({jobs:{schema_version:jobs.schema_version,semantic_pending:0,extract_qc_pending:0,notification_pending_cards:0}})).includes('queue: 滞留なし'));
   const none='条件を超えた端末はありません';
   assert.ok((await overview({host})).includes(none));
   const late=await overview({host},27*3600000);assert.ok(!late.includes(none));assert.ok(late.includes('最終受信から'));
