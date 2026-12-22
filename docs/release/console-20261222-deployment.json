@@ -1,0 +1,37 @@
+{
+  "schema_version": "sdc.console-limited-deployment.v1",
+  "recorded_at": "2026-12-22T02:33:11Z",
+  "purpose": "Consoleの補助機能の不具合修正とtelemetry表示の修正を、self-test環境のConsole Workerだけへ適用した記録。MVP全体の本番受入・顧客有効化を意味しない。",
+  "authorization_scope": {
+    "console_redeploy": "独立レビュー後にConsoleだけを再配備する推奨案を、ユーザーが『全て推奨』と承認",
+    "not_authorized_by_this_record": [
+      "migration application",
+      "customer enablement",
+      "tenancy administration deployment",
+      "ingest redeployment"
+    ]
+  },
+  "source": {
+    "csdc_branch": "feat/telemetry-mcs-interop",
+    "csdc_deployed_commit": "638f543d3e8bd0032e10c22e462c87edb0b436f9"
+  },
+  "cloudflare": {
+    "workers": [
+      {
+        "name": "sdc-console",
+        "version_id": "54be6fb5-e1b2-4909-83ee-c5362a2f0d30",
+        "deployed_at": "2026-12-22T02:33:08Z",
+        "previous_version_id": "5151d0c1-4a5e-49cd-b42e-fa7a1b10183e",
+        "post_deploy_health": "unauthenticated requests to /, /devices and /tenancy redirect to Cloudflare Access login with HTTP 302"
+      }
+    ],
+    "migrations_applied": [],
+    "flags_changed": [],
+    "new_paid_resources_created": false
+  },
+  "independent_review": "Claude Opus。b582ae7 と 542bdc0 を配備可と判定。その後の 638f543 は再レビューの軽微な指摘2件の修正だけで、再レビューはしていない。",
+  "verification_limits": [
+    "Access認証後の実画面は未確認",
+    "rollbackは実演していない"
+  ]
+}

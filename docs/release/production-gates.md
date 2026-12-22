@@ -49,6 +49,10 @@ MCS所有者から後続Wave19の同一生存owner部品2244成功・CodeRabbit1
 - 実データ経路: MCS側のtelemetry consentは全11固定sectionでactive。初回は2026-12-21T15:00:10Zに `SDC_TELEMETRY_ACCEPTED`、同日17:59 UTCまでに5件・5 sequenceを中央D1で確認した。患者情報・秘密値・パス・ログ本文を送る境界は変更していない。
 - この限定適用は PROD-02〜15 を閉じない。Access/IdP/MFA、費用、FileVault/専用ユーザー、独立レビュー、backup/rollback、性能・障害・復旧の正式受入は残る。実行系flagはONにしていない。
 
+## 2026-12-22 Consoleの限定再配備
+
+ユーザーの承認に基づき、`638f543d3e8bd0032e10c22e462c87edb0b436f9` を `sdc-console` だけへ適用した。migrationとflagの変更はない。Access認証後の実画面は未確認で、PROD-02〜15は閉じない。詳細は[適用記録](console-20261222-deployment.json)を正本とする。
+
 ## 進め方
 
 1. 既存所有者を保ち、中央とMCSの未接続部分を実装する。中央R6の閲覧画面はローカル受入済みで、R4c以降の本系列は依存gateを守る。

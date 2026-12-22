@@ -412,6 +412,7 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 署名: `fleet/releases/apply-signatures.js` にあったRSA-PSS envelopeの複製を削除し、`fleet/support/signature-codec.js` を使う。
 - 修正: 報告に無い項目を全端末集計で正常と表示していた誤りを直した。`npm run check` の列挙漏れ5件を補い、実ファイルとの一致を試験する。
 - 検証: 整理の前後で合成66画面のHTMLが完全一致（表示修正は対象の2端末だけが変化）。隔離合成試験 1394/1394 pass、MCS相互接続 pass。
-- 状態: ローカルコミットのみ。本番の `68249ac` には未反映。
 - 残: ローカル `main` と `origin/main` の分岐の統合、自社・顧客の概要画面の重複、Consoleの埋め込みscriptの分離。
 - 追加修正（同日）: Wranglerのbundleが挿入する `__name` のため、本番ではConsoleの検索・配色・全幅・表の並べ替えなどの補助機能が起動していなかった。dry-runのbundleをChromeで動かして再現し、修正した。26時間超の受信遅延は端末詳細でも要対応にした。
+- 独立レビュー（Claude Opus）: 配備可。指摘を受け、MCS実行状態の異常・26時間超の遅延・待機件数の欠けを全端末集計で見落とさないようにした。minifyしたbundleでは補助機能が動かないため、配備で `--minify` を使わない。
+- 適用: `638f543` を `sdc-console` へ再配備した（[記録](docs/release/console-20261222-deployment.json)）。隔離合成試験 1397/1397 pass。Access認証後の実画面は未確認。
