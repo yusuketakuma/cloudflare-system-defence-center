@@ -34,6 +34,8 @@
 0043_provision_auto_profile.sql
 ```
 
+`0044_tenancy_admin_requests.sql` は運営側テナント管理（`/admin/v1/tenancy/`）の冪等要求台帳で、auto面とは独立に、対応するWorkerの配備前に適用する。画面とAPIは `CUSTOMER_ENABLED=true` のときだけ開く。
+
 前提として、既存系列（少なくとも `0018_releases.sql`・`0019_release_apply.sql` とsupport各migration）が適用済みであること。auto表が無いDBでは対応するguard項が空になり、旧familyの動作は変わらない。down-migrationは用意しない。schemaは残したままflagで閉じるのがrollback経路である。
 
 ## flagと公開面

@@ -243,7 +243,7 @@ const NAV=[
   ['状態監視',[['/','概要','overview',null,'overview'],['/devices','端末一覧','devices',null,'devices']]],
   ['登録と配布',[['/enrollments','端末登録','enrollments',null,'enroll'],['/provisioning','初回設定の配布','provisioning','provision','provision'],['/rollouts','段階配信','rollouts','rollout','rollout'],['/auto','自動更新の運用','auto','auto','rollout']]],
   ['支援',[['/support','サポート案件','support','support','support'],['/web/observations','Web認証・権限の観測','web','web','web']]],
-  ['記録',[['/audit','監査','audit',null,'audit']]],
+  ['記録',[['/audit','監査','audit',null,'audit'],['/tenancy','テナント管理','tenancy','tenancy','tenants']]],
 ];
 /** Grouped navigation; optional entries appear only when their feature flag is on. Existing hrefs are unchanged. */
 export function navigation(prefix='',active='',flags={}) {

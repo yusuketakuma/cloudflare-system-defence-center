@@ -4,6 +4,8 @@ import { uuid } from './crypto.js';
 export const TENANT_PERMISSIONS=Object.freeze(['fleet.read','fleet.manage','inventory.read','inventory.manage','audit.read','export.read','notification.send','support.read','support.operate','lifecycle.manage']);
 const readOnly=new Set(['fleet.read','inventory.read','audit.read','export.read','support.read']);
 const support=new Set([...readOnly,'support.operate']);
+/** その権限を使える顧客側の役割。認可と発行の両方がこの対応に従う。 */
+export const permissionRoles=permission=>['tenant_admin',...(support.has(permission)?['support_operator']:[]),...(readOnly.has(permission)?['auditor']:[])];
 const id=value=>typeof value==='string'&&/^[a-z0-9][a-z0-9_-]{0,63}$/.test(value);
 const epoch=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(value);
 const now='(unixepoch()*1000)';
@@ -61,7 +63,7 @@ export function adminScopeGuard(env,s,verifiedIdentity,{permission='fleet.read',
     args.push(s.tenant,device,s.installation,s.environment);
     if(resourceAlias){sql+=` AND ${resourceAlias}.device_id=?`;args.push(device);}
   }
-  const roles=['tenant_admin',...(support.has(permission)?['support_operator']:[]),...(readOnly.has(permission)?['auditor']:[])];
+  const roles=permissionRoles(permission);
   const target=resourceAlias?`${resourceAlias}.device_id`:device!==null?'?':null;
   // deviceScopeAny: 「このscope内の既存deviceへのdevice-scope grant」も許す
   // (可視device0台の閲覧でもmembership/grant失効をcommit時に再検査するための閲覧監査用)。
