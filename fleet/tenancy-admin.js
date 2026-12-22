@@ -44,6 +44,8 @@ async function build(kind,b,env,repo,now) {
     const{tenant_id,installation_id,environment,display_name,admin_issuer,admin_subject,permissions,ttl_days}=b;
     if(!id(tenant_id)||!id(installation_id)||environment!==env.ENVIRONMENT||!text(display_name,200)||!text(admin_issuer,512)||!text(admin_subject,256))bad();
     if(!Array.isArray(permissions)||permissions.length<1||permissions.length>TENANT_PERMISSIONS.length||new Set(permissions).size!==permissions.length||permissions.some(p=>!TENANT_PERMISSIONS.includes(p)))bad();
+    // 正式停止は顧客の管理者が行う。この権限の無い顧客は止められなくなるため、登録時に必ず含める。
+    if(!permissions.includes('lifecycle.manage'))bad();
     if(!int(ttl_days)||ttl_days<1||ttl_days>365)bad();
     if(!epoch(env.REALM_EPOCH))throw new HttpError(403,'SCOPE_DENIED');
     const grantIds=permissions.map(()=>crypto.randomUUID());
@@ -145,9 +147,10 @@ export async function tenancyAdminMutation(path,body,env,s,repo,admin,id,now) {
   if(prior)return prior;
   const op=await build(kind,body,env,repo,now);
   const writes=[...op.writes,
-    // 顧客の監査画面にも、運営側が変更したことを残す。操作者は自社の監査で追う。
+    // 顧客の監査画面にも、運営側が変更したことを残す。画面は接続先のpathで始まる行だけを出す。操作者は自社の監査で追う。
     [`INSERT INTO audit_events(tenant_id,audit_id,actor_kind,actor_id,action,resource_id,epoch,result,created_at)
-      SELECT ?,?,'system','operator',?,?,NULL,?,$TIME WHERE $COMMIT`,[body.tenant_id,crypto.randomUUID(),op.audit.action,op.audit.resource,op.code]],
+      SELECT tenant_id,lower(hex(randomblob(16))),'system','operator',?,'/tenants/'||tenant_id||'/'||installation_id||'/tenancy/'||?,NULL,?,$TIME FROM installations WHERE tenant_id=? AND $COMMIT`,
+      [op.audit.action,op.audit.resource.replace(`${body.tenant_id}/`,''),op.code,body.tenant_id]],
     [`INSERT INTO tenancy_admin_requests(tenant_id,request_id,kind,request_hash,actor_ref,response,commit_id,created_at)
     SELECT ?,?,?,?,?,?,?,$TIME WHERE $COMMIT`,[s.tenant,body.request_id,kind,hash,by,JSON.stringify(op.data),id]]];
   try {

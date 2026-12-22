@@ -26,7 +26,7 @@ async function listContent(rows,environment) {
     rows:tenants.map(t=>[{html:`<a href="/tenancy/${escapeHTML(t.tenant_id)}"><code>${escapeHTML(t.tenant_id)}</code></a>`,sort:t.tenant_id},contractPill(t.state),time(t.consent_expires_at),t.installations,t.members,t.grants]),
     empty:'テナントはまだありません。'}),{id:'tenants',icon:'tenants'})
     +panel('テナントを登録',form('tenants',input('tenant_id','テナントID')+input('installation_id','設置先ID')+hidden('environment',environment)+input('display_name','表示名',{max:200})+input('admin_issuer','管理者のissuer',{max:512})+input('admin_subject','管理者のsubject',{max:256})
-      +input('permissions',`管理者の権限（カンマ区切り: ${TENANT_PERMISSIONS.map(escapeHTML).join(', ')}）`,{max:512})+ttlInput,'登録する'),
+      +input('permissions',`管理者の権限（カンマ区切り、lifecycle.manage は必須: ${TENANT_PERMISSIONS.map(escapeHTML).join(', ')}）`,{max:512})+ttlInput,'登録する'),
     {id:'onboard',icon:'enroll',description:'設置先・下書きの契約・管理者・権限をまとめて作成します。端末を接続するには、別途 request_limits の設定が必要です。'});
 }
 

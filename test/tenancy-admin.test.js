@@ -17,7 +17,7 @@ async function setup(t) {
   const req=async(path,{method='GET',subject=OWNER,body,headers={}}={})=>new Request('https://console.invalid'+path,{method,headers:{'cf-access-jwt-assertion':await jwt.token({sub:subject}),origin:'https://console.invalid','content-type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
   const post=async(suffix,body,{subject=OWNER}={})=>worker.fetch(await req('/admin/v1/tenancy/'+suffix,{method:'POST',subject,body:{...body,csrf:await csrfToken(env,{issuer:ISSUER,subject},NOW)}}),env);
   const get=async(path='/tenancy',subject=OWNER)=>worker.fetch(await req(path,{subject}),env);
-  const onboardBody=(over={})=>({request_id:crypto.randomUUID(),tenant_id:'tenant-x',installation_id:'inst-x',environment:'synthetic',display_name:'Synthetic tenant',admin_issuer:ISSUER,admin_subject:'tenant-x-admin',permissions:['fleet.read','fleet.manage'],ttl_days:30,...over});
+  const onboardBody=(over={})=>({request_id:crypto.randomUUID(),tenant_id:'tenant-x',installation_id:'inst-x',environment:'synthetic',display_name:'Synthetic tenant',admin_issuer:ISSUER,admin_subject:'tenant-x-admin',permissions:['fleet.read','audit.read','lifecycle.manage'],ttl_days:30,...over});
   return {db,env,jwt,worker,req,post,get,onboardBody};
 }
 const one=(db,sql,...args)=>db.sqlite.prepare(sql).get(...args);
@@ -26,19 +26,19 @@ const all=(db,sql,...args)=>db.sqlite.prepare(sql).all(...args);
 test('tenancy admin onboard creates the tenant bundle and replays idempotently',async t=>{
   const x=await setup(t),body=x.onboardBody();
   const r=await x.post('tenants',body);assert.equal(r.status,201);const data=await r.json();
-  assert.equal(data.code,'tenant_onboarded');assert.equal(data.tenant_id,'tenant-x');assert.equal(data.installation_id,'inst-x');assert.equal(data.grant_ids.length,2);
+  assert.equal(data.code,'tenant_onboarded');assert.equal(data.tenant_id,'tenant-x');assert.equal(data.installation_id,'inst-x');assert.equal(data.grant_ids.length,3);
   assert.equal(one(x.db,'SELECT state FROM tenant_contracts WHERE tenant_id=?','tenant-x').state,'draft');
   const member=one(x.db,'SELECT role,active FROM admin_memberships WHERE tenant_id=? AND subject=?','tenant-x','tenant-x-admin');
   assert.equal(member.role,'tenant_admin');assert.equal(member.active,1);
   const grants=all(x.db,'SELECT * FROM admin_scope_grants WHERE tenant_id=? ORDER BY permission','tenant-x');
-  assert.equal(grants.length,2);
+  assert.equal(grants.length,3);
   for(const g of grants){assert.equal(g.realm_epoch,x.env.REALM_EPOCH);assert.equal(g.policy_epoch,1);assert.equal(g.scope_kind,'installation');assert.equal(g.device_id,null);assert.equal(g.revoked_at,null);assert.ok(g.expires_at>g.not_before);assert.equal(g.environment,'synthetic');}
-  assert.deepEqual(grants.map(g=>g.permission),['fleet.manage','fleet.read']);
+  assert.deepEqual(grants.map(g=>g.permission),['audit.read','fleet.read','lifecycle.manage']);
   assert.ok(one(x.db,"SELECT COUNT(*) n FROM audit_events WHERE tenant_id='self' AND action='TENANCY_TENANT_ONBOARDED' AND resource_id='tenant-x'").n>=1);
   const strip=({request_id,...rest})=>rest;
   const again=await x.post('tenants',body);assert.equal(again.status,200);assert.deepEqual(strip(await again.json()),strip(data));
   assert.equal(one(x.db,'SELECT COUNT(*) n FROM tenants WHERE tenant_id=?','tenant-x').n,1);
-  assert.equal(one(x.db,'SELECT COUNT(*) n FROM admin_scope_grants WHERE tenant_id=?','tenant-x').n,2);
+  assert.equal(one(x.db,'SELECT COUNT(*) n FROM admin_scope_grants WHERE tenant_id=?','tenant-x').n,3);
   assert.equal((await x.post('tenants',{...body,display_name:'Changed name'})).status,409);
 });
 
@@ -74,7 +74,7 @@ test('tenancy admin manages membership roles and never revives grants of a revok
   assert.equal((await grant('op-1')).status,200);
   assert.equal((await member('op-1','revoke')).status,200);assert.equal(role('op-1').active,0);
   assert.equal((await member('op-1','grant','auditor')).status,200);assert.equal(live('op-1'),0,'re-adding does not revive grants');
-  assert.equal(live('tenant-x-admin'),2,'other members are untouched');
+  assert.equal(live('tenant-x-admin'),3,'other members are untouched');
   assert.equal((await member('op-2','grant','operator_owner')).status,400);assert.equal((await member('ghost','revoke')).status,409);
 });
 
@@ -91,6 +91,7 @@ test('tenancy admin rejects a wrong CSRF token, global permissions, other enviro
   assert.equal(forged.status,403);
   for(const permission of ['release.rollout.manage','fleet.health.read'])assert.equal((await x.post('tenants',x.onboardBody({permissions:[permission]}))).status,400,permission);
   assert.equal((await x.post('tenants',x.onboardBody({environment:'production'}))).status,400);
+  assert.equal((await x.post('tenants',x.onboardBody({permissions:['fleet.read']}))).status,400,'a tenant that cannot be stopped is refused');
   assert.equal(count(),before);
   assert.equal((await x.post('tenants',x.onboardBody())).status,201);
   const scoped=await x.worker.fetch(await x.req('/tenants/tenant-x/inst-x/admin/v1/tenancy/members',{method:'POST',subject:'tenant-x-admin',body:{request_id:crypto.randomUUID(),tenant_id:'tenant-x',issuer:ISSUER,subject:'op',action:'grant',role:'auditor'}}),x.env);
@@ -140,7 +141,7 @@ test('tenancy admin discarding a draft revokes its grants for good',async t=>{
 });
 
 test('tenancy admin keeps an onboarded tenant compatible with the formal customer stop',async t=>{
-  const x=await setup(t);assert.equal((await x.post('tenants',x.onboardBody({permissions:['fleet.read','lifecycle.manage']}))).status,201);
+  const x=await setup(t);assert.equal((await x.post('tenants',x.onboardBody())).status,201);
   assert.equal((await lifecycle(x,'active',CONSENT)).status,200);
   const customer={issuer:ISSUER,subject:'tenant-x-admin',expiresAt:NOW+60000,csrfExpiresAt:NOW+60000};
   const s={tenant:'tenant-x',installation:'inst-x',environment:'synthetic'},repo=new FleetRepository(x.db,()=>NOW,{tenant:'tenant-x',globalLimits:true});
@@ -197,6 +198,11 @@ test('tenancy admin records changes in the customer audit and accepts a retry af
   const x=await setup(t),body=x.onboardBody();assert.equal((await x.post('tenants',body)).status,201);
   const audit=one(x.db,"SELECT actor_kind,actor_id,result FROM audit_events WHERE tenant_id='tenant-x' AND action='TENANCY_TENANT_ONBOARDED'");
   assert.deepEqual({...audit},{actor_kind:'system',actor_id:'operator',result:'onboarded'});
+  assert.equal((await lifecycle(x,'active',CONSENT)).status,200);
+  assert.equal((await x.post('members',{request_id:crypto.randomUUID(),tenant_id:'tenant-x',issuer:ISSUER,subject:'op-9',action:'grant',role:'auditor'})).status,200);
+  const page=await x.get('/tenants/tenant-x/inst-x/audit','tenant-x-admin');assert.equal(page.status,200);const shown=await page.text();
+  for(const text of ['TENANCY_TENANT_ONBOARDED','TENANCY_CONTRACT_LIFECYCLE','/tenants/tenant-x/inst-x/tenancy/op-9'])assert.ok(shown.includes(text),text);
+  assert.ok(!shown.includes(OWNER),'the customer sees that the operator acted, not who');
   const saved=one(x.db,'SELECT commit_id FROM tenancy_admin_requests WHERE request_id=?',body.request_id).commit_id;
   assert.equal(one(x.db,"SELECT COUNT(*) n FROM request_commits WHERE tenant_id='self' AND request_id=?",saved).n,1);
   const csrf=await csrfToken(x.env,{issuer:ISSUER,subject:OWNER},NOW-1000);
