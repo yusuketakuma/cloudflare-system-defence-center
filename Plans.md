@@ -405,3 +405,12 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 - 記録: `docs/release/telemetry-console-20261221-deployment.json` を追加し、`docs/release/production-gates.md`・`production-gates.public.json`・`readiness.md` を現行状態へ更新した。release-gate試験は限定例外のrecord参照とgate IDを検査する。
 - 検証: `npm run check` pass、`python3 -m unittest discover -s test -p test_sandbox_sources.py` pass、`python3 test/run_sandbox.py --name 'production-gates|implementation matrix'` で対象3件 pass（隔離control成功、fail/skip/cancel 0）。
 - 残: 独立レビュー、Access/IdP/MFA受入、費用照合、FileVault/専用ユーザー、backup内容検査、rollback/復旧実演、性能・障害・撤去の実受入。PROD-02〜15は閉じない。
+
+## 2026-12-22 telemetry/Consoleのリファクタリング
+
+- 構成: Console共通の値整形を `fleet/console-format.js`、telemetryの表示を `fleet/console-telemetry.js` へ分け、全端末集計のSQLを `fleet/telemetry.js` へ移した。固定しきい値の判定は `telemetryFindings` に集約した。
+- 署名: `fleet/releases/apply-signatures.js` にあったRSA-PSS envelopeの複製を削除し、`fleet/support/signature-codec.js` を使う。
+- 修正: 報告に無い項目を全端末集計で正常と表示していた誤りを直した。`npm run check` の列挙漏れ5件を補い、実ファイルとの一致を試験する。
+- 検証: 整理の前後で合成66画面のHTMLが完全一致（表示修正は対象の2端末だけが変化）。隔離合成試験 1394/1394 pass、MCS相互接続 pass。
+- 状態: ローカルコミットのみ。本番の `68249ac` には未反映。
+- 残: ローカル `main` と `origin/main` の分岐の統合、自社・顧客の概要画面の重複、Consoleの埋め込みscriptの分離。
