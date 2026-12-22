@@ -5,7 +5,7 @@
 CREATE TABLE tenancy_admin_requests (
  tenant_id TEXT NOT NULL,
  request_id TEXT NOT NULL,
- kind TEXT NOT NULL CHECK(kind IN ('tenants','installations','members','grants','grants/revoke','contracts/lifecycle')),
+ kind TEXT NOT NULL CHECK(kind IN ('tenants','members','grants','grants/revoke','contracts/lifecycle')),
  request_hash TEXT NOT NULL CHECK(length(request_hash)=64 AND request_hash NOT GLOB '*[^0-9a-f]*'),
  actor_ref TEXT NOT NULL CHECK(length(actor_ref)=64 AND actor_ref NOT GLOB '*[^0-9a-f]*'),
  response TEXT NOT NULL CHECK(json_valid(response) AND json_type(response)='object' AND length(CAST(response AS BLOB))<=16384),
