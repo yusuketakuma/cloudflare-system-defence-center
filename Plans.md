@@ -422,4 +422,7 @@ MCS Wave19の同alive部品2244成功、Wave20 read部品1518成功は所有者�
 
 - 調査: ローカル `main` だけにあるコミットのうち、実行コードで `origin/main` に無いのは運営側テナント管理（`424e909`・`ddb1b98`）だけだった。自動更新系の各変更は、別コミットとして `origin/main` に入っている。
 - 移植: branch `feat/tenancy-admin-integration` へ統合した。migrationは本番適用済みの `0036_mcs_auto_rollout_scope.sql` と番号が重なるため `0044_tenancy_admin_requests.sql` とした。画面とAPIは `CUSTOMER_ENABLED=true` のときだけ開く。
-- 状態: ローカルコミットのみ。0044は未適用で、独立レビューも未実施。
+- 文書: ローカル `main` だけにあった `AGENTS.md`・`CLAUDE.md` の整理と受入台帳の2026-11-20更新も移した。台帳のcommitは `origin/main` 側の同じ変更へ読み替えた。
+- 独立レビュー（Claude Opus）: 初回と再確認でmerge不可の指摘を受け、範囲を絞った。有効な契約の停止・失効は `requestTenantStop` だけに任せ、2件目の設置先と端末情報の表示は外した。担当者の失効・役割変更で古い権限を失効させ、変更は顧客の監査画面にも出す。
+- 有効化前の判断: 同意期限が切れた契約は、更新も正式停止もできない。運営者が自分へ顧客の権限を付与できる扱いも、ADRで決める必要がある。
+- 状態: 0044は未適用、Consoleへの配備もしていない。

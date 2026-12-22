@@ -1,6 +1,6 @@
 {
  "schema_version": "mcs-autoupdate-v3-acceptance-ledger.v1",
- "recorded_at": "2026-11-11",
+ "recorded_at": "2026-11-20",
  "source": {
   "document": "acceptance-tests.json",
   "document_version": "3.0",
@@ -59,12 +59,18 @@
    ],
    "required_execution": "product_contract_or_integration",
    "macos_native_required": false,
-   "status": "not_implemented",
-   "implementation": [],
-   "tests": [],
-   "commits": [],
-   "evidence": "",
-   "notes": "draft/prerelease識別はregister未実装"
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/releases/auto/github-verify.js"
+   ],
+   "tests": [
+    "test/release-auto-github-verify.test.js"
+   ],
+   "commits": [
+    "b0d58701c780cc9f6d3d574d9d45b860dc5c2a98"
+   ],
+   "evidence": "csdc: node --test test/release-auto-github-verify.test.js (全1290件passの一部, 2026-11-20)",
+   "notes": "verifyReleaseがrelease.prerelease===trueとimmutable!==true(不在/false/非bool)を422 GITHUB_RELEASE_MISMATCHでfail-closed拒否(ユーザー決定: prereleaseも拒否)。draft/prerelease表示のみの正式candidate外開始を合成試験で検証。実GitHub応答形状はmock準拠・実環境未検証。"
   },
   {
    "id": "AT003",
@@ -409,20 +415,26 @@
    ],
    "required_execution": "product_contract_or_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
     "fleet/releases/auto/publication.js",
-    "fleet/releases/auto/github-verify.js"
+    "fleet/releases/auto/github-verify.js",
+    "fleet/releases/auto/releases.js",
+    "fleet/releases/auto/broker.js",
+    "fleet/ingest.js"
    ],
    "tests": [
     "test/release-auto-publication.test.js",
-    "test/release-auto-github-verify.test.js"
+    "test/release-auto-github-verify.test.js",
+    "test/release-auto-releases.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "8647861c21a4b558383dab1f62b5bebf089851bc",
+    "569d3b08a18a8bd5c2f68ca4b606961c8d734fc2"
    ],
-   "evidence": "csdc: node --test test/release-auto-publication.test.js ; csdc: node --test test/release-auto-github-verify.test.js",
-   "notes": "registerがGitHub API再照合後にPublicationRecord(asset id/name/size/sha256+proof hash)を不変登録し、acceptance署名をmcs_auto_acceptancesへ保持。公開後のasset追加を継続監視する経路は未実装(登録時点の完全一致のみ)"
+   "evidence": "csdc: node --test test/release-auto-publication.test.js test/release-auto-releases.test.js (全1290件passの一部, 2026-11-20)",
+   "notes": "registerのPublicationRecord不変登録+acceptance署名に加え、operator suspend/resume(POST /admin/v3/mcs/publications/<id>/suspend|resume、suspend_epoch CAS・action_id冪等)とingest scheduled loopのreconcilePublications(登録後GitHub再照合・404/422でfail-closed auto-suspend・503系は次回送り・bounded batch25)を実装。SEM08端対端: suspend中のselect拒否に加えstartRelease fresh経路も409 POLICY_HOLD(replay配送は開放)。MCS側の継続監視配線と実GitHub形状は範囲外。"
   },
   {
    "id": "AT020",
@@ -522,18 +534,20 @@
    ],
    "required_execution": "product_contract_or_integration",
    "macos_native_required": false,
-   "status": "partial",
+   "status": "synthetic_covered",
    "implementation": [
-    "fleet/releases/auto/github-verify.js"
+    "fleet/releases/auto/github-verify.js",
+    "fleet/releases/auto/publication.js"
    ],
    "tests": [
     "test/release-auto-github-verify.test.js"
    ],
    "commits": [
-    "5f8e58afbe95046a4d05fda26ffcac384082dc88"
+    "5f8e58afbe95046a4d05fda26ffcac384082dc88",
+    "b0d58701c780cc9f6d3d574d9d45b860dc5c2a98"
    ],
-   "evidence": "csdc: node --test test/release-auto-github-verify.test.js",
-   "notes": "release非200/404→503 GITHUB_VERIFY_UNAVAILABLE、draft→422、asset name/size/digestの完全一致・過不足なしを試験済み。GitHub側immutable属性の独立検証とrelease assets paginationの完全性確認はAPI応答形状依存で未対応"
+   "evidence": "csdc: node --test test/release-auto-github-verify.test.js (全1290件passの一部, 2026-11-20)",
+   "notes": "apiGetの404をGITHUB_NOT_FOUNDへ分離(不存在の確定的証拠と一時障害を区別・登録経路fail-closed不変)。immutable!==true・prerelease===trueを422拒否。asset name/size/digest完全一致(過不足でreject=fail-closed)。残: 実GitHub APIの応答形状(immutable/prerelease/assets pagination完全性)はmock準拠で実環境未検証。"
   },
   {
    "id": "AT026",
@@ -1975,12 +1989,18 @@
    ],
    "required_execution": "product_contract_or_integration",
    "macos_native_required": false,
-   "status": "not_implemented",
-   "implementation": [],
-   "tests": [],
-   "commits": [],
-   "evidence": "",
-   "notes": "self/pilot未観測offline区別はrollout未実装"
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/releases/auto/rollout.js"
+   ],
+   "tests": [
+    "test/release-auto-rollout.test.js"
+   ],
+   "commits": [
+    "23aae18b4db88a8253047c8a9bbbc5e6ff6b5229"
+   ],
+   "evidence": "csdc: node --test test/release-auto-rollout.test.js (全1290件passの一部, 2026-11-20)",
+   "notes": "未START offlineと開始後不明(OUTCOME_UNKNOWN→STAGE_NOT_READY→ROL07 pause+authorization_epoch+1)を区別する合成試験を実装。exclude_unstarted許可・未開始offlineではpauseしないことを検証。"
   },
   {
    "id": "AT093",
@@ -1993,12 +2013,20 @@
    ],
    "required_execution": "product_contract_or_integration",
    "macos_native_required": false,
-   "status": "not_implemented",
-   "implementation": [],
-   "tests": [],
-   "commits": [],
-   "evidence": "",
-   "notes": "cohort増減/新Release固定assignmentはrollout未実装"
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/releases/auto/rollout.js",
+    "fleet/releases/auto/releases.js"
+   ],
+   "tests": [
+    "test/release-auto-rollout.test.js",
+    "test/release-auto-releases.test.js"
+   ],
+   "commits": [
+    "23aae18b4db88a8253047c8a9bbbc5e6ff6b5229"
+   ],
+   "evidence": "csdc: node --test test/release-auto-rollout.test.js test/release-auto-releases.test.js (全1290件passの一部, 2026-11-20)",
+   "notes": "凍結cohort不変条件(増減・revoked→CONSENT_HOLD・新member非割当・fixed select束縛・二重START拒否)を合成試験で検証。"
   },
   {
    "id": "AT094",
@@ -2011,12 +2039,18 @@
    ],
    "required_execution": "product_contract_or_integration",
    "macos_native_required": false,
-   "status": "not_implemented",
-   "implementation": [],
-   "tests": [],
-   "commits": [],
-   "evidence": "",
-   "notes": "同commit別tag/再圧縮attempt_key一致は未実装"
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/releases/auto/releases.js"
+   ],
+   "tests": [
+    "test/release-auto-releases.test.js"
+   ],
+   "commits": [
+    "23aae18b4db88a8253047c8a9bbbc5e6ff6b5229"
+   ],
+   "evidence": "csdc: node --test test/release-auto-releases.test.js (全1290件passの一部, 2026-11-20)",
+   "notes": "同一commit別tag/再圧縮でattempt_key中央再計算一致・消費済みattempt/slot非復活・予期しない進行なしを合成試験で検証。"
   },
   {
    "id": "AT095",
@@ -3487,12 +3521,23 @@
    ],
    "required_execution": "cross_repository_product_integration",
    "macos_native_required": false,
-   "status": "not_implemented",
-   "implementation": [],
-   "tests": [],
-   "commits": [],
-   "evidence": "",
-   "notes": "旧Worker混在時のauto enable拒否は未実装"
+   "status": "synthetic_covered",
+   "implementation": [
+    "fleet/support/operations.js",
+    "fleet/support/restarts.js",
+    "fleet/support/configurations.js",
+    "fleet/releases/apply.js",
+    "fleet/retention.js"
+   ],
+   "tests": [
+    "test/release-auto-guards.test.js"
+   ],
+   "commits": [
+    "09aa428",
+    "5c14b58"
+   ],
+   "evidence": "csdc: node --test test/release-auto-guards.test.js (全1290件passの一部, 2026-11-20)",
+   "notes": "旧4family(support_operations/support_restart_operations/support_config_operations/release_apply_operations)のadmit/grant全12経路へauto未解決slot拒否を追加し網羅合成試験済み。prior冪等replayはguard no-opで開放(f1d7690修正+回帰試験)。cross-repo混在Worker実配備の受入はproduct_integration側に残存。"
   },
   {
    "id": "AT149",
