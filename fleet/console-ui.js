@@ -338,7 +338,8 @@ function consoleRuntime() {
       if((e.key==='k'||e.key==='K')&&(e.metaKey||e.ctrlKey)){e.preventDefault();dlg.open?dlg.close():open();}else if(e.key==='/'&&!typing&&!dlg.open){e.preventDefault();open();}else if(e.key==='Escape')hide();});}
 }
 // Runs after the page's form script and inside try/catch: a failing enhancement must never take save/approve handlers down with it.
-export const RUNTIME=`try{(${consoleRuntime.toString()})();}catch(e){}`;
+// Wranglerのbundleは関数名を保つため本体へ __name(...) を挿入する。文字列化した先のブラウザーには無いので、同じ形の恒等関数を渡す。
+export const RUNTIME=`try{((__name)=>{(${consoleRuntime.toString()})();})(f=>f);}catch(e){}`;
 
 /** Full document body; the caller keeps its Response headers (CSP/no-store) and supplies its existing form script unchanged. */
 export function shell({title,content,csrf,nonce,prefix='',active='',flags={},script='',updatedAt=''}) {
