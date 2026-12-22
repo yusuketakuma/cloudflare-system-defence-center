@@ -28,14 +28,16 @@ const FINDING_DETAIL={error:['エラー集計',v=>`直近窓で ${v} 件`,'#erro
 // 全端末集計は端末あたりの行数を抑えるため、ここに文がある条件だけを出す（実行状態は端末詳細だけ）。
 const FINDING_FLEET={error:v=>`直近窓で ${v} 件`,disk:v=>`空き ${v}MB`,queue:v=>`滞留: ${v}`,mcs:v=>`MCS健全性が ${v} です`,llm:v=>`ローカルLLMが ${v} です`};
 const telemetryAgeText=ms=>fmtSeconds(Math.floor(Math.max(0,ms)/1000));
+// 報告に無い値は0件や余裕ありと読み替えず、不明として出す。
+const measured=(value,finding,text)=>value===undefined?['neutral','未取得']:[finding?.tone??'good',text(value)];
 function telemetryVitals(sections,receivedAt,now){
   if(!sections)return [['受信','neutral','未受信'],['error','neutral','未受信'],['容量','neutral','未受信'],['queue','neutral','未受信'],['MCS','neutral','未受信'],['LLM','neutral','未受信']];
   const age=typeof receivedAt==='number'?now-receivedAt:null,found=Object.fromEntries(telemetryFindings(sections).map(f=>[f.key,f]));
   return [
     ['受信',age===null?'neutral':age<=TELEMETRY_FRESH_MS?'good':age<=TELEMETRY_LATE_MS?'warning':'critical',age===null?'未取得':telemetryAgeText(age)],
-    ['error',found.error?.tone??'good',`${sections.errors?.total??0}件`],
-    ['容量',found.disk?.tone??'good',Number.isFinite(sections.performance?.disk_free_mb)?`空き${sections.performance.disk_free_mb}MB`:'未取得'],
-    ['queue',found.queue?.tone??'good',found.queue?`滞留: ${found.queue.value}`:'滞留なし'],
+    ['error',...measured(sections.errors?.total,found.error,n=>`${n}件`)],
+    ['容量',...measured(sections.performance?.disk_free_mb,found.disk,n=>`空き${n}MB`)],
+    ['queue',...measured(sections.jobs,found.queue,()=>found.queue?`滞留: ${found.queue.value}`:'滞留なし')],
     ['MCS',telemetryHealthTone(sections.mcs?.health_overall),sections.mcs?.health_overall??'未取得'],
     ['LLM',telemetryHealthTone(sections.llm?.health),sections.llm?.health??'未取得'],
   ];

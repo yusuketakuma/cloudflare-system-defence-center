@@ -292,6 +292,16 @@ test('overview keeps devices without telemetry visible as unknown',async t=>{
   assert.ok(html.includes('>MCS<')&&html.includes('>LLM<'),'fleet table separates MCS and local LLM health');
 });
 
+test('overview shows sections missing from a report as unknown, not healthy',async t=>{
+  const x=await setup(t);
+  assert.equal((await x.send(report({sections:{host,mcs:mcs({health_overall:'ok'}),llm}}))).status,200);
+  const page=await x.console.fetch(new Request('https://console.invalid/',{headers:{'cf-access-jwt-assertion':x.jwt.jwt}}),x.env);
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.ok(html.includes('error: 未取得、容量: 未取得、queue: 未取得、MCS: ok、LLM: ok'));
+  assert.ok(!html.includes('error: 0件'));
+});
+
 test('host, llm and extraction sections are stored raw but not normalized into metrics',async t=>{
   const x=await setup(t);
   assert.equal((await x.send(report({sections:{host,llm,extraction}}))).status,200);
